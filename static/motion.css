@@ -1,0 +1,69 @@
+/* V4 — local motion system; no external libraries. Motion never changes data. */
+:root{--ease-out:cubic-bezier(.2,.75,.25,1);--ease-spring:cubic-bezier(.18,.8,.28,1.18)}
+@keyframes page-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes card-enter{from{opacity:0;transform:translateY(17px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes float-art{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes drift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes shimmer{from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(230%) skewX(-18deg)}}
+@keyframes ring-bell{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(13deg)}40%,80%{transform:rotate(-13deg)}}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes chart-line{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes chart-bar{from{transform:scaleY(0);opacity:.45}to{transform:scaleY(1);opacity:1}}
+@keyframes bar-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes chart-pop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
+@keyframes pulse-count{0%,100%{box-shadow:0 0 0 0 #dc565640}50%{box-shadow:0 0 0 5px #dc565600}}
+@keyframes loading-slide{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
+/* Enter once. Scroll reveals only run when elements are visible; no hidden fallback. */
+html.motion-on .content>.banner,html.motion-on .login-card{animation:page-enter .55s var(--ease-out) backwards}
+html.motion-on .login-form>*,html.motion-on .login-form form>*{animation:page-enter .42s var(--ease-out) both;animation-delay:var(--enter-delay,0ms)}
+html.motion-on .login-visual,html.motion-on .banner{background-size:160% 160%;animation:drift 7s ease-in-out 2}
+html.motion-on .content>.banner{animation:page-enter .55s var(--ease-out) backwards,drift 7s ease-in-out 2}
+html.motion-on .illustration,html.motion-on .banner-art{animation:float-art 3.8s ease-in-out 3}
+html.motion-on .mini-float{animation:float-art 2.7s .25s ease-in-out 3}
+html.motion-on .motion-enter{animation:card-enter .56s var(--ease-out) backwards;animation-delay:var(--enter-delay,0ms)}
+html.motion-on .chart-ready .series-line{stroke-dasharray:1;stroke-dashoffset:0;animation:chart-line .9s var(--ease-out) both}
+html.motion-on .chart-ready .series-bar{transform-box:fill-box;transform-origin:center bottom;animation:chart-bar .65s var(--ease-out) both;animation-delay:var(--point-delay,0ms)}
+html.motion-on .chart-ready .series-point{transform-box:fill-box;transform-origin:center;animation:chart-pop .35s var(--ease-spring) both;animation-delay:calc(440ms + var(--point-delay,0ms))}
+html.motion-on .motion-fill{transform-origin:left center;animation:bar-fill .8s var(--ease-out) both}
+html.motion-on .motion-ring{animation:chart-pop .6s var(--ease-out) both}
+html.motion-on .profile-menu[open] .dropdown,html.motion-on dialog[open]{animation:pop .22s var(--ease-out) both}
+html.motion-on [data-panel].panel-enter{animation:page-enter .28s var(--ease-out) both}
+html.motion-on .flash{animation:pop .35s var(--ease-out) both}
+html.motion-on .nav-count,html.motion-on .bell sup{animation:pulse-count 1.5s ease 3}
+html.motion-on .bell:hover .icon,html.motion-on .bell:focus-visible .icon{animation:ring-bell .55s ease}
+/* Microinteractions also work with keyboard focus; no interaction-dependent data. */
+.card,.rate-grid>div,.stat-icon,.role,.nav-link,.btn,.help-panel,.icon-button,.bell,.tabs button,.input-icon,input,select,textarea,.dropdown a,.alert-row,.profile-menu summary{transition:background-color .2s,border-color .2s,box-shadow .25s,transform .24s var(--ease-out),color .2s}
+.card:hover{box-shadow:0 8px 26px #244a8011}
+.stat:hover,.rate-grid>div:hover{transform:translateY(-4px);box-shadow:0 12px 28px #244a8018}
+.stat:hover .stat-icon{transform:rotate(-7deg) scale(1.09)}
+.role:hover{transform:translateY(-3px);border-color:#8cb7f0;box-shadow:0 6px 16px #2864bc12}
+.role.active{box-shadow:0 3px 13px #2864bc12}
+.role:active,.btn:active:not(:disabled),.icon-button:active{transform:scale(.97)}
+.btn.primary{position:relative;overflow:hidden;isolation:isolate}
+.btn.primary:after{content:'';position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,#ffffff25,transparent);transform:translateX(-150%) skewX(-18deg);pointer-events:none}
+html.motion-on .btn.primary:hover:not(:disabled):after{animation:shimmer .7s ease-out 1}
+.btn.primary:hover:not(:disabled){box-shadow:0 6px 18px #2864bc37}
+.nav-link:hover{transform:translateX(3px)}
+.nav-link.active{box-shadow:inset 0 0 0 1px #ffffff16}
+.help-panel:hover{background:#ffffff25;transform:translateY(-2px)}
+.sidebar{transition:transform .34s var(--ease-out)}.main-shell{transition:margin .34s var(--ease-out)}
+.profile-menu summary:hover{color:var(--blue)}
+.topbar{box-shadow:0 3px 18px #244a8007}
+.tabs button:hover{background:#f0f5fc}.tabs button[aria-selected=true]{box-shadow:0 2px 0 #2864bc18}
+tr td{transition:background-color .18s}tr:hover td{background:#edf4ff}
+:where(a,button,input,select,textarea,summary):focus-visible{outline:2px solid #2864bc;outline-offset:3px}.sidebar :focus-visible{outline-color:#fff}
+.chart{position:relative}.series-point,.series-bar{cursor:crosshair;transition:filter .18s}.series-point:hover,.series-point:focus-visible,.series-bar:hover,.series-bar:focus-visible{filter:drop-shadow(0 0 3px #2864bc88);outline:none}
+.chart-tooltip{position:absolute;z-index:2;pointer-events:none;background:#183d75;color:white;font-size:11px;line-height:1.4;padding:7px 10px;max-width:95%;border-radius:8px;box-shadow:0 4px 12px #244a8030;white-space:normal;transform:translate(-50%,-100%)}
+.motion-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid #dce4ef;border-radius:20px;background:white;color:#52647d;padding:6px 10px;font-size:11px;white-space:nowrap;min-height:32px}.motion-toggle:hover{background:#e8f0fc;color:#2058ad}.motion-toggle[aria-pressed=true]{color:#2058ad;background:#edf4ff}.motion-toggle svg{width:15px;height:15px}.login-footer .motion-toggle{margin-top:10px}
+.submit-feedback{position:fixed;bottom:20px;right:20px;z-index:100;background:#183d75;color:white;padding:13px 17px;display:flex;align-items:center;gap:10px;border-radius:12px;box-shadow:0 8px 25px #183d7533;max-width:calc(100% - 40px)}
+.submit-feedback .spinner{width:17px;height:17px;flex:none;border-radius:50%;border:2px solid #ffffff66;border-top-color:white;animation:spin .8s linear infinite}
+html.motion-on .submit-feedback{animation:pop .25s var(--ease-out)}
+form[data-submitting=true] button[type=submit],form[data-submitting=true] button:not([type]){cursor:wait;opacity:.75}
+.motion-loading{position:fixed;top:0;left:0;width:100%;height:3px;background:#b7d2f9;z-index:101;overflow:hidden}.motion-loading:after{content:'';display:block;width:35%;height:100%;background:#2864bc;animation:loading-slide 1.1s ease-in-out infinite}
+@media(max-width:520px){.motion-toggle .motion-label{display:none}.motion-toggle{padding:7px;min-width:32px;justify-content:center}.login-footer .motion-label{display:inline}.submit-feedback{bottom:12px;right:12px;max-width:calc(100% - 24px)}}
+/* Keep all data visible and interactions immediate for reduced-motion users. */
+html:not(.motion-on) *,html:not(.motion-on) *::before,html:not(.motion-on) *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html:not(.motion-on) .stat:hover,html:not(.motion-on) .rate-grid>div:hover,html:not(.motion-on) .stat:hover .stat-icon,html:not(.motion-on) .role:hover,html:not(.motion-on) .nav-link:hover,html:not(.motion-on) .help-panel:hover,html:not(.motion-on) .btn:hover,html:not(.motion-on) .btn:active{transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.stat:hover,.rate-grid>div:hover,.stat:hover .stat-icon,.role:hover,.nav-link:hover,.help-panel:hover,.btn:hover,.btn:active{transform:none!important}}
+@media print{*,*::before,*::after{animation:none!important;transition:none!important}.motion-toggle,.submit-feedback,.motion-loading,.chart-tooltip{display:none!important}}

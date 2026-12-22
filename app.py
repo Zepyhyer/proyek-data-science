@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from jinja2 import Environment,FileSystemLoader,select_autoescape
 from db import connect,init,decode,verify_password,hash_password,run_predictions,DB
 from model_runtime import load_model,reason,REPEAT,factors
+from topik1 import create_topik1_router,TOPIK1_NAV_M,TOPIK1_NAV_D,TOPIK1_NAV_A
 ROOT=Path(__file__).resolve().parent
 DB.parent.mkdir(parents=True,exist_ok=True)
 keyfile=DB.parent/'session.key'
@@ -37,6 +38,7 @@ env.filters.update(fmt=fmt,pct=percent)
 NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
 NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
 NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('pengaturan','Pengaturan','settings')]
+NAV_D+=TOPIK1_NAV_D;NAV_A+=TOPIK1_NAV_A;NAV_M+=TOPIK1_NAV_M  # Topik 1: menu dropdown Tugas Akhir
 COURSES=[('Teknologi Informasi','Nilai_Teknologi_Informasi'),('Algoritma dan Pemrograman','Nilai_Algoritma_dan_Pemrograman'),('Pemrograman Dasar','Nilai_Pemrograman_Dasar'),('Sistem Basis Data','Nilai_Sistem_Basis_Data'),('Pemrograman Berorientasi Objek','Nilai_Pemrograman_Berorientasi_Objek'),('Kecerdasan Buatan','Nilai_Kecerdasan_Buatan'),('Pembelajaran Mesin','Nilai_Pembelajaran_Mesin'),('Struktur Data','Nilai_Struktur_Data')]
 def user(req):
     uid = req.session.get('uid')
@@ -281,6 +283,8 @@ async def assistant_query(req:Request):
     with connect() as c:
         rows=[sanitize(decode(r)) for r in scope(u,c)]
         return JSONResponse(answer(q,u,rows,c,advisor_rank,prediction_summary,notes))
+
+app.include_router(create_topik1_router(user,csrf))  # Topik 1
 
 @app.get('/{page}')
 def page(req:Request,page:str):

@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from jinja2 import Environment,FileSystemLoader,select_autoescape
 from db import connect,init,decode,verify_password,hash_password,run_predictions,DB
 from model_runtime import load_model,reason,REPEAT,factors
+from topik4.router import router as topik4_router
 ROOT=Path(__file__).resolve().parent
 DB.parent.mkdir(parents=True,exist_ok=True)
 keyfile=DB.parent/'session.key'
@@ -34,9 +35,9 @@ def sanitize(s):
     if s['pred_model']!=m['id'] or reason(m,s):s['prediction']=None
     s['factors']=factors(m,s) if s['prediction'] is not None else [];s['ipk']=latest(s,'IPK_Semester_');s['ips']=latest(s,'IPS_Semester_');s['sks']=latest(s,'SKS_Kumulatif_Semester_');s['semester']=semlast(s);s['academic_status']=latest(s,'Status_Semester_');s['pred']=pred(s);s['eligible_reason']=reason(m,s);return s
 env.filters.update(fmt=fmt,pct=percent)
-NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
-NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
-NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('pengaturan','Pengaturan','settings')]
+NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('tren-topik','Tren Topik TA','chart'),('cek-kemiripan','Cek Kemiripan Judul','search'),('keselarasan-roadmap','Keselarasan Roadmap','target'),('dosen-penguji','Dosen & Penguji TA','users'),('arsip-ta','Arsip & Eksplorasi TA','database'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
+NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('tren-topik','Tren Topik TA','chart'),('cek-kemiripan','Cek Kemiripan Judul','search'),('keselarasan-roadmap','Keselarasan Roadmap','target'),('dosen-penguji','Dosen & Penguji TA','users'),('arsip-ta','Arsip & Eksplorasi TA','database'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
+NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('tren-topik','Tren Topik TA','chart'),('cek-kemiripan','Cek Kemiripan Judul','search'),('keselarasan-roadmap','Keselarasan Roadmap','target'),('dosen-penguji','Dosen & Penguji TA','users'),('arsip-ta','Arsip & Eksplorasi TA','database'),('pengaturan','Pengaturan','settings')]
 COURSES=[('Teknologi Informasi','Nilai_Teknologi_Informasi'),('Algoritma dan Pemrograman','Nilai_Algoritma_dan_Pemrograman'),('Pemrograman Dasar','Nilai_Pemrograman_Dasar'),('Sistem Basis Data','Nilai_Sistem_Basis_Data'),('Pemrograman Berorientasi Objek','Nilai_Pemrograman_Berorientasi_Objek'),('Kecerdasan Buatan','Nilai_Kecerdasan_Buatan'),('Pembelajaran Mesin','Nilai_Pembelajaran_Mesin'),('Struktur Data','Nilai_Struktur_Data')]
 def user(req):
     uid = req.session.get('uid')
@@ -282,6 +283,8 @@ async def assistant_query(req:Request):
         rows=[sanitize(decode(r)) for r in scope(u,c)]
         return JSONResponse(answer(q,u,rows,c,advisor_rank,prediction_summary,notes))
 
+app.include_router(topik4_router)
+
 @app.get('/{page}')
 def page(req:Request,page:str):
     u=user(req)
@@ -365,7 +368,7 @@ class ApiPrefix:
     """Expose the existing role-checked endpoints as same-origin REST-style JSON routes."""
     def __init__(self,app):self.app=app
     async def __call__(self,scope,receive,send):
-        if scope['type']=='http' and scope['path'].startswith('/api/'):
+        if scope['type']=='http' and scope['path'].startswith('/api/') and not scope['path'].startswith('/api/topik4/'):
             scope=dict(scope);scope['path']=scope['path'][4:];scope['raw_path']=scope.get('raw_path',scope['path'].encode())[4:] if 'raw_path' in scope else scope['path'].encode()
             async def rewrite(message):
                 if message['type']=='http.response.start':

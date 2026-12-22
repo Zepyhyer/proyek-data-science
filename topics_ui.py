@@ -151,6 +151,8 @@ def ensure_topic_tables(c) -> None:
         """
         CREATE TABLE IF NOT EXISTS topic3_minat (
             nim TEXT PRIMARY KEY,
+            nama_mahasiswa TEXT DEFAULT '',
+            angkatan INTEGER DEFAULT 2026,
             no_hp TEXT DEFAULT '',
             keyword_minat TEXT NOT NULL,
             pengalaman_kuliah TEXT DEFAULT '',
@@ -195,6 +197,11 @@ def ensure_topic_tables(c) -> None:
         );
         """
     )
+    t3_cols = {r["name"] for r in c.execute("PRAGMA table_info(topic3_minat)").fetchall()}
+    if "nama_mahasiswa" not in t3_cols:
+        c.execute("ALTER TABLE topic3_minat ADD COLUMN nama_mahasiswa TEXT DEFAULT ''")
+    if "angkatan" not in t3_cols:
+        c.execute("ALTER TABLE topic3_minat ADD COLUMN angkatan INTEGER DEFAULT 2026")
     if need_reseed or c.execute("SELECT COUNT(*) FROM topic3_minat").fetchone()[0] == 0:
         _seed_preview_topic3(c)
 
@@ -368,13 +375,16 @@ def import_csv_minat_rows(c, raw_bytes: bytes) -> int:
         if not nim or not kw:
             continue
         hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp") or low_map.get("whatsapp") or "")
+        nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
+        ang_raw = str(low_map.get("angkatan") or "").strip()
+        ang_val = int(ang_raw) if ang_raw.isdigit() else 2026
         prestasi_sma = low_map.get("prestasi_sma") or low_map.get("prestasi saat sma") or ""
         kat, skor, recs, top_kw = preview_classify_text(kw, prestasi_sma)
         c.execute(
-            """INSERT INTO topic3_minat(nim, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(nim) DO UPDATE SET no_hp=excluded.no_hp, keyword_minat=excluded.keyword_minat, prestasi_sma=excluded.prestasi_sma, kategori_utama=excluded.kategori_utama, skor_kecocokan=excluded.skor_kecocokan, distribusi_json=excluded.distribusi_json, top_keywords_json=excluded.top_keywords_json, sumber_input='Import CSV Kajur', updated_at=excluded.updated_at""",
-            (nim, hp, kw, "", "", prestasi_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), "Import CSV Kajur", now),
+            """INSERT INTO topic3_minat(nim, nama_mahasiswa, angkatan, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(nim) DO UPDATE SET nama_mahasiswa=COALESCE(NULLIF(excluded.nama_mahasiswa,''),topic3_minat.nama_mahasiswa), angkatan=excluded.angkatan, no_hp=excluded.no_hp, keyword_minat=excluded.keyword_minat, prestasi_sma=excluded.prestasi_sma, kategori_utama=excluded.kategori_utama, skor_kecocokan=excluded.skor_kecocokan, distribusi_json=excluded.distribusi_json, top_keywords_json=excluded.top_keywords_json, sumber_input='Import CSV Kajur', updated_at=excluded.updated_at""",
+            (nim, nama_mhs, ang_val, hp, kw, "", "", prestasi_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), "Import CSV Kajur", now),
         )
         count += 1
     return count
@@ -399,14 +409,58 @@ def build_topic3_kajur_context(c, query_params) -> dict:
            ORDER BY s.cohort DESC, s.nim"""
     ).fetchall()
 
+    extra_minat = c.execute(
+        """SELECT m.nim, m.nama_mahasiswa, m.angkatan, m.no_hp, m.keyword_minat, m.prestasi_sma,
+                  m.kategori_utama, m.skor_kecocokan, m.distribusi_json, m.top_keywords_json, m.sumber_input
+           FROM topic3_minat m
+           LEFT JOIN students s ON m.nim = s.nim
+           WHERE s.nim IS NULL
+           ORDER BY m.updated_at DESC, m.nim"""
+    ).fetchall()
+
+    combined_items = [
+        {
+            "nim": r["nim"],
+            "nama": json.loads(r["data"]).get("Nama_Mahasiswa", r["nim"]),
+            "angkatan": r["cohort"],
+            "advisor": r["advisor"] or "—",
+            "ipk": json.loads(r["data"]).get("IPK_Semester_4"),
+            "no_hp": r["no_hp"] or "",
+            "keyword_minat": r["keyword_minat"] or "",
+            "prestasi_sma": r["prestasi_sma"] or "",
+            "kategori_utama": r["kategori_utama"] or "",
+            "skor_kecocokan": r["skor_kecocokan"],
+            "distribusi_json": r["distribusi_json"],
+            "top_keywords_json": r["top_keywords_json"],
+            "sumber_input": r["sumber_input"] or "—",
+        }
+        for r in rows
+    ] + [
+        {
+            "nim": r["nim"],
+            "nama": r["nama_mahasiswa"] or r["nim"],
+            "angkatan": r["angkatan"] or 2026,
+            "advisor": "—",
+            "ipk": None,
+            "no_hp": r["no_hp"] or "",
+            "keyword_minat": r["keyword_minat"] or "",
+            "prestasi_sma": r["prestasi_sma"] or "",
+            "kategori_utama": r["kategori_utama"] or "",
+            "skor_kecocokan": r["skor_kecocokan"],
+            "distribusi_json": r["distribusi_json"],
+            "top_keywords_json": r["top_keywords_json"],
+            "sumber_input": r["sumber_input"] or "—",
+        }
+        for r in extra_minat
+    ]
+
     records = []
     pop_kw_counter: Counter[str] = Counter()
     pop_rec_counter: Counter[tuple[str, str]] = Counter()
     sources_set: set[str] = set()
     filled_count = 0
     talents = []
-    for r in rows:
-        sd = json.loads(r["data"])
+    for r in combined_items:
         has_minat = bool(r["keyword_minat"])
         top_kw = json.loads(r["top_keywords_json"]) if (has_minat and r["top_keywords_json"]) else []
         raw_dist = json.loads(r["distribusi_json"]) if (has_minat and r["distribusi_json"]) else []
@@ -422,10 +476,10 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         kat = r["kategori_utama"] or ""
         rec = {
             "nim": r["nim"],
-            "nama": sd.get("Nama_Mahasiswa", r["nim"]),
-            "angkatan": r["cohort"],
-            "advisor": r["advisor"] or "—",
-            "ipk": sd.get("IPK_Semester_4"),
+            "nama": r["nama"],
+            "angkatan": r["angkatan"],
+            "advisor": r["advisor"],
+            "ipk": r["ipk"],
             "no_hp": hp,
             "wa_url": format_wa_url(hp),
             "minat": r["keyword_minat"] or "",
@@ -495,9 +549,9 @@ def build_topic3_kajur_context(c, query_params) -> dict:
     ]
 
     return {
-        "total_mhs": len(rows),
+        "total_mhs": len(combined_items),
         "filled_count": filled_count,
-        "unfilled_count": len(rows) - filled_count,
+        "unfilled_count": len(combined_items) - filled_count,
         "prestasi_pending": prestasi_pending,
         "prestasi_total": prestasi_total,
         "popular_interests": popular_interests,
@@ -508,7 +562,7 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         "talents": talents,
         "records": records,
         "invites": invites,
-        "years": sorted({r["cohort"] for r in rows}, reverse=True),
+        "years": sorted({r["angkatan"] for r in combined_items}, reverse=True),
     }
 
 

@@ -142,11 +142,13 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             else:
                 angkatan = int(angkatan_raw) if angkatan_raw.isdigit() else 2026
             c.execute(
-                """INSERT INTO topic3_minat(nim,no_hp,keyword_minat,pengalaman_kuliah,minat_sma,prestasi_sma,kategori_utama,skor_kecocokan,distribusi_json,top_keywords_json,sumber_input,updated_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                   ON CONFLICT(nim) DO UPDATE SET no_hp=excluded.no_hp,keyword_minat=excluded.keyword_minat,pengalaman_kuliah=excluded.pengalaman_kuliah,minat_sma=excluded.minat_sma,prestasi_sma=excluded.prestasi_sma,kategori_utama=excluded.kategori_utama,skor_kecocokan=excluded.skor_kecocokan,distribusi_json=excluded.distribusi_json,top_keywords_json=excluded.top_keywords_json,sumber_input=excluded.sumber_input,updated_at=excluded.updated_at""",
+                """INSERT INTO topic3_minat(nim,nama_mahasiswa,angkatan,no_hp,keyword_minat,pengalaman_kuliah,minat_sma,prestasi_sma,kategori_utama,skor_kecocokan,distribusi_json,top_keywords_json,sumber_input,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(nim) DO UPDATE SET nama_mahasiswa=COALESCE(NULLIF(excluded.nama_mahasiswa,''),topic3_minat.nama_mahasiswa),angkatan=excluded.angkatan,no_hp=excluded.no_hp,keyword_minat=excluded.keyword_minat,pengalaman_kuliah=excluded.pengalaman_kuliah,minat_sma=excluded.minat_sma,prestasi_sma=excluded.prestasi_sma,kategori_utama=excluded.kategori_utama,skor_kecocokan=excluded.skor_kecocokan,distribusi_json=excluded.distribusi_json,top_keywords_json=excluded.top_keywords_json,sumber_input=excluded.sumber_input,updated_at=excluded.updated_at""",
                 (
                     nim,
+                    nama or nim,
+                    angkatan,
                     no_hp,
                     kw,
                     pengalaman,

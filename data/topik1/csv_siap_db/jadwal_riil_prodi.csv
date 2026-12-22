@@ -1,0 +1,49 @@
+no,tanggal,hari,jam,ruang,jenis,mahasiswa,pembimbing,penguji,konflik
+1,2026-10-30,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Rahma Basri,Statiswaty / Asa Hari Wibowo,La Ode Muhammad Bahtiar Aksara / Muhammad Irwan Syahib / Isnawaty,Asa Hari Wibowo (LAB CSAI)
+2,2026-10-30,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Isra Rahayu,Sutardi / Asa Hari Wibowo,Jumadil Nangi / Ridwansyah Nuhun / L.M. Fid Aksara,Asa Hari Wibowo (Ruang Jurusan)
+3,2026-10-30,Jumat,10:00 - 11:30,Ruang Jurusan,Sidang,Meutya Nathania,Isnawaty / Jumadil Nangi,La Ode Muhammad Bahtiar Aksara / Muhammad Irwan Syahib / Asa Hari Wibowo,La Ode Muhammad Bahtiar Aksara (LAB KBJ)
+4,2026-10-30,Jumat,10:00 - 11:30,LAB KBJ,Sidang,Wifna Naisyarah,La Ode Muhammad Bahtiar Aksara / Statiswaty,Sutardi / Adha Mashur Sajiah / Natalis Ransi,La Ode Muhammad Bahtiar Aksara (Ruang Jurusan)
+5,2026-10-30,Jumat,13:30 - 15:30,Ruang Jurusan,Sidang,Raya Srikandi,Muhammad Ihsan Sarita / Asa Hari Wibowo,Bambang Pramono / Statiswaty / Ilham Julian Efendi,Aman
+6,2026-11-06,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Nasir Azis Jaelani,Andi Tenriawaru / Asa Hari Wibowo,L.M. Fid Aksara / Muh. Yamin / Sutardi,Aman
+7,2026-11-06,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Indri,Jumadil Nangi / La Ode Muhammad Bahtiar Aksara,Statiswaty / Muhammad Ihsan Sarita / Muhammad Irwan Syahib,Aman
+8,2026-11-06,Jumat,10:00 - 11:30,Ruang Jurusan,Sidang,Muhammad Akram Abbas,La Ode Muhammad Bahtiar Aksara / Hasmina Tari Mokui,Muh. Yamin / Isnawaty / Adha Mashur Sajiah,Aman
+9,2026-11-13,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Ashabul,La Ode Muhammad Golok Jaya / Achmad Nur Aliansyah,La Ode Muhammad Bahtiar Aksara / Subardin / Isnawaty,Aman
+10,2026-11-13,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Rafli Balani,Asa Hari Wibowo / Nani Restati Siregar,Muhammad Ihsan Sarita / Muh. Yamin / Muhammad Irwan Syahib,Aman
+11,2026-11-13,Jumat,10:00 - 11:30,Ruang Jurusan,Sidang,Laode Muh Nuralal Hamdi Halu,L.M. Fid Aksara / Achmad Nur Aliansyah,Isnawaty / La Ode Muhammad Bahtiar Aksara / Ryan Rinaldi Hadistio,Aman
+12,2026-11-13,Jumat,10:00 - 11:30,LAB CSAI,Sidang,Siti Nur'Afiah,Jumadil Nangi / Nani Restati Siregar,Adha Mashur Sajiah / Rizal Adi Saputra / Ilham Julian Efendi,Aman
+13,2026-11-20,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Mursyawal,Muh. Yamin / L.M. Fid Aksara,Muhammad Ihsan Sarita / Arman / Jumadil Nangi,Muh. Yamin (LAB CSAI); L.M. Fid Aksara (LAB KBJ)
+14,2026-11-20,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Rama Qubra,La Ode Muhammad Golok Jaya / Asa Hari Wibowo,Muh. Yamin / Adha Mashur Sajiah / Sutardi,La Ode Muhammad Golok Jaya (LAB RPL); Muh. Yamin (Ruang Jurusan); Adha Mashur Sajiah (LAB RPL); Sutardi (LAB KBJ)
+15,2026-11-20,Jumat,08:00 - 10:00,LAB KBJ,Sidang,Ariel Djibran Arief,Sutardi / Asminar,Isnawaty / Bambang Pramono / L.M. Fid Aksara,Sutardi (LAB CSAI); Isnawaty (LAB RPL); L.M. Fid Aksara (Ruang Jurusan)
+16,2026-11-20,Jumat,08:00 - 10:00,LAB RPL,Sidang,Resti Ajeng Sutiani,Adha Mashur Sajiah / Nani Restati Siregar,La Ode Muhammad Golok Jaya / Andi Tenriawaru / Isnawaty,Adha Mashur Sajiah (LAB CSAI); La Ode Muhammad Golok Jaya (LAB CSAI); Isnawaty (LAB KBJ)
+17,2026-11-20,Jumat,10:00 - 11:30,LAB KBJ,Sidang,Muhammad Lutfi Fausan,Isnawaty / Achmad Nur Aliansyah,L.M. Fid Aksara / Asminar / Muhammad Irwan Syahib,Aman
+18,2026-11-20,Jumat,13:30 - 15:30,Ruang Jurusan,Sidang,Fajar Panaugi,Adha Mashur Sajiah / Asa Hari Wibowo,Rizal Adi Saputra / Muhammad Ihsan Sarita / Ilham Julian Efendi,Adha Mashur Sajiah (LAB CSAI); Asa Hari Wibowo (LAB CSAI)
+19,2026-11-20,Jumat,13:30 - 15:30,LAB CSAI,Sidang,Ngawal Muhammad,Sutardi / Asa Hari Wibowo,Adha Mashur Sajiah / La Ode Muhammad Bahtiar Aksara / La Surimi,Asa Hari Wibowo (Ruang Jurusan); Adha Mashur Sajiah (Ruang Jurusan)
+20,2026-11-27,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Nurul Aulia Apriliyanti,Isnawaty / Bambang Pramono,La Ode Muhammad Golok Jaya / L.M. Fid Aksara / Subardin,"Isnawaty (LAB KBJ); Bambang Pramono (LAB KBJ); L.M. Fid Aksara (LAB CSAI, LAB KBJ)"
+21,2026-11-27,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Alvianto Ramadan,Jumadil Nangi / La Surimi,L.M. Fid Aksara / Statiswaty / Ilham Julian Efendi,"L.M. Fid Aksara (Ruang Jurusan, LAB KBJ)"
+22,2026-11-27,Jumat,08:00 - 10:00,LAB KBJ,Sidang,Umar Faruq Manek,Muh. Yamin / Bambang Pramono,L.M. Fid Aksara / Natalis Ransi / Isnawaty,"Bambang Pramono (Ruang Jurusan); L.M. Fid Aksara (Ruang Jurusan, LAB CSAI); Isnawaty (Ruang Jurusan)"
+23,2026-11-27,Jumat,10:00 - 11:30,Ruang Jurusan,Sidang,Ermila,Nani Restati Siregar / Asa Hari Wibowo,Sutardi / Ilham Julian Efendi / Isnawaty,Asa Hari Wibowo (LAB CSAI); Sutardi (LAB CSAI)
+24,2026-11-27,Jumat,10:00 - 11:30,LAB CSAI,Sidang,Farras Sida Toruntju,Jumadil Nangi / Asa Hari Wibowo,Statiswaty / Sutardi / Muhammad Ihsan Sarita,Asa Hari Wibowo (Ruang Jurusan); Sutardi (Ruang Jurusan)
+25,2026-11-27,Jumat,13:30 - 15:30,Ruang Jurusan,Sidang,Putri Agraini Aziz,Bambang Pramono / Adha Mashur Sajiah,Jumadil Nangi / Muhammad Ihsan Sarita / Ilham Julian Efendi,Aman
+26,2026-12-04,Jumat,08:00 - 10:00,Ruang Jurusan,Sidang,Reyvan Revolusioner,Adha Mashur Sajiah / Sutardi,Rizal Adi Saputra / Muh. Yamin / Asa Hari Wibowo,Muh. Yamin (LAB CSAI)
+27,2026-12-04,Jumat,08:00 - 10:00,LAB CSAI,Sidang,Nurjalni,Jumadil Nangi / Muh. Yamin,L.M. Fid Aksara / Ilham Julian Efendi / Ryan Rinaldi Hadistio,Muh. Yamin (Ruang Jurusan)
+28,2026-12-04,Jumat,08:00 - 10:00,LAB KBJ,Sidang,Ashabul,La Ode Muhammad Golok Jaya / Achmad Nur Aliansyah,La Ode Muhammad Bahtiar Aksara / Subardin / Isnawaty,Aman
+29,2026-12-04,Jumat,10:00 - 11:30,Ruang Jurusan,Sidang,Fiqrah Idul Dwi Anugrah,Ilham Julian Efendi / Bambang Pramono,Rizal Adi Saputra / Jumadil Nangi / Natalis Ransi,Aman
+30,2026-12-04,Jumat,13:30 - 15:30,Ruang Jurusan,Sidang,Ade Syifa Badaruddin,La Ode Muhammad Golok Jaya / L.M. Fid Aksara,Adha Mashur Sajiah / Hasmina Tari Mokui / Rizal Adi Saputra,L.M. Fid Aksara (LAB KBJ); Rizal Adi Saputra (LAB KBJ)
+31,2026-12-04,Jumat,13:30 - 15:30,LAB CSAI,Sidang,Rafly Balani,Nani Restati Siregar / Asa Hari Wibowo,Muhammad Ihsan Sarita / Muh. Yamin / Muhammad Irwan Syahib,Aman
+32,2026-12-04,Jumat,13:30 - 15:30,LAB KBJ,Sidang,Jalaluddin Muflih,Ilham Julian Efendi / L.M. Fid Aksara,Sutardi / Rizal Adi Saputra / Jumadil Nangi,L.M. Fid Aksara (Ruang Jurusan); Rizal Adi Saputra (Ruang Jurusan)
+33,2026-12-11,Jumat,07:30 - 09:30,Ruang Jurusan,Skripsi,Alfi Zahra Muharammah,La Ode Muhammad Golok Jaya / Rizal Adi Saputra,Asrul Sani / Bambang Pramono / Isnawaty,Bambang Pramono (LAB CSAI)
+34,2026-12-11,Jumat,07:30 - 09:30,LAB CSAI,Skripsi,Febri Nusa Bakti,La Ode Muhammad Bahtiar Aksara / Ilham Julian Efendi,Statiswaty / Bambang Pramono / Muhammad Irwan Syahib,Bambang Pramono (Ruang Jurusan); Muhammad Irwan Syahib (LAB KBJ)
+35,2026-12-11,Jumat,07:30 - 09:30,LAB KBJ,Skripsi,Sitti Rahmayani Ose,L.M. Fid Aksara / Muhammad Ihsan Sarita,Muh. Yamin / Achmad Nur Aliansyah / Muhammad Irwan Syahib,Muhammad Irwan Syahib (LAB CSAI)
+36,2026-12-11,Jumat,09:30 - 11:30,Ruang Jurusan,Skripsi,Khaeruni Salsa Billah,Rizal Adi Saputra / Sutardi,Isnawaty / Ilham Julian Efendi / Asa Hari Wibowo,Sutardi (LAB KBJ); Ilham Julian Efendi (LAB KBJ)
+37,2026-12-11,Jumat,09:30 - 11:30,LAB CSAI,Skripsi,Al Muhaimin Zain,Muh. Yamin / La Surimi,La Ode Muhammad Golok Jaya / Muhammad Ihsan Sarita / Statiswaty,La Ode Muhammad Golok Jaya (LAB KBJ)
+38,2026-12-11,Jumat,09:30 - 11:30,LAB KBJ,Skripsi,Diki Ardika Wiratama,La Ode Muhammad Golok Jaya / Bambang Pramono,Sutardi / Adha Mashur Sajiah / Ilham Julian Efendi,La Ode Muhammad Golok Jaya (LAB CSAI); Sutardi (Ruang Jurusan); Ilham Julian Efendi (Ruang Jurusan)
+39,2026-12-18,Jumat,07:30 - 09:30,Ruang Jurusan,Proposal,Rahma Damayanti,Sutardi / Asminar,Bambang Pramono / Jumadil Nangi / Statiswaty,Statiswaty (LAB CSAI)
+40,2026-12-18,Jumat,07:30 - 09:30,LAB CSAI,Proposal,Naflah Nur Hafsanah,Statiswaty / Subardin,Isnawaty / Natalis Ransi / L.M. Fid Aksara,Statiswaty (Ruang Jurusan)
+41,2026-12-18,Jumat,07:30 - 09:30,LAB KBJ,Proposal,Wahyudi Malihi,Muh. Yamin / Ilham Julian Efendi,Muhammad Ihsan Sarita / Rizal Adi Saputra / La Surimi,Aman
+42,2026-12-18,Jumat,09:30 - 11:30,Ruang Jurusan,Skripsi,Taufik,Rizal Adi Saputra / Masykur Kimsan,La Ode Muhammad Golok Jaya / Ilham Julian Efendi / Ryan Rinaldi Hadistio,La Ode Muhammad Golok Jaya (LAB CSAI); Ryan Rinaldi Hadistio (LAB RPL)
+43,2026-12-18,Jumat,09:30 - 11:30,LAB CSAI,Skripsi,Wa Ode Sri Gusnaria,Sutardi / La Ode Muhammad Bahtiar Aksara,La Ode Muhammad Golok Jaya / Isnawaty / Muhammad Irwan Syahib,La Ode Muhammad Golok Jaya (Ruang Jurusan)
+44,2026-12-18,Jumat,09:30 - 11:30,LAB KBJ,Skripsi,Wahyu Al Hidayat,Mustarum Musaruddin / Bambang Pramono,Muh. Yamin / Kobajashi Togo Isamu / Achmad Nur Aliansyah,Aman
+45,2026-12-18,Jumat,09:30 - 11:30,LAB RPL,Skripsi,Anisa Nur Fadila,Muhammad Ihsan Sarita / Asa Hari Wibowo,Asrul Sani / Adha Mashur Sajiah / Ryan Rinaldi Hadistio,Ryan Rinaldi Hadistio (Ruang Jurusan)
+46,2026-12-18,Jumat,13:30 - 15:30,Ruang Jurusan,Skripsi,Anya Salsabila,Asrul Sani / Asa Hari Wibowo,La Ode Muhammad Golok Jaya / Jumadil Nangi / Ryan Rinaldi Hadistio,Jumadil Nangi (LAB CSAI)
+47,2026-12-18,Jumat,13:30 - 15:30,LAB CSAI,Skripsi,Iksan,Bambang Pramono / Natalis Ransi,Jumadil Nangi / Statiswaty / Muhammad Irwan Syahib,Jumadil Nangi (Ruang Jurusan); Muhammad Irwan Syahib (LAB KBJ)
+48,2026-12-18,Jumat,13:30 - 15:30,LAB KBJ,Skripsi,Arya Pratama,L.M. Fid Aksara / Achmad Nur Aliansyah,Isnawaty / La Surimi / Muhammad Irwan Syahib,Muhammad Irwan Syahib (LAB CSAI)

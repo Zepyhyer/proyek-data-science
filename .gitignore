@@ -8,6 +8,8 @@ model/original_model.json
 # Data dan kredensial lokal (jangan unggah)
 /data/*
 !/data/README.md
+!/data/topik1/
+!/data/topik1/**
 .env
 .env.*
 !.env.example

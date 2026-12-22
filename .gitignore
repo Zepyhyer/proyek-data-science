@@ -38,3 +38,9 @@ Thumbs.db
 frontend/node_modules/
 frontend/dist/
 instance/
+
+# Whitelist khusus aset Topik 4 (branch Topik-4)
+!/data/topik4/
+!/data/topik4/**
+!/model/topik4/
+!/model/topik4/*.joblib

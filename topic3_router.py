@@ -1,0 +1,545 @@
+"""Isolated FastAPI router and page-context helper for Topik 3 (Minat & Prestasi)."""
+from __future__ import annotations
+
+import csv
+from datetime import datetime, timezone
+import io
+import json
+from pathlib import Path
+import secrets
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+
+from topic3_runtime import analyze_interest_tfidf, format_term_label
+from topics_ui import (
+    TOPICS_CATALOG,
+    _extract_year,
+    _normalize_hp,
+    build_recommendations,
+    build_topic3_kajur_context,
+    build_topic3_prestasi_kajur,
+    build_topic3_student_context,
+    ensure_topic_tables,
+    import_csv_minat_rows,
+    preview_classify_text,
+)
+
+ROOT = Path(__file__).resolve().parent
+UPLOAD_DIR_T3 = ROOT / "instance" / "uploads"
+UPLOAD_DIR_T3.mkdir(parents=True, exist_ok=True)
+
+
+def build_topic3_admin_extra(c, page: str, query_params, pg: int, math_mod) -> dict:
+    extra: dict = {}
+    if page in ("minat-bakat", "minat-simulasi"):
+        t3 = build_topic3_kajur_context(c, query_params)
+        t3_recs = t3["records"]
+        t3_pages = max(1, math_mod.ceil(len(t3_recs) / 20))
+        t3_pg = min(pg, t3_pages)
+        t3["table_rows"] = t3_recs[(t3_pg - 1) * 20 : t3_pg * 20]
+        t3["pg"] = t3_pg
+        t3["pages"] = t3_pages
+        if page == "minat-simulasi" and query_params.get("sim"):
+            try:
+                t3["sim_result"] = json.loads(query_params.get("sim"))
+            except Exception:
+                pass
+        extra["topic3"] = t3
+    elif page == "prestasi":
+        t3p = build_topic3_prestasi_kajur(c, query_params)
+        t3p_rows = t3p["rows"]
+        t3p_pages = max(1, math_mod.ceil(len(t3p_rows) / 15))
+        t3p_pg = min(pg, t3p_pages)
+        t3p["table_rows"] = t3p_rows[(t3p_pg - 1) * 15 : t3p_pg * 15]
+        t3p["pg"] = t3p_pg
+        t3p["pages"] = t3p_pages
+        extra["topic3_prestasi"] = t3p
+    return extra
+
+
+def create_topic3_router(connect, user, owned, form, flash, redirect, render) -> APIRouter:
+    router = APIRouter()
+
+    async def _save_t3_upload(file_obj, prefix: str) -> str:
+        if not file_obj or not getattr(file_obj, "filename", None):
+            return ""
+        ext = Path(file_obj.filename).suffix.lower()
+        if ext not in (".pdf", ".jpg", ".jpeg", ".png", ".webp"):
+            raise HTTPException(400, "Format file bukti harus PDF, JPG, PNG, atau WEBP.")
+        data = await file_obj.read()
+        if len(data) > 5 * 1024 * 1024:
+            raise HTTPException(400, "Ukuran file bukti maksimal 5 MB.")
+        fname = f"{prefix}_{secrets.token_hex(4)}{ext}"
+        (UPLOAD_DIR_T3 / fname).write_bytes(data)
+        return fname
+
+    @router.get("/maba-form", response_class=HTMLResponse)
+    def maba_form_get(req: Request):
+        token = (req.query_params.get("token") or "").strip()
+        with connect() as c:
+            ensure_topic_tables(c)
+            inv = (
+                c.execute(
+                    "SELECT token,target_scope,label,is_active FROM topic3_invites WHERE token=?",
+                    (token,),
+                ).fetchone()
+                if token
+                else None
+            )
+            is_open = bool(inv and inv["is_active"])
+            invite = dict(inv) if is_open else None
+            invite_closed = bool(inv and not inv["is_active"])
+        return render(
+            req,
+            "login.html",
+            page="maba-form",
+            title="Formulir Minat Mahasiswa TI UHO",
+            invite=invite,
+            invite_invalid=not is_open,
+            invite_closed=invite_closed,
+            categories=[t["name"] for t in TOPICS_CATALOG],
+        )
+
+    @router.post("/maba-form")
+    async def maba_form_post(req: Request):
+        f = await form(req)
+        token = (str(f.get("token") or "")).strip()
+        nim = str(f.get("nim", "")).strip().upper()
+        nama = str(f.get("nama", "")).strip()
+        no_hp = _normalize_hp(str(f.get("no_hp", "")).strip())
+        angkatan_raw = str(f.get("angkatan", "2026")).strip()
+        kw = str(f.get("minat") or f.get("keyword_minat") or "").strip()
+        pengalaman = str(f.get("pengalaman_kuliah", "")).strip()
+        minat_sma = str(f.get("minat_sma", "")).strip()
+        prestasi_sma = str(f.get("prestasi_sma", "")).strip()
+        if not nim or not kw:
+            raise HTTPException(400, "NIM dan minat wajib diisi.")
+        kat, skor, recs, top_kw = preview_classify_text(
+            " ".join(x for x in (kw, pengalaman, minat_sma) if x), prestasi_sma
+        )
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            inv = (
+                c.execute(
+                    "SELECT token,target_scope,label,is_active FROM topic3_invites WHERE token=?",
+                    (token,),
+                ).fetchone()
+                if token
+                else None
+            )
+            if not inv:
+                raise HTTPException(403, "Tautan undangan tidak valid atau bukan tautan resmi Admin.")
+            if not inv["is_active"]:
+                raise HTTPException(403, "Tautan undangan ini sedang ditutup/dimatikan oleh Admin.")
+            invite = dict(inv)
+            st = c.execute("SELECT nim,cohort,data FROM students WHERE nim=?", (nim,)).fetchone()
+            if st:
+                nama = json.loads(st["data"]).get("Nama_Mahasiswa", nama or nim)
+                angkatan = st["cohort"]
+            else:
+                angkatan = int(angkatan_raw) if angkatan_raw.isdigit() else 2026
+            c.execute(
+                """INSERT INTO topic3_minat(nim,no_hp,keyword_minat,pengalaman_kuliah,minat_sma,prestasi_sma,kategori_utama,skor_kecocokan,distribusi_json,top_keywords_json,sumber_input,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(nim) DO UPDATE SET no_hp=excluded.no_hp,keyword_minat=excluded.keyword_minat,pengalaman_kuliah=excluded.pengalaman_kuliah,minat_sma=excluded.minat_sma,prestasi_sma=excluded.prestasi_sma,kategori_utama=excluded.kategori_utama,skor_kecocokan=excluded.skor_kecocokan,distribusi_json=excluded.distribusi_json,top_keywords_json=excluded.top_keywords_json,sumber_input=excluded.sumber_input,updated_at=excluded.updated_at""",
+                (
+                    nim,
+                    no_hp,
+                    kw,
+                    pengalaman,
+                    minat_sma,
+                    prestasi_sma,
+                    kat,
+                    skor,
+                    json.dumps(recs, ensure_ascii=False),
+                    json.dumps(top_kw, ensure_ascii=False),
+                    "Tautan Undangan Minat",
+                    now,
+                ),
+            )
+        result = {
+            "nim": nim,
+            "nama": nama or nim,
+            "no_hp": no_hp,
+            "angkatan": angkatan,
+            "kategori_utama": kat,
+            "skor_kecocokan": skor,
+            "recommendations": recs,
+            "top_keywords": top_kw,
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw],
+            "rekomendasi": build_recommendations(kat, recs),
+        }
+        flash(req, f"Pemetaan minat untuk {nim} tersimpan melalui tautan undangan.")
+        return render(
+            req,
+            "login.html",
+            page="maba-form",
+            title="Hasil Pemetaan Minat TI UHO",
+            invite=invite,
+            invite_invalid=False,
+            invite_closed=False,
+            categories=[t["name"] for t in TOPICS_CATALOG],
+            topic3_result=result,
+        )
+
+    @router.post("/minat/save")
+    async def minat_save(req: Request):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        f = await form(req)
+        no_hp = _normalize_hp(str(f.get("no_hp", "")).strip())
+        kw = str(f.get("minat") or f.get("keyword_minat") or "").strip()
+        pengalaman = str(f.get("pengalaman_kuliah", "")).strip()
+        minat_sma = str(f.get("minat_sma", "")).strip()
+        prestasi_sma = str(f.get("prestasi_sma", "")).strip()
+        if not kw:
+            raise HTTPException(400, "Minat wajib diisi.")
+        kat, skor, recs, top_kw = preview_classify_text(
+            " ".join(x for x in (kw, pengalaman, minat_sma) if x), prestasi_sma
+        )
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute(
+                """INSERT INTO topic3_minat(nim,no_hp,keyword_minat,pengalaman_kuliah,minat_sma,prestasi_sma,kategori_utama,skor_kecocokan,distribusi_json,top_keywords_json,sumber_input,updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(nim) DO UPDATE SET no_hp=excluded.no_hp,keyword_minat=excluded.keyword_minat,pengalaman_kuliah=excluded.pengalaman_kuliah,minat_sma=excluded.minat_sma,prestasi_sma=excluded.prestasi_sma,kategori_utama=excluded.kategori_utama,skor_kecocokan=excluded.skor_kecocokan,distribusi_json=excluded.distribusi_json,top_keywords_json=excluded.top_keywords_json,sumber_input=excluded.sumber_input,updated_at=excluded.updated_at""",
+                (
+                    u["ref"],
+                    no_hp,
+                    kw,
+                    pengalaman,
+                    minat_sma,
+                    prestasi_sma,
+                    kat,
+                    skor,
+                    json.dumps(recs, ensure_ascii=False),
+                    json.dumps(top_kw, ensure_ascii=False),
+                    "Portal Mahasiswa",
+                    now,
+                ),
+            )
+        flash(req, "Minat & rekomendasi berhasil diperbarui.")
+        return redirect("/minat-saya")
+
+    @router.post("/minat/invite")
+    async def minat_invite(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        f = await form(req)
+        scope_target = str(f.get("target_scope", "Semua Mahasiswa TI (Aktif & Maba)")).strip()
+        label = str(f.get("label", "Tautan Pengisian Minat TI UHO")).strip()
+        token = "ti-" + secrets.token_urlsafe(6).lower()
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute(
+                "INSERT INTO topic3_invites(token,target_scope,label,created_by,is_active,created_at) VALUES(?,?,?,?,?,?)",
+                (token, scope_target, label, "Admin TI", 1, now),
+            )
+        flash(req, f"Tautan undangan baru dibuat dan dibuka: /maba-form?token={token}")
+        return redirect("/minat-bakat")
+
+    @router.post("/minat/invite/toggle")
+    async def minat_invite_toggle(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        f = await form(req)
+        token = str(f.get("token", "")).strip()
+        if not token:
+            raise HTTPException(400, "Token tautan tidak ditemukan.")
+        with connect() as c:
+            ensure_topic_tables(c)
+            row = c.execute("SELECT token,is_active FROM topic3_invites WHERE token=?", (token,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Tautan undangan tidak ditemukan.")
+            raw_state = f.get("is_active")
+            next_state = (
+                1
+                if str(raw_state) == "1"
+                else 0
+                if str(raw_state) == "0"
+                else (0 if row["is_active"] else 1)
+            )
+            c.execute("UPDATE topic3_invites SET is_active=? WHERE token=?", (next_state, token))
+        flash(
+            req,
+            "Tautan undangan dibuka (aktif) agar dapat diisi."
+            if next_state
+            else "Tautan undangan dimatikan (ditutup) sehingga tidak bisa diisi.",
+        )
+        return redirect("/minat-bakat")
+
+    @router.post("/minat/invite/close-all")
+    async def minat_invite_close_all(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        await form(req)
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("UPDATE topic3_invites SET is_active=0")
+        flash(req, "Semua tautan undangan pengisian minat telah dimatikan (ditutup).")
+        return redirect("/minat-bakat")
+
+    @router.post("/minat/import-csv")
+    async def minat_import_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        f = await form(req)
+        up = f.get("file")
+        if not up or not getattr(up, "filename", None):
+            raise HTTPException(400, "Pilih file CSV terlebih dahulu.")
+        raw = await up.read()
+        with connect() as c:
+            n = import_csv_minat_rows(c, raw)
+        flash(req, f"{n} data minat mahasiswa berhasil diimpor dari CSV.")
+        return redirect("/minat-bakat")
+
+    @router.get("/minat/template-csv")
+    def minat_template_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        csv_txt = (
+            "nim,nama_mahasiswa,angkatan,minat,prestasi_sma\n"
+            'E1E122099,Contoh Mahasiswa TI,2022,"Design UI/UX, Pengembangan Game; Rohis",Juara 1 Lomba Desain Pelajar\n'
+        )
+        return StreamingResponse(
+            iter(["\ufeff" + csv_txt]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-minat-ti-uho.csv"},
+        )
+
+    @router.post("/minat/simulate")
+    async def minat_simulate(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        f = await form(req)
+        teks = str(f.get("teks", "")).strip()
+        prs = str(f.get("prestasi_sma", "")).strip()
+        if not teks:
+            raise HTTPException(400, "Masukkan teks minat simulasi.")
+        res = analyze_interest_tfidf(teks, prs)
+        sim = {
+            "teks": teks,
+            "prestasi_sma": prs,
+            "kategori_utama": res["fokus_utama"],
+            "skor_kecocokan": res["skor_kecocokan"],
+            "recommendations": res["recommendations"],
+            "top_keywords": res["top_keywords"],
+            "keyword_scores": res["keyword_scores"],
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in res["top_keywords"]],
+            "rekomendasi": build_recommendations(res["fokus_utama"], res["recommendations"]),
+        }
+        return redirect("/minat-simulasi?" + urlencode({"sim": json.dumps(sim, ensure_ascii=False)}))
+
+    @router.get("/minat/export")
+    def minat_export(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        with connect() as c:
+            ctx = build_topic3_kajur_context(c, req.query_params)
+        o = io.StringIO()
+        w = csv.writer(o)
+        w.writerow(
+            [
+                "NIM",
+                "Nama Mahasiswa",
+                "Angkatan",
+                "Dosen PA",
+                "Minat",
+                "Prestasi SMA",
+                "Kata Kunci Minat",
+                "Rekomendasi Utama",
+                "Skor Tertinggi (%)",
+                "Daftar Rekomendasi & Skor",
+                "Sumber Input",
+            ]
+        )
+        safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
+        for r in ctx["records"]:
+            recs_str = "; ".join(f"{x['name']} ({x['score']}%)" for x in r.get("recommendations", []))
+            w.writerow(
+                [
+                    safe(x)
+                    for x in [
+                        r["nim"],
+                        r["nama"],
+                        r["angkatan"],
+                        r["advisor"],
+                        r["minat"],
+                        r["prestasi_sma"],
+                        ", ".join(r["top_keywords"]),
+                        r["lomba_top"] or r["kategori_utama"],
+                        r["skor_kecocokan"] or "",
+                        recs_str,
+                        r["sumber_input"],
+                    ]
+                ]
+            )
+        return StreamingResponse(
+            iter(["\ufeff" + o.getvalue()]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=rekap-minat-ti-uho.csv"},
+        )
+
+    @router.get("/topic3-uploads/{fname}")
+    def topic3_upload_file(req: Request, fname: str):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "mahasiswa"):
+            raise HTTPException(403)
+        safe_name = Path(fname).name
+        p = UPLOAD_DIR_T3 / safe_name
+        if not p.is_file():
+            raise HTTPException(404, "Berkas bukti tidak ditemukan.")
+        return FileResponse(p)
+
+    @router.post("/prestasi/lapor")
+    async def prestasi_lapor(req: Request):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        f = await form(req)
+        no_hp = _normalize_hp(str(f.get("no_hp", "")).strip())
+        jenis = str(f.get("jenis_prestasi", "Akademik")).strip()
+        tingkat = str(f.get("tingkat", "Nasional")).strip()
+        kegiatan = str(f.get("nama_kegiatan", "")).strip()
+        tempat = str(f.get("tempat_pelaksanaan", "")).strip()
+        waktu = str(f.get("waktu_kegiatan", "")).strip()
+        capaian = str(f.get("prestasi_diraih", "")).strip()
+        pembimbing = str(f.get("nama_pembimbing", "")).strip()
+        jenjang = str(f.get("jenjang_prestasi", "Saat Kuliah")).strip()
+        link_bukti = str(f.get("link_bukti_keikutsertaan", "")).strip()
+        if not kegiatan or not tempat or not waktu or not capaian:
+            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi.")
+        st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST")
+        bk_file = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")
+        sr_file = await _save_t3_upload(f.get("file_sertifikat"), "SR")
+        bukti_val = link_bukti or bk_file
+        tahun = _extract_year(waktu)
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            st = owned(u, c, u["ref"])
+            nama = json.loads(st["data"]).get("Nama_Mahasiswa", u["ref"])
+            c.execute(
+                """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    u["ref"],
+                    nama,
+                    no_hp,
+                    st["cohort"],
+                    tahun,
+                    jenis,
+                    tingkat,
+                    kegiatan,
+                    tempat,
+                    waktu,
+                    capaian,
+                    pembimbing,
+                    jenjang,
+                    st_file,
+                    bukti_val,
+                    sr_file,
+                    "Menunggu Verifikasi Kajur",
+                    "",
+                    now,
+                ),
+            )
+        flash(req, "Laporan prestasi terkirim dan menunggu verifikasi.")
+        return redirect("/prestasi-saya")
+
+    @router.post("/prestasi/{pid}/verify")
+    async def prestasi_verify(req: Request, pid: int):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        f = await form(req)
+        status = str(f.get("status", "Terverifikasi Kajur")).strip()
+        catatan = str(f.get("catatan", "")).strip()
+        if status not in ("Terverifikasi Kajur", "Ditolak", "Menunggu Verifikasi Kajur"):
+            raise HTTPException(400)
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("UPDATE topic3_prestasi SET status_verifikasi=?,catatan_verifikasi=? WHERE id=?", (status, catatan, pid))
+        flash(req, f"Status prestasi #{pid} diperbarui: {status}.")
+        return redirect("/prestasi")
+
+    @router.get("/prestasi/export")
+    def prestasi_export(req: Request):
+        u = user(req)
+        if not u or u["role"] != "admin":
+            raise HTTPException(403)
+        with connect() as c:
+            ctx = build_topic3_prestasi_kajur(c, req.query_params)
+        o = io.StringIO()
+        w = csv.writer(o)
+        w.writerow(
+            [
+                "ID",
+                "NIM",
+                "Nama Mahasiswa",
+                "No HP / WA",
+                "Angkatan",
+                "Tahun",
+                "Jenjang",
+                "Jenis",
+                "Tingkat",
+                "Nama Kegiatan",
+                "Tempat",
+                "Waktu",
+                "Capaian",
+                "Pembimbing",
+                "Surat Tugas",
+                "Bukti Keikutsertaan",
+                "Sertifikat",
+                "Status Verifikasi",
+                "Catatan Kajur",
+            ]
+        )
+        safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
+        for r in ctx["rows"]:
+            w.writerow(
+                [
+                    safe(x)
+                    for x in [
+                        r["id"],
+                        r["nim"],
+                        r["nama_mahasiswa"],
+                        r.get("no_hp", ""),
+                        r["angkatan"],
+                        r.get("tahun", ""),
+                        r["jenjang_prestasi"],
+                        r["jenis_prestasi"],
+                        r["tingkat"],
+                        r["nama_kegiatan"],
+                        r["tempat_pelaksanaan"],
+                        r["waktu_kegiatan"],
+                        r["prestasi_diraih"],
+                        r["nama_pembimbing"],
+                        r.get("surat_tugas", ""),
+                        r.get("bukti_keikutsertaan", ""),
+                        r.get("sertifikat", ""),
+                        r["status_verifikasi"],
+                        r.get("catatan_verifikasi", ""),
+                    ]
+                ]
+            )
+        return StreamingResponse(
+            iter(["\ufeff" + o.getvalue()]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=rekap-prestasi-ti-uho.csv"},
+        )
+
+    return router

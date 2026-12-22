@@ -11,13 +11,17 @@ from starlette.middleware.sessions import SessionMiddleware
 from jinja2 import Environment,FileSystemLoader,select_autoescape
 from db import connect,init,decode,verify_password,hash_password,run_predictions,DB
 from model_runtime import load_model,reason,REPEAT,factors
+from topics_ui import ensure_topic_tables,build_topic3_student_context
+from topic3_router import create_topic3_router,build_topic3_admin_extra
 ROOT=Path(__file__).resolve().parent
 DB.parent.mkdir(parents=True,exist_ok=True)
 keyfile=DB.parent/'session.key'
 if not keyfile.exists():keyfile.write_text(secrets.token_hex(32));os.chmod(keyfile,0o600)
 @asynccontextmanager
 async def lifespan(app):
-    init();yield
+    init()
+    with connect() as c:ensure_topic_tables(c)
+    yield
 app=FastAPI(title='Monitoring Mahasiswa TI UHO',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
@@ -35,8 +39,8 @@ def sanitize(s):
     s['factors']=factors(m,s) if s['prediction'] is not None else [];s['ipk']=latest(s,'IPK_Semester_');s['ips']=latest(s,'IPS_Semester_');s['sks']=latest(s,'SKS_Kumulatif_Semester_');s['semester']=semlast(s);s['academic_status']=latest(s,'Status_Semester_');s['pred']=pred(s);s['eligible_reason']=reason(m,s);return s
 env.filters.update(fmt=fmt,pct=percent)
 NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
-NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
-NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('pengaturan','Pengaturan','settings')]
+NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('minat-bakat','Pemetaan Minat Bakat','target'),('prestasi','Verifikasi Prestasi','check'),('minat-simulasi','Uji Kata Minat','search'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
+NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('minat-saya','Profil & Isi Minat','target'),('prestasi-saya','Lapor & Riwayat Prestasi','cap'),('pengaturan','Pengaturan','settings')]
 COURSES=[('Teknologi Informasi','Nilai_Teknologi_Informasi'),('Algoritma dan Pemrograman','Nilai_Algoritma_dan_Pemrograman'),('Pemrograman Dasar','Nilai_Pemrograman_Dasar'),('Sistem Basis Data','Nilai_Sistem_Basis_Data'),('Pemrograman Berorientasi Objek','Nilai_Pemrograman_Berorientasi_Objek'),('Kecerdasan Buatan','Nilai_Kecerdasan_Buatan'),('Pembelajaran Mesin','Nilai_Pembelajaran_Mesin'),('Struktur Data','Nilai_Struktur_Data')]
 def user(req):
     uid = req.session.get('uid')
@@ -282,6 +286,8 @@ async def assistant_query(req:Request):
         rows=[sanitize(decode(r)) for r in scope(u,c)]
         return JSONResponse(answer(q,u,rows,c,advisor_rank,prediction_summary,notes))
 
+app.include_router(create_topic3_router(connect,user,owned,form,flash,redirect,render))
+
 @app.get('/{page}')
 def page(req:Request,page:str):
     u=user(req)
@@ -306,7 +312,10 @@ def page(req:Request,page:str):
         visible={s['NIM'] for s in rows};alerts=[a for a in alerts if a['nim'] in visible]
     if page=='peringatan':
         state=req.query_params.get('state','');alerts=[a for a in alerts if (not state or a['status']==state) and (not req.query_params.get('q') or req.query_params['q'].lower() in (a['name']+' '+a['nim']).lower())]
-    return render(req,'page.html',u=u,page=page,title=allowed[page],unread=unread,rows=rows,table_rows=rows[(pg-1)*page_size:pg*page_size],pg=pg,pages=pages,paginator=paginator,allrows=allrows,stats=stats(rows),chart=chart(rows),s=allrows[0] if u['role']=='mahasiswa' and allrows else None,alerts=alerts,history=history,years=sorted({s['Angkatan'] for s in allrows}),classes=sorted({s['Kelas'] for s in allrows if s['Kelas']}),sem=sem,avg_ips=average([s['selected_ips'] for s in rows]),avg_ipk=average([s['selected_ipk'] for s in rows]),avg_sks=average([s['selected_sks'] for s in rows]),declines=sum(s['delta'] is not None and s['delta']<0 for s in rows),course=COURSES,course_avg=[(n,average([s.get(k) for s in rows])) for n,k in COURSES],query=req.query_params)
+    extra={}
+    if u['role']=='mahasiswa' and page in ('minat-saya','prestasi-saya'):
+        with connect() as c:extra['topic3']=build_topic3_student_context(c,u['ref'])
+    return render(req,'page.html',u=u,page=page,title=allowed[page],unread=unread,rows=rows,table_rows=rows[(pg-1)*page_size:pg*page_size],pg=pg,pages=pages,paginator=paginator,allrows=allrows,stats=stats(rows),chart=chart(rows),s=allrows[0] if u['role']=='mahasiswa' and allrows else None,alerts=alerts,history=history,years=sorted({s['Angkatan'] for s in allrows}),classes=sorted({s['Kelas'] for s in allrows if s['Kelas']}),sem=sem,avg_ips=average([s['selected_ips'] for s in rows]),avg_ipk=average([s['selected_ipk'] for s in rows]),avg_sks=average([s['selected_sks'] for s in rows]),declines=sum(s['delta'] is not None and s['delta']<0 for s in rows),course=COURSES,course_avg=[(n,average([s.get(k) for s in rows])) for n,k in COURSES],query=req.query_params,**extra)
 def prediction_summary(rows):
     st=stats(rows);n=st['safe']+st['risk']
     return dict(st,predicted=n,estimated_rate=sum(1-s['prediction'] for s in rows if s['prediction'] is not None)/n if n else None,eligible=sum(not s['eligible_reason'] for s in rows),safe_rate=st['safe']/n if n else None,risk_rate=st['risk']/n if n else None,coverage=n/st['total'] if st['total'] else None,risk_total_rate=st['risk']/st['total'] if st['total'] else None)
@@ -359,7 +368,10 @@ def admin_page(req,u,page):
     pages=max(1,math.ceil(len(rows)/15));pg=min(pg,pages)
     alert_pages=max(1,math.ceil(len(alerts)/15));ap=min(pg,alert_pages) if page not in ('peringatan','notifikasi') else min(max(1,int(req.query_params.get('p','1'))) if req.query_params.get('p','1').isdigit() else 1,alert_pages)
     paginator=lambda i:'?'+urlencode(dict(req.query_params)|{'p':i})
-    return render(req,'admin.html',u=u,page=page,title=allowed[page],rows=rows,table_rows=rows[(pg-1)*15:pg*15],stats=stats(rows),chart=chart(rows),directory=directory,ranking=ranking,overall=prediction_summary(allrows),cohort_summary=[dict(year=y,**prediction_summary([s for s in allrows if s['Angkatan']==y])) for y in sorted({s['Angkatan'] for s in allrows})],advisors=advisors,alerts=alerts,alert_rows=alerts[(ap-1)*15:ap*15],ap=ap,alert_pages=alert_pages,pg=pg,pages=pages,paginator=paginator,unassigned=sum(not s['Dosen_PA'] for s in rows),unassigned_risk=sum(not s['Dosen_PA'] and s['pred']=='Perlu tindak lanjut PA' for s in rows),student_accounts=student_accounts,advisor_accounts=sum(bool(accounts[pa]) for pa in advisors),years=sorted({s['Angkatan'] for s in allrows}),classes=sorted({s['Kelas'] for s in allrows if s['Kelas']}),sem=sem,avg_ips=average([s['selected_ips'] for s in rows]),avg_ipk=average([s['selected_ipk'] for s in rows]),avg_sks=average([s['selected_sks'] for s in rows]),declines=sum(s['delta'] is not None and s['delta']<0 for s in rows),query=req.query_params)
+    extra={}
+    if page in ('minat-bakat','minat-simulasi','prestasi'):
+        with connect() as c:extra=build_topic3_admin_extra(c,page,req.query_params,pg,math)
+    return render(req,'admin.html',u=u,page=page,title=allowed[page],rows=rows,table_rows=rows[(pg-1)*15:pg*15],stats=stats(rows),chart=chart(rows),directory=directory,ranking=ranking,overall=prediction_summary(allrows),cohort_summary=[dict(year=y,**prediction_summary([s for s in allrows if s['Angkatan']==y])) for y in sorted({s['Angkatan'] for s in allrows})],advisors=advisors,alerts=alerts,alert_rows=alerts[(ap-1)*15:ap*15],ap=ap,alert_pages=alert_pages,pg=pg,pages=pages,paginator=paginator,unassigned=sum(not s['Dosen_PA'] for s in rows),unassigned_risk=sum(not s['Dosen_PA'] and s['pred']=='Perlu tindak lanjut PA' for s in rows),student_accounts=student_accounts,advisor_accounts=sum(bool(accounts[pa]) for pa in advisors),years=sorted({s['Angkatan'] for s in allrows}),classes=sorted({s['Kelas'] for s in allrows if s['Kelas']}),sem=sem,avg_ips=average([s['selected_ips'] for s in rows]),avg_ipk=average([s['selected_ipk'] for s in rows]),avg_sks=average([s['selected_sks'] for s in rows]),declines=sum(s['delta'] is not None and s['delta']<0 for s in rows),query=req.query_params,**extra)
 
 class ApiPrefix:
     """Expose the existing role-checked endpoints as same-origin REST-style JSON routes."""

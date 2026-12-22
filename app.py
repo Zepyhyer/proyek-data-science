@@ -11,13 +11,23 @@ from starlette.middleware.sessions import SessionMiddleware
 from jinja2 import Environment,FileSystemLoader,select_autoescape
 from db import connect,init,decode,verify_password,hash_password,run_predictions,DB
 from model_runtime import load_model,reason,REPEAT,factors
+from topic5_router import create_topic5_router
 ROOT=Path(__file__).resolve().parent
 DB.parent.mkdir(parents=True,exist_ok=True)
 keyfile=DB.parent/'session.key'
 if not keyfile.exists():keyfile.write_text(secrets.token_hex(32));os.chmod(keyfile,0o600)
+V6_STATE={'ready':True,'error':''}
 @asynccontextmanager
 async def lifespan(app):
-    init();yield
+    try:
+        init()
+        V6_STATE['ready']=True
+        V6_STATE['error']=''
+    except RuntimeError as exc:
+        V6_STATE['ready']=False
+        V6_STATE['error']=str(exc)
+        print('[INFO] Mode Topik 5 (EDOM) aktif tanpa dataset mahasiswa V6:',exc)
+    yield
 app=FastAPI(title='Monitoring Mahasiswa TI UHO',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
@@ -34,8 +44,8 @@ def sanitize(s):
     if s['pred_model']!=m['id'] or reason(m,s):s['prediction']=None
     s['factors']=factors(m,s) if s['prediction'] is not None else [];s['ipk']=latest(s,'IPK_Semester_');s['ips']=latest(s,'IPS_Semester_');s['sks']=latest(s,'SKS_Kumulatif_Semester_');s['semester']=semlast(s);s['academic_status']=latest(s,'Status_Semester_');s['pred']=pred(s);s['eligible_reason']=reason(m,s);return s
 env.filters.update(fmt=fmt,pct=percent)
-NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
-NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
+NAV_D=[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('edom','Evaluasi EDOM','bars'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('laporan','Laporan','file'),('pengaturan','Pengaturan','settings')]
+NAV_A=[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('edom','Evaluasi EDOM','bars'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users'),('pengaturan','Pengaturan','settings')]
 NAV_M=[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('nilai','Riwayat Nilai','book'),('prediksi','Prediksi Kelulusan','cap'),('bimbingan','Bimbingan Akademik','message'),('pengaturan','Pengaturan','settings')]
 COURSES=[('Teknologi Informasi','Nilai_Teknologi_Informasi'),('Algoritma dan Pemrograman','Nilai_Algoritma_dan_Pemrograman'),('Pemrograman Dasar','Nilai_Pemrograman_Dasar'),('Sistem Basis Data','Nilai_Sistem_Basis_Data'),('Pemrograman Berorientasi Objek','Nilai_Pemrograman_Berorientasi_Objek'),('Kecerdasan Buatan','Nilai_Kecerdasan_Buatan'),('Pembelajaran Mesin','Nilai_Pembelajaran_Mesin'),('Struktur Data','Nilai_Struktur_Data')]
 def user(req):
@@ -133,6 +143,7 @@ def render(req,name,**kw):
         if context.get('page')=='bimbingan' and u and u['role']=='dosen':allowed['allrows']=[{k:r[k] for k in ('NIM','Nama_Mahasiswa')} for r in context.get('allrows',[])]
         # The admin does not receive private notes; rows were scoped before render.
         allowed['model_version']=load_model()['version'];allowed['page']=allowed.get('page','login');allowed['template']=name
+        allowed['v6_ready']=V6_STATE['ready'];allowed['v6_error']=V6_STATE['error'];allowed['edom_available']=True
         return JSONResponse(jsonable_encoder(allowed))
     return HTMLResponse(env.get_template(name).render(**context))
 def redirect(url):return RedirectResponse(url,status_code=303)
@@ -150,10 +161,13 @@ def filters(req,rows):
     return rows
 @app.get('/',response_class=HTMLResponse)
 def home(req:Request):return redirect('/dashboard') if user(req) else render(req,'login.html',error=None)
+@app.get('/login',response_class=HTMLResponse)
+def login_page(req:Request):return redirect('/dashboard') if user(req) else render(req,'login.html',error=None)
 _failures={}
 @app.post('/login')
 async def login(req:Request):
     f=await form(req);role=str(f.get('role'));ident=str(f.get('identity','')).strip();pw=str(f.get('password',''))
+    if not V6_STATE['ready']:return render(req,'login.html',error='Dataset mahasiswa V6 belum tersedia di folder data/. Buka Evaluasi EDOM (Topik 5) atau salin dataset V6 terlebih dahulu.',selected=role)
     now=time.monotonic();key=(role,ident.casefold())
     for k,v in list(_failures.items()):
         if now-v[0]>300:_failures.pop(k,None)
@@ -281,6 +295,20 @@ async def assistant_query(req:Request):
     with connect() as c:
         rows=[sanitize(decode(r)) for r in scope(u,c)]
         return JSONResponse(answer(q,u,rows,c,advisor_rank,prediction_summary,notes))
+
+def _edom_auth_context(req,u):
+    nav=NAV_A if u['role']=='admin' else NAV_D if u['role']=='dosen' else NAV_M
+    ctx={'nav':nav,'unread':0,'display_name':'Administrator'}
+    if u['role']=='dosen':
+        with connect() as c:ctx['unread']=sum(a['read_at'] is None for a in active_alerts(u,c))
+        ctx['display_name']=u['ref']
+    elif u['role']=='mahasiswa':
+        with connect() as c:
+            ctx['unread']=sum(n['read_at'] is None for n in notes(u,c))
+            ctx['display_name']=json.loads(owned(u,c,u['ref'])['data'])['Nama_Mahasiswa']
+    return ctx
+
+app.include_router(create_topic5_router(user,csrf,lambda:(V6_STATE['ready'],V6_STATE['error']),_edom_auth_context,NAV_A))
 
 @app.get('/{page}')
 def page(req:Request,page:str):

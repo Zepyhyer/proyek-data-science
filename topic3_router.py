@@ -462,6 +462,78 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         flash(req, "Laporan prestasi terkirim dan menunggu verifikasi.")
         return redirect("/prestasi-saya")
 
+    @router.post("/prestasi/{pid}/edit")
+    async def prestasi_edit(req: Request, pid: int):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        f = await form(req)
+        no_hp = _normalize_hp(str(f.get("no_hp", "")).strip())
+        jenis = str(f.get("jenis_prestasi", "Akademik")).strip()
+        tingkat = str(f.get("tingkat", "Nasional")).strip()
+        kegiatan = str(f.get("nama_kegiatan", "")).strip()
+        tempat = str(f.get("tempat_pelaksanaan", "")).strip()
+        waktu = str(f.get("waktu_kegiatan", "")).strip()
+        capaian = str(f.get("prestasi_diraih", "")).strip()
+        pembimbing = str(f.get("nama_pembimbing", "")).strip()
+        jenjang = str(f.get("jenjang_prestasi", "Saat Kuliah")).strip()
+        link_bukti = str(f.get("link_bukti_keikutsertaan", "")).strip()
+        if not kegiatan or not tempat or not waktu or not capaian:
+            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi.")
+        with connect() as c:
+            ensure_topic_tables(c)
+            row = c.execute("SELECT * FROM topic3_prestasi WHERE id=? AND nim=?", (pid, u["ref"])).fetchone()
+            if not row:
+                raise HTTPException(404, "Laporan prestasi tidak ditemukan.")
+            if row["status_verifikasi"] == "Terverifikasi Kajur":
+                raise HTTPException(403, "Prestasi yang sudah terverifikasi Kajur tidak dapat diubah.")
+            st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST") or row["surat_tugas"]
+            bk_file = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")
+            sr_file = await _save_t3_upload(f.get("file_sertifikat"), "SR") or row["sertifikat"]
+            bukti_val = link_bukti or bk_file or row["bukti_keikutsertaan"]
+            tahun = _extract_year(waktu)
+            c.execute(
+                """UPDATE topic3_prestasi
+                   SET no_hp=?,tahun=?,jenis_prestasi=?,tingkat=?,nama_kegiatan=?,tempat_pelaksanaan=?,waktu_kegiatan=?,prestasi_diraih=?,nama_pembimbing=?,jenjang_prestasi=?,surat_tugas=?,bukti_keikutsertaan=?,sertifikat=?,status_verifikasi='Menunggu Verifikasi Kajur',catatan_verifikasi=''
+                   WHERE id=? AND nim=?""",
+                (
+                    no_hp,
+                    tahun,
+                    jenis,
+                    tingkat,
+                    kegiatan,
+                    tempat,
+                    waktu,
+                    capaian,
+                    pembimbing,
+                    jenjang,
+                    st_file,
+                    bukti_val,
+                    sr_file,
+                    pid,
+                    u["ref"],
+                ),
+            )
+        flash(req, f"Laporan prestasi #{pid} berhasil diperbarui dan menunggu verifikasi.")
+        return redirect("/prestasi-saya")
+
+    @router.post("/prestasi/{pid}/delete")
+    async def prestasi_delete(req: Request, pid: int):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        await form(req)
+        with connect() as c:
+            ensure_topic_tables(c)
+            row = c.execute("SELECT id,status_verifikasi FROM topic3_prestasi WHERE id=? AND nim=?", (pid, u["ref"])).fetchone()
+            if not row:
+                raise HTTPException(404, "Laporan prestasi tidak ditemukan.")
+            if row["status_verifikasi"] == "Terverifikasi Kajur":
+                raise HTTPException(403, "Prestasi yang sudah terverifikasi Kajur tidak dapat dihapus.")
+            c.execute("DELETE FROM topic3_prestasi WHERE id=? AND nim=?", (pid, u["ref"]))
+        flash(req, f"Laporan prestasi #{pid} telah dihapus.")
+        return redirect("/prestasi-saya")
+
     @router.post("/prestasi/{pid}/verify")
     async def prestasi_verify(req: Request, pid: int):
         u = user(req)

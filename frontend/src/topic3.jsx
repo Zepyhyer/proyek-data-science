@@ -222,42 +222,71 @@ class Topic3StudentMinat extends React.Component{
  }
 }
 
-function Topic3StudentPrestasi({app,d,ui}){
- const {Card,Table,Select,Form,Icon}=ui;
- const t3=d.topic3||{};const rows=t3.prestasi||[];
- return <>
-  <Card title="Lapor Prestasi" sub="Lengkapi data prestasi beserta berkas pendukungnya.">
-   <Form app={app} d={d} action="/prestasi/lapor" multipart={true} cls="form-stack">
-    <div className="v71-form-grid">
-     <label>Nama Mahasiswa<input readOnly value={t3.nama||''}/></label>
-     <label>NIM<input readOnly value={t3.nim||''}/></label>
-     <label>No. HP / WhatsApp<input name="no_hp" required defaultValue={t3.minat?.no_hp||''} placeholder="085241001001"/></label>
-     <label>Jenjang Prestasi<Select name="jenjang_prestasi" options={['Saat Kuliah','Saat SMA']} value="Saat Kuliah"/></label>
-     <label>Jenis Prestasi<Select name="jenis_prestasi" options={['Akademik','Non Akademik']} value="Akademik"/></label>
-     <label>Tingkat Kompetisi<Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value="Nasional"/></label>
-     <label className="span-2">Nama Kegiatan / Kompetisi<input name="nama_kegiatan" required placeholder="Contoh: GEMASTIK — Pengembangan Perangkat Lunak"/></label>
-     <label>Tempat Pelaksanaan<input name="tempat_pelaksanaan" required placeholder="Contoh: Bandung / Daring"/></label>
-     <label>Waktu Kegiatan<input type="date" name="waktu_kegiatan" required/></label>
-     <label>Capaian Prestasi<Select name="prestasi_diraih" options={['Juara 1','Juara 2','Juara 3','Juara Harapan','Finalis']} value="Juara 1"/></label>
-     <label>Nama Pembimbing<input name="nama_pembimbing" required placeholder="Nama dosen/guru pembimbing"/></label>
-     <label>Surat Tugas Pembimbing (PDF/Gambar)<input type="file" name="file_surat_tugas" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
-     <label>Sertifikat / Piagam (PDF/Gambar)<input type="file" name="file_sertifikat" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
-     <label>Tautan Bukti Publikasi (URL)<input type="url" name="link_bukti_keikutsertaan" placeholder="https://..."/></label>
-     <label>Unggah Bukti Kegiatan (PDF/Gambar)<input type="file" name="file_bukti_keikutsertaan" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+class Topic3StudentPrestasi extends React.Component{
+ constructor(props){super(props);this.state={editing:null};}
+ componentDidUpdate(prev){if(prev.d!==this.props.d&&this.state.editing)this.setState({editing:null});}
+ render(){
+  const {app,d,ui}=this.props;const {Card,Table,Select,Form,Icon}=ui;
+  const t3=d.topic3||{};const rows=t3.prestasi||[];const ed=this.state.editing;
+  return <>
+   <Card title="Lapor Prestasi" sub="Lengkapi data prestasi beserta berkas pendukungnya.">
+    <Form app={app} d={d} action="/prestasi/lapor" multipart={true} cls="form-stack">
+     <div className="v71-form-grid">
+      <label>Nama Mahasiswa<input readOnly value={t3.nama||''}/></label>
+      <label>NIM<input readOnly value={t3.nim||''}/></label>
+      <label>No. HP / WhatsApp<input name="no_hp" required defaultValue={t3.minat?.no_hp||''} placeholder="085241001001"/></label>
+      <label>Jenjang Prestasi<Select name="jenjang_prestasi" options={['Saat Kuliah','Saat SMA']} value="Saat Kuliah"/></label>
+      <label>Jenis Prestasi<Select name="jenis_prestasi" options={['Akademik','Non Akademik']} value="Akademik"/></label>
+      <label>Tingkat Kompetisi<Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value="Nasional"/></label>
+      <label className="span-2">Nama Kegiatan / Kompetisi<input name="nama_kegiatan" required placeholder="Contoh: GEMASTIK — Pengembangan Perangkat Lunak"/></label>
+      <label>Tempat Pelaksanaan<input name="tempat_pelaksanaan" required placeholder="Contoh: Bandung / Daring"/></label>
+      <label>Waktu Kegiatan<input type="date" name="waktu_kegiatan" required/></label>
+      <label>Capaian Prestasi<Select name="prestasi_diraih" options={['Juara 1','Juara 2','Juara 3','Juara Harapan','Finalis']} value="Juara 1"/></label>
+      <label>Nama Pembimbing<input name="nama_pembimbing" required placeholder="Nama dosen/guru pembimbing"/></label>
+      <label>Surat Tugas Pembimbing (PDF/Gambar)<input type="file" name="file_surat_tugas" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+      <label>Sertifikat / Piagam (PDF/Gambar)<input type="file" name="file_sertifikat" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+      <label>Tautan Bukti Publikasi (URL)<input type="url" name="link_bukti_keikutsertaan" placeholder="https://..."/></label>
+      <label>Unggah Bukti Kegiatan (PDF/Gambar)<input type="file" name="file_bukti_keikutsertaan" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+     </div>
+     <button className="btn primary"><Icon name="cap"/> Kirim Laporan</button>
+    </Form>
+   </Card>
+   <Card title="Riwayat Prestasi Saya" sub="Laporan yang belum terverifikasi Kajur masih dapat diperbaiki atau dihapus.">
+    <Table head={['Kegiatan','Jenjang & Tingkat','Capaian','Berkas Bukti','Status','Aksi']} rows={rows.map(r=>{const locked=r.status_verifikasi==='Terverifikasi Kajur';return [
+     <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><small>Pembimbing: {r.nama_pembimbing||'—'}</small></div>,
+     <div><span className="pill pending">{r.jenjang_prestasi}</span><small>{r.jenis_prestasi} · {r.tingkat}</small></div>,
+     <b>{r.prestasi_diraih}</b>,
+     <div className="v71-chip-list">{r.surat_tugas&&<a className="v71-chip" href={r.surat_tugas.startsWith('contoh_')?'#':'/topic3-uploads/'+r.surat_tugas} target="_blank" rel="noreferrer">Surat Tugas</a>}{r.bukti_keikutsertaan&&<a className="v71-chip" href={r.bukti_keikutsertaan.startsWith('http')?r.bukti_keikutsertaan:'/topic3-uploads/'+r.bukti_keikutsertaan} target="_blank" rel="noreferrer">Bukti</a>}{r.sertifikat&&<a className="v71-chip" href={r.sertifikat.startsWith('contoh_')?'#':'/topic3-uploads/'+r.sertifikat} target="_blank" rel="noreferrer">Sertifikat</a>}</div>,
+     <div><span className={'pill '+(locked?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>{r.catatan_verifikasi&&<small>{r.catatan_verifikasi}</small>}</div>,
+     locked?<small>Terkunci (Terverifikasi)</small>:<div className="v71-aksi-col"><button type="button" className="btn soft small" onClick={()=>this.setState({editing:r})}>Edit</button><Form app={app} d={d} action={'/prestasi/'+r.id+'/delete'} confirm="Hapus laporan prestasi ini?"><button className="btn soft small">Hapus</button></Form></div>
+    ]})}/>
+   </Card>
+   {ed&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.setState({editing:null})}}>
+    <div className="v71-modal" key={ed.id}>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>Edit Laporan #{ed.id}</small><h3>{ed.nama_kegiatan}</h3></div><button type="button" className="btn soft small" onClick={()=>this.setState({editing:null})}>Tutup ✕</button></div>
+     <Form app={app} d={d} action={'/prestasi/'+ed.id+'/edit'} multipart={true} cls="form-stack">
+      <div className="v71-form-grid">
+       <label>No. HP / WhatsApp<input name="no_hp" required defaultValue={ed.no_hp||t3.minat?.no_hp||''}/></label>
+       <label>Jenjang Prestasi<Select name="jenjang_prestasi" options={['Saat Kuliah','Saat SMA']} value={ed.jenjang_prestasi}/></label>
+       <label>Jenis Prestasi<Select name="jenis_prestasi" options={['Akademik','Non Akademik']} value={ed.jenis_prestasi}/></label>
+       <label>Tingkat Kompetisi<Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value={ed.tingkat}/></label>
+       <label className="span-2">Nama Kegiatan / Kompetisi<input name="nama_kegiatan" required defaultValue={ed.nama_kegiatan||''}/></label>
+       <label>Tempat Pelaksanaan<input name="tempat_pelaksanaan" required defaultValue={ed.tempat_pelaksanaan||''}/></label>
+       <label>Waktu Kegiatan<input type="date" name="waktu_kegiatan" required defaultValue={ed.waktu_kegiatan||''}/></label>
+       <label>Capaian Prestasi<Select name="prestasi_diraih" options={['Juara 1','Juara 2','Juara 3','Juara Harapan','Finalis']} value={ed.prestasi_diraih}/></label>
+       <label>Nama Pembimbing<input name="nama_pembimbing" required defaultValue={ed.nama_pembimbing||''}/></label>
+       <label>Ganti Surat Tugas (opsional)<input type="file" name="file_surat_tugas" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+       <label>Ganti Sertifikat (opsional)<input type="file" name="file_sertifikat" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+       <label>Tautan Bukti Publikasi (URL)<input type="url" name="link_bukti_keikutsertaan" defaultValue={ed.bukti_keikutsertaan?.startsWith('http')?ed.bukti_keikutsertaan:''} placeholder="https://..."/></label>
+       <label>Ganti Bukti Kegiatan (opsional)<input type="file" name="file_bukti_keikutsertaan" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
+      </div>
+      <small>Kosongkan unggahan berkas jika tidak ingin mengganti berkas yang sudah ada.</small>
+      <div className="inline-form"><button className="btn primary">Simpan Perubahan</button><button type="button" className="btn soft" onClick={()=>this.setState({editing:null})}>Batal</button></div>
+     </Form>
     </div>
-    <button className="btn primary"><Icon name="cap"/> Kirim Laporan</button>
-   </Form>
-  </Card>
-  <Card title="Riwayat Prestasi Saya">
-   <Table head={['Kegiatan','Jenjang & Tingkat','Capaian','Berkas Bukti','Status']} rows={rows.map(r=>[
-    <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><small>Pembimbing: {r.nama_pembimbing||'—'}</small></div>,
-    <div><span className="pill pending">{r.jenjang_prestasi}</span><small>{r.jenis_prestasi} · {r.tingkat}</small></div>,
-    <b>{r.prestasi_diraih}</b>,
-    <div className="v71-chip-list">{r.surat_tugas&&<a className="v71-chip" href={r.surat_tugas.startsWith('contoh_')?'#':'/topic3-uploads/'+r.surat_tugas} target="_blank" rel="noreferrer">Surat Tugas</a>}{r.bukti_keikutsertaan&&<a className="v71-chip" href={r.bukti_keikutsertaan.startsWith('http')?r.bukti_keikutsertaan:'/topic3-uploads/'+r.bukti_keikutsertaan} target="_blank" rel="noreferrer">Bukti</a>}{r.sertifikat&&<a className="v71-chip" href={r.sertifikat.startsWith('contoh_')?'#':'/topic3-uploads/'+r.sertifikat} target="_blank" rel="noreferrer">Sertifikat</a>}</div>,
-    <div><span className={'pill '+(r.status_verifikasi==='Terverifikasi Kajur'?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>{r.catatan_verifikasi&&<small>{r.catatan_verifikasi}</small>}</div>
-   ])}/>
-  </Card>
- </>;
+   </div>}
+  </>;
+ }
 }
 
 export class MabaFormPage extends React.Component{

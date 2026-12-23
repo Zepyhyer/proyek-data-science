@@ -7,14 +7,15 @@ import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT_DIR))
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import pandas as pd
 from sqlalchemy import text
 
-from backend.app.config import DATABASE_URL, ML_BASE_PATH
-from backend.app.database import engine, is_db_available
-from backend.app.services.data_service import DataRepository
+from topik4.config import DATABASE_URL, ML_BASE_PATH
+from topik4.database_conn import engine, is_db_available
+from topik4.services.data_service import DataRepository
 
 
 def _py_val(val, cast=None):

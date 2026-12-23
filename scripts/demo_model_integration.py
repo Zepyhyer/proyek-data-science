@@ -4,6 +4,8 @@ Run from the application root: python model_integration.py
 from pathlib import Path
 from collections import Counter
 import json
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 from db import ROOT,MODEL,MANIFEST,SNAPSHOT,connect,student_rows,init

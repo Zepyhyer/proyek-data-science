@@ -73,7 +73,7 @@ instance/         database, sesi, unggahan (tidak masuk Git)
 ## Status Perapian
 
 - [x] 0. Baseline dan sinkronisasi
-- [ ] 1. Dokumen dan skrip
+- [x] 1. Dokumen dan skrip
 - [ ] 2. Core dan shared
 - [ ] 3. Riset
 - [ ] 4. EDOM

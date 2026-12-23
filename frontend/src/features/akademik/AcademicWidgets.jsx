@@ -167,18 +167,18 @@ export function Filters({ app, d, monitor = false }) {
           <input name="q" defaultValue={q.q || ''} placeholder="Nama atau NIM" aria-label="Cari nama atau NIM" />
         </div>
       </label>
-      <Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit />
-      <Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status studi" autoSubmit />
-      {d.advisors && <Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit />}
+      <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit /></label>
+      <label className="v71-filter-field"><span>Status studi</span><Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status studi" autoSubmit /></label>
+      {d.advisors && <label className="v71-filter-field"><span>Dosen PA</span><Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit /></label>}
       {monitor ? (
         <>
-          <Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit />
-          <Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit />
+          <label className="v71-filter-field"><span>Semester</span><Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit /></label>
+          <label className="v71-filter-field"><span>Perubahan IPS</span><Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit /></label>
         </>
       ) : (
-        <Select name="status" options={['Tepat Waktu', 'Telat Lulus', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit />
+        <label className="v71-filter-field"><span>Prediksi</span><Select name="status" options={['Tepat Waktu', 'Telat Lulus', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit /></label>
       )}
-      <Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit />
+      <label className="v71-filter-field"><span>Urutan</span><Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit /></label>
       <button className="btn primary">Terapkan filter</button>
       {hasFilter && <a className="btn soft" href={'/' + d.page}>Reset filter</a>}
     </Form>

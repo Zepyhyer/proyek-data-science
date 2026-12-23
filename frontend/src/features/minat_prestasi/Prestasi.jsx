@@ -22,10 +22,10 @@ export function Topic3KajurPrestasi({app,d,ui}){
   </Card>
   <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti dan tentukan status verifikasi. Prestasi kuliah semester 1–4 yang disetujui otomatis memperbarui estimasi lama studi.">
    <div className="v71-chip-list" style={{marginBottom:12}}>
-    <a className="v71-chip" style={!q.status?{background:'#2158cf',color:'#fff',borderColor:'#2158cf'}:undefined} href={url('/prestasi-detail',{...q,status:'',p:1})}>Semua ({tp.total})</a>
-    <a className="v71-chip" style={q.status==='Menunggu Verifikasi Kajur'?{background:'#d97706',color:'#fff',borderColor:'#d97706'}:undefined} href={url('/prestasi-detail',{...q,status:'Menunggu Verifikasi Kajur',p:1})}>Menunggu Verifikasi ({tp.menunggu})</a>
-    <a className="v71-chip" style={q.status==='Terverifikasi'?{background:'#0c947c',color:'#fff',borderColor:'#0c947c'}:undefined} href={url('/prestasi-detail',{...q,status:'Terverifikasi',p:1})}>Terverifikasi ({tp.terverifikasi})</a>
-    <a className="v71-chip" style={q.status==='Ditolak'?{background:'#dc2626',color:'#fff',borderColor:'#dc2626'}:undefined} href={url('/prestasi-detail',{...q,status:'Ditolak',p:1})}>Ditolak ({tp.ditolak})</a>
+    <a className={'v71-chip-btn '+(!q.status?'active':'')} href={url('/prestasi-detail',{...q,status:'',p:1})}>Semua ({tp.total})</a>
+    <a className={'v71-chip-btn '+(q.status==='Menunggu Verifikasi Kajur'?'active':'')} href={url('/prestasi-detail',{...q,status:'Menunggu Verifikasi Kajur',p:1})}>Menunggu Verifikasi ({tp.menunggu})</a>
+    <a className={'v71-chip-btn '+(q.status==='Terverifikasi'?'active':'')} href={url('/prestasi-detail',{...q,status:'Terverifikasi',p:1})}>Terverifikasi ({tp.terverifikasi})</a>
+    <a className={'v71-chip-btn '+(q.status==='Ditolak'?'active':'')} href={url('/prestasi-detail',{...q,status:'Ditolak',p:1})}>Ditolak ({tp.ditolak})</a>
    </div>
    <Table cls="v71-table-spacious" head={['Mahasiswa','Kegiatan & Berkas','Jenjang & Tingkat','Capaian & Pembimbing','Status','Tindakan']} rows={(tp.table_rows||[]).map(r=>{const isVer=String(r.status_verifikasi||'').startsWith('Terverifikasi');const fileChip=(f,lbl)=>f?(String(f).startsWith('contoh_')?<span className="pill neutral" style={{fontSize:11}}>{lbl} (Sampel)</span>:<a className="v71-chip" href={String(f).startsWith('http')?f:'/topic3-uploads/'+f} target="_blank" rel="noreferrer">{lbl}</a>):null;return [
     <div className="person"><span className="avatar">{String(r.nama_mahasiswa||'?')[0]}</span><div><b><a href={'/detail/'+r.nim}>{r.nama_mahasiswa}</a></b><small>{r.nim} · Angk. {r.angkatan}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,

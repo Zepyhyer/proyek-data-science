@@ -202,10 +202,10 @@ function Pages({ app, d }) {
             {d.u.role === 'dosen' && <NoteForm app={app} d={d} s={s} />}
           </>
         ) : (
-          <>
+          <div className="two-col wide">
             <Graph data={d.chart} />
             <Semester s={s} />
-          </>
+          </div>
         )}
       </>
     );
@@ -230,8 +230,10 @@ function Pages({ app, d }) {
           <a className="btn soft" href="/monitoring">Perkembangan Akademik</a>
           <a className="btn primary" href="/prediksi">Prediksi Kelulusan</a>
         </div>
-        <Risk s={s} d={d} app={app} />
-        <ManualPredict app={app} d={d} />
+        <div className="two-col">
+          <Risk s={s} d={d} app={app} />
+          <ManualPredict app={app} d={d} />
+        </div>
       </>
     );
   } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {

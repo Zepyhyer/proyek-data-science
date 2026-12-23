@@ -1,0 +1,37 @@
+LAPORAN UJI — INTEGRASI 5 TOPIK
+23 Desember 2026 (WITA)
+================================
+A. Build frontend
+- Vite production build berhasil (React compiled assets tersedia di frontend/dist).
+- Render React server-side terhadap 274 payload, termasuk role, menu dan tab detail: lulus.
+- CSS/animasi V7.7 tetap disertakan; menu tambahan dan layout responsif ditambahkan.
+
+B. Regresi fungsi V7.7
+- test_integration.py: 79 pemeriksaan lulus.
+- test_legacy_login.py: 89 pemeriksaan lulus (35 akun lama, NIP, password hash, Kajur).
+- test_pa_superadmin.py: 101 pemeriksaan lulus.
+- test_react_portal.py: 261 pemeriksaan API lulus.
+- test_revisi_v75.py: 41 pemeriksaan lulus.
+- test_revisi_v76.py: 32 pemeriksaan lulus.
+- test_revisi_v77.py: 29 pemeriksaan lulus.
+- test_student_accounts_v761.py: 20 pemeriksaan lulus.
+Total 652 pemeriksaan regresi (termasuk beberapa pemeriksaan yang saling beririsan).
+Ekspektasi lama jumlah akun diperbarui dari 41 ke 101 dan ekspektasi Topik 3 yang sebelumnya tidak terintegrasi diganti menjadi pengujian hak aksesnya.
+
+C. Pengujian integrasi baru
+- Startup SQLite fresh: 874 mahasiswa pada dataset asal; 82/82 mahasiswa angkatan 2024 memiliki akun; 60 password awal tambahan sesuai hash.
+- Empat peran login (mahasiswa, dosen, admin, Kajur) dan respons halaman seluruh menu: lulus.
+- Akses tanpa login ke Topik 1/4/5 ditolak; mahasiswa tidak dapat membaca data EDOM global, mengubah periode atau menjalankan rekomendasi admin; dosen tidak dapat membaca EDOM global.
+- Topik 1: pengajuan judul sendiri, penolakan Kajur, status tersimpan, ringkasan, monitoring, beban, jadwal.
+- MILP Topik 1: run ulang berhasil HTTP 200. Audit valid, 57/57 kandidat, 15 Jumat terpakai, maks. 2 ujian/dosen/hari; 12 irisan paralel yang diizinkan oleh aturan solver. Solver FEASIBLE_TL (gap 25,73%), bukan klaim optimum global.
+- Topik 3: minat disimpan, hasil TF-IDF tersedia, pengajuan bukti prestasi dengan semester dan verifikasi Kajur menghasilkan record prestasi kanonis, rekomendasi PA tersedia.
+- Topik 4: endpoint tren, keselarasan roadmap, eksplorasi dan pemeriksaan kemiripan judul berhasil.
+- Topik 5: analisis historis tersedia; penugasan evaluasi satu kali, duplikasi ditolak, hasil tidak tersedia sebelum penutupan, setelah lima respons agregat 4/5 tersedia untuk dosen yang bersangkutan. Tidak dapat membuka ulang periode dengan hasil anonim yang sudah ditutup.
+- Uji integrasi otomatis tersedia di tests/test_integrasi_lima.py.
+
+D. Batasan yang harus diketahui
+- Pengujian backend menggunakan FastAPI TestClient pada Python/Linux dan SQLite. Runtime alat pengujian tidak menyediakan semua dependensi; Jinja2/MarkupSafe sistem dan shim sesi ItsDangerous khusus pengujian dipakai di lingkungan ini. Shim tidak disertakan di ZIP. Instalasi pengguna harus memakai dependensi resmi requirements.txt. PostgreSQL, Windows nyata, browser fisik HP/tablet/PC, instalasi online, aksesibilitas dan uji keamanan produksi belum diuji langsung.
+- Peringatan versi sklearn 1.6.1 -> 1.8.0 pada artefak Topik 4 muncul; inferensi smoke test berhasil, belum dilakukan validasi ulang seluruh metrik penelitian.
+- Arsip simulasi T3 dan dataset/model historis EDOM dipisah dari input baru. Penugasan EDOM otomatis bagi peserta 2024 bertanda simulasi karena tidak ada data KRS resmi. Meta KMeans/embedding disertakan, tidak dilatih ulang untuk komentar baru.
+- Tes utama menguji representasi API dan render awal, bukan semua klik nyata pada setiap perangkat. Gunakan README dan UJI_WINDOWS.bat untuk uji lanjutan.
+- Daftar akun berisi kredensial lokal. Jangan mengunggah ZIP ke internet atau membagikan semua sandi kepada mahasiswa; bagikan akun masing-masing secara terpisah.

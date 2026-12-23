@@ -2,12 +2,9 @@ instance/
 __pycache__/
 *.pyc
 .venv/
-model/*.joblib
 model/original_model.json
 
-# Data dan kredensial lokal (jangan unggah)
-/data/*
-!/data/README.md
+# Kredensial dan database lokal (jangan unggah ke publik)
 .env
 .env.*
 !.env.example
@@ -18,15 +15,14 @@ model/original_model.json
 *.sqlite3
 *.sqlite3-*
 AKUN_*.txt
+PETUNJUK_AKUN*.txt
+docs/PETUNJUK_AKUN*.txt
 *.pem
 *.key
 *.p12
 *.pfx
 *.log
 *.zip
-*.pkl
-*.pickle
-*.joblib
 .pytest_cache/
 .coverage
 htmlcov/
@@ -36,5 +32,3 @@ Thumbs.db
 # V5 private configuration
 *.local.json
 frontend/node_modules/
-frontend/dist/
-instance/

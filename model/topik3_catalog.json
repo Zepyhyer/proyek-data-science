@@ -1,0 +1,116 @@
+{
+  "version": "topik3-tfidf-v2.0",
+  "description": "Katalog rekomendasi langsung (Lomba, UKM, Organisasi) berbasis TF-IDF tanpa pengkotakan bidang kaku.",
+  "items": [
+    {
+      "name": "GEMASTIK — Pengembangan Perangkat Lunak & RPL",
+      "kind": "Lomba",
+      "corpus": "rekayasa perangkat lunak rpl software engineering aplikasi web website mobile flutter react laravel fastapi backend frontend fullstack pemrograman coding database"
+    },
+    {
+      "name": "GEMASTIK — Desain Pengalaman Pengguna (UI/UX)",
+      "kind": "Lomba",
+      "corpus": "ui ux uiux design desain antarmuka figma wireframe prototype produk digital grafis poster ilustrasi canva"
+    },
+    {
+      "name": "GEMASTIK — Penambangan Data & Kecerdasan Buatan (AI)",
+      "kind": "Lomba",
+      "corpus": "kecerdasan buatan ai artificial intelligence machine learning deep learning data science analytics computer vision nlp python kaggle llm chatbot"
+    },
+    {
+      "name": "GEMASTIK — Keamanan Siber (CTF) & Jaringan",
+      "kind": "Lomba",
+      "corpus": "jaringan komputer network keamanan siber cyber security ctf pentest mikrotik cisco linux cloud server devops sysadmin"
+    },
+    {
+      "name": "GEMASTIK — Pengembangan Permainan (Game Dev)",
+      "kind": "Lomba",
+      "corpus": "pengembangan game game dev unity unreal godot animasi karakter 3d modeling game mobile esports"
+    },
+    {
+      "name": "Kontes Robot Indonesia (KRI) & Inovasi IoT",
+      "kind": "Lomba",
+      "corpus": "iot internet of things robotika robot arduino esp32 mikrokontroler sensor embedded otomasi hardware drone"
+    },
+    {
+      "name": "LIDM — Video Digital, Fotografi & Media Kreatif",
+      "kind": "Lomba",
+      "corpus": "fotografi videografi video foto editing premiere capcut sinematografi konten kreator sosial media medsos instagram tiktok youtube broadcast"
+    },
+    {
+      "name": "PIMNAS / PKM & LKTI (Riset & Karya Tulis Ilmiah)",
+      "kind": "Lomba",
+      "corpus": "pkm pimnas karya tulis ilmiah kir kti riset penelitian esai essay lkti pilmapres jurnal debat olimpiade sains osn"
+    },
+    {
+      "name": "P2MW & Kompetisi Kewirausahaan / Startup Digital",
+      "kind": "Lomba",
+      "corpus": "kewirausahaan wirausaha bisnis startup p2mw digital marketing berdagang jualan produk ecommerce umkm business plan"
+    },
+    {
+      "name": "PEKSIMINAS & POMNAS (Seni, Olahraga & Bela Diri)",
+      "kind": "Lomba",
+      "corpus": "seni musik tari teater olahraga futsal basket badminton bulu tangkis voli pencak silat karate taekwondo lari renang"
+    },
+    {
+      "name": "Komunitas Developer Web, Mobile & Game TI UHO",
+      "kind": "UKM",
+      "corpus": "rekayasa perangkat lunak rpl web website mobile android flutter react backend frontend coding pemrograman game unity developer"
+    },
+    {
+      "name": "Kelompok Studi UI/UX & Desain Kreatif TI",
+      "kind": "UKM",
+      "corpus": "design desain ui ux uiux figma grafis ilustrasi canva animasi produk digital kreatif"
+    },
+    {
+      "name": "Kelompok Studi AI, Data Science & Riset KCV",
+      "kind": "UKM",
+      "corpus": "kecerdasan buatan ai machine learning deep learning data science computer vision nlp python riset kcv"
+    },
+    {
+      "name": "Komunitas Jaringan, Cloud & Cyber Security (KBJ)",
+      "kind": "UKM",
+      "corpus": "jaringan komputer mikrotik cisco linux cloud server cyber security siber ctf infrastruktur kbj"
+    },
+    {
+      "name": "Komunitas Robotika & Sistem Tertanam (IoT)",
+      "kind": "UKM",
+      "corpus": "iot robotika arduino esp32 sensor mikrokontroler embedded otomasi elektro"
+    },
+    {
+      "name": "UKM Fotografi, Sinematografi & Konten Media UHO",
+      "kind": "UKM",
+      "corpus": "fotografi videografi foto video kamera editing sinematografi jurnalistik sosial media medsos instagram tiktok youtube konten"
+    },
+    {
+      "name": "UKM Penalaran, Karya Ilmiah (KIR) & Klinik PKM",
+      "kind": "UKM",
+      "corpus": "karya tulis ilmiah kir pkm riset penelitian esai debat akademik olimpiade sains"
+    },
+    {
+      "name": "UKM Olahraga, Bela Diri & Seni UHO",
+      "kind": "UKM",
+      "corpus": "olahraga futsal basket badminton voli pencak silat karate seni musik tari teater paduan suara"
+    },
+    {
+      "name": "UKM Kerohanian (Rohis) & Kepalangmerahan / Sosial (PMR)",
+      "kind": "UKM",
+      "corpus": "rohis rohani islam ldk kerohanian pmr palang merah remaja relawan volunteer sosial kemanusiaan pramuka paskibra"
+    },
+    {
+      "name": "HMJ Teknik Informatika — Divisi Ristek & Keilmuan",
+      "kind": "Organisasi",
+      "corpus": "hmj himpunan osis organisasi kepemimpinan teknologi informasi pemrograman ai jaringan riset keilmuan mahasiswa"
+    },
+    {
+      "name": "HMJ Teknik Informatika — Divisi Kominfo & Publikasi",
+      "kind": "Organisasi",
+      "corpus": "kominfo publikasi humas sosial media medsos desain grafis design fotografi videografi konten kreatif osis himpunan"
+    },
+    {
+      "name": "HMJ Teknik Informatika — Divisi Kewirausahaan & Dana Usaha",
+      "kind": "Organisasi",
+      "corpus": "kewirausahaan wirausaha bisnis berdagang jualan dana usaha startup marketing umkm"
+    }
+  ]
+}

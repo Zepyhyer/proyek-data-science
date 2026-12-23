@@ -1,0 +1,286 @@
+"""API JSON Topik 1. Dipasang di ``/api/topik1/*`` (prefix /api dilepas oleh ApiPrefix di app.py)."""
+import json
+import secrets
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from .service import ALUR, BATAS_HARI, JENIS_UJIAN, MAX_SESI_PER_JAM, SLOT_UJIAN, UNIFORM_CAPACITY, DataMissing, store
+
+# section -> role yang boleh mengakses
+ACCESS = {
+    "status": {"mahasiswa"},
+    "pengajuan": {"mahasiswa", "admin"},
+    "dosen-ta": {"dosen"},
+    "ringkasan": {"admin"},
+    "monitoring": {"admin"},
+    "jadwal": {"mahasiswa", "dosen", "admin"},
+    "beban": {"dosen", "admin"},
+    "opsi": {"admin"},
+}
+
+CATATAN = [
+    "Saat mahasiswa mengajukan judul, sistem otomatis menghasilkan Pembimbing 1, Pembimbing 2 (Pendamping), dan 3 Dosen Penguji.",
+    "Admin Prodi dapat mengubah atau mengesahkan Pembimbing dan Penguji maupun menolak pengajuan judul dengan alasan; setiap keputusan langsung terupdate dan tercatat riwayatnya di akun Mahasiswa.",
+    "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
+    "Jadwal Otomatis Jumat (57 kandidat) dioptimasi menggunakan model MILP (SciPy HiGHS) khusus hari Jumat: 57/57 terjadwal valid, maks. 2 mahasiswa/jam per dosen (12 irisan paralel 2/2, maks. 2 ujian/dosen/Jumat), dan bebas bentrok jadwal mengajar Jumat.",
+    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun MIPA): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 12 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
+]
+
+
+def create_topik1_router(user, csrf):
+    router = APIRouter(prefix="/topik1", tags=["Topik 1 - Pembimbing, Penguji, Monitoring TA"])
+
+    def current(req: Request, allowed_roles):
+        u = user(req)
+        if not u:
+            raise HTTPException(401, "Silakan masuk kembali.")
+        if u["role"]=="kajur" and "admin" in allowed_roles: u=dict(u, role="admin", actual_role="kajur")
+        if u["role"] not in allowed_roles:
+            raise HTTPException(403, "Akun ini tidak memiliki akses ke fitur tersebut.")
+        try:
+            return u, store()
+        except DataMissing as exc:
+            raise HTTPException(503, str(exc))
+
+    async def read_json_csrf(req: Request):
+        header = req.headers.get("x-csrf-token", "")
+        if not secrets.compare_digest(header, csrf(req)):
+            raise HTTPException(403, "Token tidak valid. Muat ulang halaman.")
+        try:
+            body = await req.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(400, "Isi permintaan harus objek JSON.")
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Isi permintaan harus objek JSON.")
+        return body
+
+    @router.post("/rekomendasi")
+    async def post_rekomendasi(req: Request):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        try:
+            return JSONResponse(st.recommend(body, u["role"]))
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/pengajuan")
+    async def post_pengajuan(req: Request):
+        u, st = current(req, {"mahasiswa"})
+        body = await read_json_csrf(req)
+        try:
+            created = st.create_pengajuan(u["ref"], body)
+            return JSONResponse(dict(item=created, items=st.list_pengajuan("mahasiswa", u["ref"])))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/pengajuan/{pid}/batal")
+    async def post_batal_pengajuan(req: Request, pid: int):
+        u, st = current(req, {"mahasiswa"})
+        await read_json_csrf(req)
+        try:
+            st.cancel_pengajuan(u["ref"], pid)
+            return JSONResponse(dict(ok=True, items=st.list_pengajuan("mahasiswa", u["ref"])))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/pengajuan/{pid}/tetapkan")
+    async def post_tetapkan_pengajuan(req: Request, pid: int):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        actor = "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator"
+        try:
+            updated = st.assign_pengajuan(pid, body, actor)
+            return JSONResponse(
+                dict(
+                    item=updated,
+                    items=st.list_pengajuan(u["role"], u["ref"]),
+                    dosen=st.options()["dosen"],
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/pengajuan/{pid}/tolak")
+    async def post_tolak_pengajuan(req: Request, pid: int):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        actor = "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator"
+        try:
+            updated = st.reject_pengajuan(pid, body, actor)
+            return JSONResponse(
+                dict(
+                    item=updated,
+                    items=st.list_pengajuan(u["role"], u["ref"]),
+                    dosen=st.options()["dosen"],
+                )
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/monitoring/{nim}/lulus")
+    async def post_monitoring_lulus(req: Request, nim: str):
+        u, st = current(req, {"admin"})
+        await read_json_csrf(req)
+        try:
+            res = st.mark_lulus(nim, "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator")
+            rows = st.scoped_monitor("admin", u["ref"])
+            return JSONResponse(dict(result=res, rows=rows, stats=st.stats(rows)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/monitoring/{nim}/batal-lulus")
+    async def post_monitoring_batal_lulus(req: Request, nim: str):
+        u, st = current(req, {"admin"})
+        await read_json_csrf(req)
+        try:
+            res = st.unmark_lulus(nim)
+            rows = st.scoped_monitor("admin", u["ref"])
+            return JSONResponse(dict(result=res, rows=rows, stats=st.stats(rows)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    def jadwal_payload(st, role, ref):
+        d = st.d
+        sched, real = st.scoped_schedule(role, ref)
+        is_admin = role == "admin"
+        key = st.dosen_key(ref) if role == "dosen" else None
+        dosen_nama = (st.profile_by_key[key]["Dosen"] if (key and key in st.profile_by_key) else ref) if role == "dosen" else None
+        cands = st.all_exam_candidates() if is_admin else []
+        return dict(
+            jadwal=sched,
+            jadwal_riil=real,
+            rooms=d["rooms"],
+            slots=SLOT_UJIAN,
+            jenis_list=list(JENIS_UJIAN),
+            max_sesi_per_jam=MAX_SESI_PER_JAM,
+            dosen_nama=dosen_nama,
+            benchmark=st.friday_benchmark if is_admin else [],
+            milp_meta=st.friday_meta if is_admin else None,
+            total_kandidat=len(cands) if is_admin else None,
+            exam_candidates=cands,
+            occupied_slots=st.occupied_slots() if is_admin else [],
+            teaching_busy=d["teaching_busy"] if is_admin else {},
+            doc_names={p["key"]: p["Dosen"] for p in d["profiles"]} if is_admin else {},
+        )
+
+    @router.post("/jadwal")
+    async def post_jadwal(req: Request):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        try:
+            created = st.create_jadwal(body, "Administrator")
+            return JSONResponse(dict(item=created, **jadwal_payload(st, "admin", u["ref"])))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/jadwal/{jid}/hapus")
+    async def post_hapus_jadwal(req: Request, jid: int):
+        u, st = current(req, {"admin"})
+        await read_json_csrf(req)
+        try:
+            deleted = st.delete_jadwal(jid)
+            return JSONResponse(dict(deleted=deleted, **jadwal_payload(st, "admin", u["ref"])))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/jadwal/optimasi-milp")
+    async def post_optimasi_milp(req: Request):
+        u, st = current(req, {"admin"})
+        await read_json_csrf(req)
+        try:
+            meta = st.run_milp_friday()
+            return JSONResponse(jadwal_payload(st, "admin", u["ref"]) | {"milp_meta":meta})
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.get("/{section}")
+    def get_section(req: Request, section: str):
+        if section not in ACCESS:
+            raise HTTPException(404, "Tidak ditemukan.")
+        u, st = current(req, ACCESS[section])
+        role, ref = u["role"], u["ref"]
+        d = st.d
+        out = dict(role=role, catatan=CATATAN)
+
+        if section == "status":
+            rows = st.scoped_monitor(role, ref)
+            sched, real = st.scoped_schedule(role, ref)
+            pengajuan = st.list_pengajuan(role, ref)
+            out.update(
+                found=bool(rows),
+                row=rows[0] if rows else None,
+                alur=ALUR,
+                batas=BATAS_HARI,
+                jadwal=sched,
+                jadwal_riil=real,
+                pengajuan=pengajuan,
+            )
+        elif section == "pengajuan":
+            out.update(
+                items=st.list_pengajuan(role, ref),
+                kbk=sorted(set(st.engine.groups)),
+            )
+        elif section == "dosen-ta":
+            out.update(st.dosen_ta(ref))
+        elif section == "monitoring":
+            rows = st.scoped_monitor(role, ref)
+            out.update(
+                rows=rows,
+                stats=st.stats(rows),
+                q75=d["monitor_q75"],
+                batas=BATAS_HARI,
+                angkatan=sorted({r["angkatan"] for r in rows}),
+                ringkasan_dosen=d["summary"] if role == "admin" else [],
+            )
+        elif section == "jadwal":
+            out.update(jadwal_payload(st, role, ref))
+        elif section == "beban":
+            out.update(st.beban(role, ref))
+        elif section == "ringkasan":
+            rows = st.scoped_monitor("admin", ref)
+            sched, real = st.scoped_schedule("admin", ref)
+            live = st.live_profiles()
+            out.update(
+                stats=st.stats(rows),
+                q75=d["monitor_q75"],
+                jadwal_total=len(sched),
+                jadwal_riil_total=len(real),
+                kandidat=len(d["exam_candidates"]),
+                pengajuan_menunggu=st.count_pengajuan_otomatis(),
+                profiles=[
+                    dict(
+                        key=p["key"],
+                        Dosen=p["Dosen"],
+                        KBK=p["KBK"],
+                        Status=p["Status"],
+                        Homebase=p["Homebase"],
+                        P1=p["P1"],
+                        P2=p["P2"],
+                        Penguji=p["Penguji"],
+                        Kapasitas_P1=p["Kapasitas_P1"],
+                        Kapasitas_P2=p["Kapasitas_P2"],
+                        Kapasitas_Penguji=p["Kapasitas_Penguji"],
+                        over_p1=p["over_p1"],
+                        over_p2=p["over_p2"],
+                        over_penguji=p["over_penguji"],
+                        is_over=p["is_over"],
+                    )
+                    for p in live
+                ],
+                capacity=dict(UNIFORM_CAPACITY),
+                top_lewat=sorted(
+                    [r for r in rows if r["lewat_batas"]],
+                    key=lambda r: -(r["hari_n"] or 0),
+                )[:8],
+            )
+        elif section == "opsi":
+            out.update(
+                **st.options(),
+                pengajuan=st.list_pengajuan(role, ref),
+            )
+        return JSONResponse(out)
+
+    return router

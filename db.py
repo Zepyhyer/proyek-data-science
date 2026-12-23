@@ -1,130 +1,371 @@
-import csv,json,sqlite3,hashlib,secrets,os
+"""Persistence and model integration for the private V7.2 simulation portal."""
 from pathlib import Path
-from collections import Counter
+from datetime import datetime, date, timedelta
+from zoneinfo import ZoneInfo
 from contextlib import contextmanager
-from model_runtime import load_model,reason,probability
-ROOT=Path(__file__).resolve().parent
-DB=Path(os.environ.get('MONITOR_DB',str(ROOT/'instance/monitor_v6.db')))
+import os, json, hashlib, secrets, calendar
+import pandas as pd
+from data_pipeline import academic_excel
 from storage import connection
+from model.model_runtime_revisi import (
+    normalisasi_kolom, agregasi_prestasi, prediksi_dari_berkas, hasil_ke_json_records, load_bundle
+)
+ROOT=Path(__file__).resolve().parent
+DB=Path(os.environ.get('MONITOR_DB', ROOT/'instance/monitor_v72.db'))
+MODEL=ROOT/'model/model_lama_studi_siap_integrasi.joblib'
+MANIFEST=ROOT/'model/manifest_model_revisi.json'
+LEGACY_ACCOUNTS=ROOT/'seed/akun_v6_hash.json'
+EXTRA_STUDENT_ACCOUNTS={
+    'E1E124019':'THALIA DWI PUSPITA AYU',
+    'E1E124021':'WA ODE INDAH NURRAMADHANI',
+    'E1E124037':'GILANG SYAH FITRAH RAMADHAN',
+    'E1E124003':'AQNY DANU UTAMI',
+    'E1E124022':'WA RAHMIYANTI',
+}
+SNAPSHOT='2026-08-31'
+TZ=ZoneInfo('Asia/Makassar')
+MODEL_VERSION='V7.2 · Ridge Regression'
+def now():
+    return datetime.now(TZ)
+def stamp():
+    return now().isoformat(timespec='seconds')
+def add_months(d,n):
+    y,m=divmod(d.year*12+d.month-1+n,12)
+    return d.replace(year=y,month=m+1,day=min(d.day,calendar.monthrange(y,m+1)[1]))
 @contextmanager
 def connect():
-    with connection(DB) as c:yield c
-
+    with connection(DB) as c: yield c
 def hash_password(p,salt=None):
-    salt=salt or secrets.token_hex(16);return salt+'$'+hashlib.pbkdf2_hmac('sha256',p.encode(),bytes.fromhex(salt),310000).hex()
-def verify_password(p,h):return secrets.compare_digest(hash_password(p,h.split('$')[0]),h)
-def decode(r):
-    x=json.loads(r['data']);x['prediction']=r['prediction'];x['pred_model']=r['pred_model'];x['pred_at']=r['pred_at'];x['priority']=r['priority'];x['risk_rank']=r['risk_rank'];return x
-
-def import_rows():
-    """Map the final CSV schema to portal fields; never invent IPK/SKS or class."""
-    from model_runtime import MK
-    mapping={'NIM':'NIM','Nama':'Nama_Mahasiswa','pembimbing_akademik':'Dosen_PA','angkatan':'Angkatan','jenis_kelamin':'Jenis_Kelamin','asal_daerah':'Asal_Daerah','jalur_masuk':'Jalur_Masuk','golongan_ukt':'Golongan_UKT','status_akhir':'Status_Akhir','ipk_sem4':'IPK_Semester_4','sks_kumulatif_sem4':'SKS_Kumulatif_Semester_4','jml_mk_mengulang':'Jml_MK_Mengulang','nilai_algoritma_pemrograman':'Nilai_Algoritma_dan_Pemrograman','nilai_teknologi_informasi':'Nilai_Teknologi_Informasi','nilai_basis_data':'Nilai_Sistem_Basis_Data','nilai_pemrograman_dasar':'Nilai_Pemrograman_Dasar','nilai_kecerdasan_buatan':'Nilai_Kecerdasan_Buatan','nilai_pemrograman_berorientasi_objek':'Nilai_Pemrograman_Berorientasi_Objek','nilai_pembelajaran_mesin':'Nilai_Pembelajaran_Mesin','nilai_struktur_data':'Nilai_Struktur_Data'}
-    for i in range(1,5):mapping[f'ips_sem{i}']=f'IPS_Semester_{i}';mapping[f'status_sem{i}']=f'Status_Semester_{i}'
-    rows=[]
-    for name in ('data_ds_terisi_18-22_v3.csv','data_ds_terisi_23-26_v3.csv'):
-        path=ROOT/'data'/name
-        if not path.exists():raise RuntimeError('Salin dataset V6 ke data/: '+name)
-        with path.open(encoding='utf-8-sig',newline='') as f:
-            for r in csv.DictReader(f):
-                x={dst:(r[src].strip() or None) for src,dst in mapping.items()};x['Angkatan']=int(x['Angkatan']);x['Kelas']=None
-                for k,v in list(x.items()):
-                    if k.startswith(('IPS_','IPK_','SKS_','Nilai_')) or k=='Jml_MK_Mengulang':
-                        try:
-                            v=float(v.replace(',','.')) if v is not None else None
-                            lim=4 if k.startswith(('IPS_','IPK_')) else 91 if k.startswith('SKS_') else 33 if k=='Jml_MK_Mengulang' else 100
-                            if k.startswith('SKS_') and v is not None:v=min(v,91)
-                            x[k]=v if v is not None and 0<=v<=lim else None
-                        except ValueError:x[k]=None
-                    if k.startswith('Status_Semester_') and v:x[k]=v.capitalize()
-                for i in range(1,4):x[f'IPK_Semester_{i}']=None;x[f'SKS_Kumulatif_Semester_{i}']=None
-                for i in range(1,5):
-                    if x[f'Status_Semester_{i}']=='Cuti':
-                        x[f'IPS_Semester_{i}']=None
-                        for k,sem in MK.items():
-                            if sem==i:x[k]=None
-                if not x['Dosen_PA']:raise ValueError('PA kosong dalam dataset final')
-                rows.append(x)
-    if len({x['NIM'] for x in rows})!=len(rows):raise ValueError('NIM duplikat')
-    return rows
-
+    salt=salt or secrets.token_hex(16)
+    return salt+'$'+hashlib.pbkdf2_hmac('sha256',p.encode(),bytes.fromhex(salt),310000).hex()
+def verify_password(p,h):
+    try:return secrets.compare_digest(hash_password(p,h.split('$')[0]),h)
+    except (ValueError,AttributeError):return False
+def cleanframe(df):
+    return json.loads(df.to_json(orient='records',force_ascii=False,date_format='iso'))
 def create_account(c,role,ref,login=None,password=None):
-    if role=='dosen':
-        if not c.execute('SELECT 1 FROM students WHERE advisor=?',(ref,)).fetchone():raise ValueError('Dosen tidak ditemukan.')
-    elif role=='mahasiswa':
-        if not c.execute('SELECT 1 FROM students WHERE nim=?',(ref,)).fetchone():raise ValueError('NIM tidak ditemukan.')
+    if role=='mahasiswa':
+        if not c.execute('SELECT 1 FROM students WHERE nim=?',(ref,)).fetchone():raise ValueError('NIM tidak terdaftar.')
         login=ref
-    elif role=='admin':
-        ref='Administrator';login=login or 'ADMIN-DEMO'
-    else:raise ValueError('Role tidak valid')
-    if not login:raise ValueError('ID akun dosen diperlukan.')
-    password=password or secrets.token_urlsafe(12)
-    if len(password)<10:raise ValueError('Minimal 10 karakter.')
-    c.execute('INSERT INTO users(role,login,ref,password) VALUES(?,?,?,?) ON CONFLICT(role,login) DO UPDATE SET password=excluded.password,ref=excluded.ref,must_change=0,local_initial=0,auth_version=users.auth_version+1',(role,login,ref,hash_password(password)));return login,password
-
-def run_predictions(c,rows,m):
-    """Rank against the entire cohort, but persist only requested authorized rows.
-
-    Scores are deterministic for this fixed snapshot; edits to model input are disabled.
-    """
-    from datetime import datetime,timezone
-    from collections import defaultdict
-    import math
-    requested={r['nim'] for r in rows};groups=defaultdict(list)
-    for r in c.execute('SELECT * FROM students ORDER BY nim'):
-        x=decode(r)
-        if not reason(m,x):groups[x['Angkatan']].append((r,probability(m,x)))
-    count=0;at=datetime.now(timezone.utc).isoformat(timespec='seconds')
-    for group in groups.values():
-        group.sort(key=lambda rp:-rp[1]);k=max(1,math.ceil(m['capacity']*len(group)))
-        for rank,(r,p) in enumerate(group,1):
-            if r['nim'] not in requested:continue
-            priority=int(rank<=k);nim=r['nim'];count+=1
-            c.execute('UPDATE students SET prediction=?,pred_model=?,pred_at=?,priority=?,risk_rank=? WHERE nim=?',(p,m['id'],at,priority,rank,nim))
-            if priority:
-                c.execute('INSERT OR IGNORE INTO alerts(nim,advisor,model,risk,created) VALUES(?,?,?,?,?)',(nim,r['advisor'],m['id'],p,at))
-                c.execute('UPDATE alerts SET risk=? WHERE nim=? AND model=?',(p,nim,m['id']))
-    return count
-
-def ensure_admin(c):
-    # Tambahkan akun admin pada database baru maupun lama tanpa mereset akun/data.
-    if c.execute("SELECT 1 FROM users WHERE role='admin'").fetchone():return
-    login,password=create_account(c,'admin','Administrator','ADMIN-DEMO')
-    path=DB.parent/'AKUN_ADMIN.txt'
-    path.write_text(f'AKUN ADMIN LOKAL SIMULASI (rahasia; jangan unggah)\nAdmin: {login}\nSandi: {password}\n',encoding='utf-8');os.chmod(path,0o600)
-    print('Akun admin dibuat di',path)
-
+    elif role=='dosen':
+        if not c.execute('SELECT 1 FROM advisor_catalog WHERE name=?',(ref,)).fetchone():raise ValueError('PA tidak ditemukan.')
+    elif role=='kajur':ref='Ketua Jurusan'
+    elif role=='admin':ref='Administrator'
+    else:raise ValueError('Peran tidak sah.')
+    if not login or not 3<=len(login)<=80:raise ValueError('ID akun harus 3–80 karakter.')
+    if c.execute('SELECT 1 FROM users WHERE role=? AND (lower(login)=lower(?) OR ref=?)',(role,login,ref)).fetchone():raise ValueError('Akun sudah terdaftar.')
+    if c.execute('SELECT 1 FROM login_aliases WHERE role=? AND lower(alias)=lower(?)',(role,login)).fetchone():raise ValueError('ID akun bentrok dengan alias yang terdaftar.')
+    password=password or secrets.token_urlsafe(15)
+    c.execute('INSERT INTO users(role,login,ref,password,local_initial) VALUES(?,?,?,?,1)',(role,login,ref,hash_password(password)))
+    return login,password
+from functools import lru_cache
+@lru_cache(maxsize=1)
+def source_ta_stages():
+    p=ROOT/'data/topik1/data.json'
+    if not p.exists():return {}
+    return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text())['monitor']}
+def student_rows(c,where='',params=(),operational=True):
+    result=[]
+    grades={r['nim']:dict(r) for r in c.execute('SELECT * FROM topik1_kelulusan')} if operational else {}
+    stages=source_ta_stages() if operational else {}
+    for r in c.execute('SELECT students.*, (SELECT source FROM pa_state WHERE pa_state.nim=students.nim) AS pa_source FROM students '+where+' ORDER BY cohort DESC,nim',params):
+        x=json.loads(r['data']);x.update(nim=r['nim'],angkatan=r['cohort'],pembimbing_akademik=r['advisor'],pa_source=r['pa_source'] or ('SK' if r['advisor'] else 'Belum terdata'),pa_original=x.get('pembimbing_akademik'),prediction=json.loads(r['prediction']) if r['prediction'] else {},prestasi_sumber=r['achievement_source'],prestasi_tercakup=bool(r['covered']),jumlah_prestasi=r['achievement_count'],reminder_anchor=r['reminder_anchor'])
+        raw=x['status_mahasiswa'];stage=stages.get(x['nim'])
+        # The TA snapshot is the operational status source for its students; model labels stay raw.
+        # Do not reinterpret DO or overwrite an original outcome label used by research.
+        effective=raw;origin='Dataset akademik'
+        if operational and raw!='do':
+            if x['nim'] in grades:effective='lulus';origin=grades[x['nim']]['oleh']
+            elif stage=='Wisuda':effective='lulus';origin='Status Wisuda pada sumber TA'
+            elif stage:effective='aktif';origin='Tahap aktif pada sumber TA'
+        if operational:
+            x['status_mahasiswa_sumber']=raw;x['status_mahasiswa']=effective;x['status_kelulusan_simulasi']=origin
+            if effective=='lulus':
+                x['prediction']={**x['prediction'],'perlu_tindak_lanjut_pa':False,'melewati_batas_berjalan':False,'melewati_ambang':False,'lama_studi_perkiraan_bulan':None,'alasan':'Status lulus dalam data operasional simulasi.'}
+            elif raw=='lulus' and effective=='aktif':
+                # Historical outcome cannot be reused as a model prediction for an active person.
+                elapsed=(now().year-x['angkatan'])*12+now().month-8
+                risk=elapsed>=48
+                x['prediction']={**x['prediction'],'lama_studi_perkiraan_bulan':None,'rentang_bulan_bawah':None,'rentang_bulan_atas':None,'perkiraan_bulan_lulus':None,'melewati_batas_berjalan':risk,'melewati_ambang':False,'perlu_tindak_lanjut_pa':risk,'alasan_tindak_lanjut_pa':'Masa studi berjalan telah mencapai 48 bulan.' if risk else None,'alasan':'Status operasional TA aktif; estimasi model historis tidak tersedia.'}
+        result.append(x)
+    return result
+def lock_student(c,nim):
+    # Write lock for SQLite; row lock on PostgreSQL. All workflow mutations for a NIM serialize.
+    c.execute('UPDATE students SET nim=nim WHERE nim=?',(nim,))
+def recalculate(c,nims=None):
+    rows=student_rows(c,operational=False)
+    if nims is not None:
+        wanted=set(nims);rows=[s for s in rows if s['nim'] in wanted]
+    if not rows:return []
+    ids=[s['nim'] for s in rows]
+    all_records=[dict(r) for r in c.execute('SELECT * FROM achievements')]
+    sources={s['nim']:s['prestasi_sumber'] for s in rows}
+    records=[]
+    for p in all_records:
+        if p['nim'] not in sources:continue
+        source=sources[p['nim']]
+        if (source=='topik3' and p['source']!='topik3') or (source=='simulasi' and p['source']=='topik3') or source=='belum diketahui':continue
+        records.append(dict(nim=p['nim'],id_prestasi=p['event_id'],jenis_catatan=p['kind'],jenis_prestasi=p['category'],tingkat_prestasi=p['level'],prestasi_diraih=p['result'],semester_ke=p['semester'],terverifikasi=bool(p['verified'])))
+    cols=['nim','id_prestasi','jenis_catatan','jenis_prestasi','tingkat_prestasi','prestasi_diraih','semester_ke','terverifikasi']
+    counts,_=agregasi_prestasi(pd.DataFrame(records,columns=cols),ids,nim_tercakup=[s['nim'] for s in rows if s['prestasi_tercakup']],require_id=True)
+    for s in rows:s['jumlah_prestasi']=None if pd.isna(counts[s['nim']]) else int(counts[s['nim']])
+    result=hasil_ke_json_records(prediksi_dari_berkas(MODEL,pd.DataFrame(rows),tanggal_data=SNAPSHOT,manifest=MANIFEST))
+    for s,p in zip(rows,result):
+        c.execute('UPDATE students SET prediction=?,achievement_count=? WHERE nim=?',(json.dumps(p,ensure_ascii=False),s['jumlah_prestasi'],s['nim']))
+    return result
+def reminders(c,rows,today=None):
+    today=today or now().date()
+    done={r["nim"]:dict(r) for r in c.execute("SELECT nim,MAX(completed_date) AS last_done,COUNT(*) AS count FROM mentoring WHERE state='Selesai' GROUP BY nim")}
+    upcoming={r["nim"] for r in c.execute("SELECT nim FROM mentoring WHERE state IN ('Menunggu PA','Disetujui') AND start_at>=?",(today.isoformat(),))}
+    out={}
+    for s in rows:
+        nim=s['nim'];active=s['status_mahasiswa'].lower()=='aktif'
+        n=int(done.get(nim,{}).get('count',0));last=done.get(nim,{}).get('last_done');anchor=last or s['reminder_anchor']
+        deadline=add_months(date.fromisoformat(anchor),4) if active and anchor else None
+        overdue=bool(deadline and today>=deadline)
+        if not active: label='Tidak aktif'
+        elif not s['pembimbing_akademik']:label='PA belum terdata — ajukan PA'
+        elif overdue:label='Bimbingan jatuh tempo'
+        elif not n:label='Belum Bimbingan' if nim not in upcoming else 'Jadwal Bimbingan Diajukan'
+        elif deadline:label='Belum jatuh tempo'
+        else:label='Belum ada riwayat — jadwalkan bimbingan pertama'
+        out[nim]=dict(anchor=anchor,deadline=deadline.isoformat() if deadline else None,overdue=overdue,label=label,completed=n,has_upcoming=nim in upcoming)
+    return out
+def sync_confirmation(c,nim):
+    """Exactly one request per group of four unique completed appointments."""
+    sessions=[r['id'] for r in c.execute("SELECT id FROM mentoring WHERE nim=? AND state='Selesai' ORDER BY completed_at,start_at,id",(nim,))]
+    s=c.execute('SELECT advisor FROM students WHERE nim=?',(nim,)).fetchone()
+    for cycle in range(1,len(sessions)//4+1):
+        ids=sessions[(cycle-1)*4:cycle*4]
+        c.execute("INSERT INTO confirmations(id,nim,cycle,session_ids,advisor,state,created) VALUES(?,?,?,?,?,'Menunggu Kajur',?) ON CONFLICT(nim,cycle) DO NOTHING",(secrets.token_hex(12),nim,cycle,json.dumps(ids),s['advisor'],stamp()))
 def init():
+    load_bundle(MODEL,MANIFEST)
     with connect() as c:
-        c.executescript('''CREATE TABLE IF NOT EXISTS students(nim TEXT PRIMARY KEY, advisor TEXT, cohort INTEGER, class TEXT, data TEXT NOT NULL, prediction REAL, pred_model TEXT,pred_at TEXT,priority INTEGER,risk_rank INTEGER);
-        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,role TEXT NOT NULL,login TEXT NOT NULL,ref TEXT NOT NULL,password TEXT NOT NULL, UNIQUE(role,login));
-        CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY,nim TEXT REFERENCES students(nim),advisor TEXT,model TEXT,risk REAL,created TEXT,status TEXT DEFAULT 'Belum ditindaklanjuti',read_at TEXT,UNIQUE(nim,model));
-        CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,nim TEXT REFERENCES students(nim),advisor TEXT,body TEXT,scheduled TEXT,shared INTEGER,created TEXT,read_at TEXT);
-        CREATE INDEX IF NOT EXISTS idx_advisor ON students(advisor); CREATE INDEX IF NOT EXISTS idx_notes ON notes(nim);''')
-        cols={r['name'] for r in c.execute('PRAGMA table_info(users)')}
-        for col in ('must_change','local_initial','auth_version'):
-            if col not in cols:c.execute(f'ALTER TABLE users ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0')
-        c.execute('CREATE TABLE IF NOT EXISTS login_aliases(role TEXT,alias TEXT COLLATE NOCASE,user_id INTEGER REFERENCES users(id),PRIMARY KEY(role,alias))')
-        c.execute('CREATE TABLE IF NOT EXISTS local_migrations(name TEXT PRIMARY KEY)')
-        c.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_login_case ON users(role,lower(login))')
-        c.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_alias_case ON login_aliases(role,lower(alias))')
-        from demo_accounts import provision, CONFIG
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS topik1_kelulusan(nim TEXT PRIMARY KEY,status_lulus TEXT NOT NULL,oleh TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS students(nim TEXT PRIMARY KEY,advisor TEXT,cohort INTEGER,data TEXT NOT NULL,prediction TEXT,achievement_source TEXT NOT NULL,covered INTEGER NOT NULL,achievement_count INTEGER,reminder_anchor TEXT);
+        CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,role TEXT NOT NULL,login TEXT NOT NULL,ref TEXT NOT NULL,password TEXT NOT NULL,local_initial INTEGER NOT NULL DEFAULT 1,auth_version INTEGER NOT NULL DEFAULT 0,UNIQUE(role,login),UNIQUE(role,ref));
+        CREATE TABLE IF NOT EXISTS login_aliases(role TEXT NOT NULL,alias TEXT NOT NULL,user_id INTEGER NOT NULL REFERENCES users(id),PRIMARY KEY(role,alias));
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_login_alias_case ON login_aliases(role,lower(alias));
+        CREATE TABLE IF NOT EXISTS profiles(nim TEXT PRIMARY KEY REFERENCES students(nim),phone TEXT,email TEXT,bio TEXT,photo BLOB,photo_type TEXT,document BLOB);
+        CREATE TABLE IF NOT EXISTS mentoring(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL,start_at TEXT NOT NULL,end_at TEXT NOT NULL,topic TEXT NOT NULL,state TEXT NOT NULL,request_at TEXT NOT NULL,response TEXT,completed_at TEXT,completed_date TEXT);
+        CREATE TABLE IF NOT EXISTS mentoring_demo(id TEXT PRIMARY KEY REFERENCES mentoring(id));
+        CREATE TABLE IF NOT EXISTS confirmations(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),cycle INTEGER NOT NULL,session_ids TEXT NOT NULL,advisor TEXT,state TEXT NOT NULL,created TEXT NOT NULL,decided TEXT,decision_by TEXT,note TEXT,UNIQUE(nim,cycle));
+        CREATE TABLE IF NOT EXISTS achievements(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),event_id TEXT NOT NULL,kind TEXT NOT NULL,category TEXT NOT NULL,level TEXT NOT NULL,result TEXT NOT NULL,semester INTEGER NOT NULL,verified INTEGER NOT NULL,state TEXT NOT NULL,source TEXT NOT NULL,title TEXT,evidence TEXT,created TEXT NOT NULL,review_note TEXT,UNIQUE(nim,event_id,source));
+        CREATE TABLE IF NOT EXISTS achievement_details(id TEXT PRIMARY KEY REFERENCES achievements(id),title TEXT,period TEXT,evidence TEXT,state TEXT,review_note TEXT);
+        CREATE TABLE IF NOT EXISTS achievement_seed_metadata(id TEXT PRIMARY KEY REFERENCES achievements(id),title TEXT NOT NULL,year INTEGER NOT NULL,source_note TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS app_migrations(name TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL,body TEXT NOT NULL,shared INTEGER NOT NULL,created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS advisor_catalog(name TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS pa_state(nim TEXT PRIMARY KEY REFERENCES students(nim),source TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS pa_requests(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL REFERENCES advisor_catalog(name),initiator TEXT NOT NULL,creator TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,created TEXT NOT NULL,decided TEXT,decision_by TEXT,decision_note TEXT);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pa_one_pending ON pa_requests(nim) WHERE state='Menunggu';
+        CREATE INDEX IF NOT EXISTS idx_pa_advisor ON pa_requests(advisor,state);
+        CREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,actor TEXT NOT NULL,role TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,before_value TEXT,after_value TEXT,reason TEXT,created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS alert_tracking(alert_key TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),state TEXT NOT NULL,updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS notification_reads(uid INTEGER NOT NULL REFERENCES users(id),alert_key TEXT NOT NULL,read_at TEXT NOT NULL,PRIMARY KEY(uid,alert_key));
+        CREATE TABLE IF NOT EXISTS note_schedule(id TEXT PRIMARY KEY REFERENCES notes(id),scheduled TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created);
+        CREATE INDEX IF NOT EXISTS idx_v72_advisor ON students(advisor);
+        CREATE INDEX IF NOT EXISTS idx_v72_mentoring ON mentoring(nim,state);
+        CREATE INDEX IF NOT EXISTS idx_v72_achievements ON achievements(nim);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_v72_login_case ON users(role,lower(login));
+        """)
         if c.execute('SELECT COUNT(*) FROM students').fetchone()[0]:
-            ensure_admin(c);provision(c);return
-        expected=('data_ds_terisi_18-22_v3.csv','data_ds_terisi_23-26_v3.csv')
-        missing=[name for name in expected if not (ROOT/'data'/name).is_file()]
-        if missing:raise RuntimeError('Dataset lokal belum tersedia: '+', '.join(missing)+'. Salin CSV asli ke folder data/ (lihat data/README.md).')
-        data=import_rows()
-        if not data or not any(x.get('Dosen_PA') for x in data):raise RuntimeError('Dataset kosong atau tidak memiliki Dosen_PA untuk akun demo.')
-        c.executemany('INSERT INTO students(nim,advisor,cohort,class,data) VALUES(?,?,?,?,?)',[(x['NIM'],x['Dosen_PA'],x['Angkatan'],x['Kelas'],json.dumps(x,ensure_ascii=False)) for x in data]);m=load_model();run_predictions(c,c.execute('SELECT * FROM students').fetchall(),m)
-        # Instalasi V5 baru: tepat akun yang disepakati, tanpa akun legacy tambahan.
-        if CONFIG.is_file():
-            provision(c);return
-        # Akun demo lokal, unik, tanpa NIP palsu yang diklaim resmi.
-        advisor=c.execute('SELECT advisor,COUNT(*) n FROM alerts GROUP BY advisor ORDER BY n DESC,advisor LIMIT 1').fetchone()
-        if not advisor:advisor=c.execute('SELECT advisor,COUNT(*) n FROM students WHERE advisor IS NOT NULL GROUP BY advisor ORDER BY n DESC LIMIT 1').fetchone()
-        pa=advisor['advisor'];student=c.execute('SELECT nim FROM students WHERE advisor=? ORDER BY prediction DESC LIMIT 1',(pa,)).fetchone()['nim']
-        l,p=create_account(c,'dosen',pa,'DOSEN-DEMO');l2,p2=create_account(c,'mahasiswa',student)
-        path=DB.parent/'AKUN_DEMO.txt';path.write_text(f'AKUN LOKAL SIMULASI (rahasia; jangan unggah)\nDosen: {l}\nSandi: {p}\nDosen PA: {pa}\n\nMahasiswa: {l2}\nSandi: {p2}\n',encoding='utf-8');os.chmod(path,0o600)
-        print('Akun demo dibuat di',path)
-        ensure_admin(c);provision(c)
+            init_pa_catalog(c);migrate_local_kajur(c);migrate_extra_student_accounts(c)
+            if not c.execute("SELECT 1 FROM app_migrations WHERE name='v77'").fetchone():
+                migrate_achievement_names(c)
+                if os.environ.get('MONITOR_TEST_FIXTURES')!='1':seed_demo_mentoring(c,(2022,2023,2024))
+                c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
+            return
+        for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
+            name=source['nama'];file=ROOT/'data'/name
+            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=source['sha256']:
+                raise RuntimeError('Dataset V7 tidak sesuai manifest model: '+name)
+            df=normalisasi_kolom(academic_excel(file,'data_contoh'))
+            # Exclude synthetic target columns from the portal and inference input entirely.
+            df=df.drop(columns=['lama_studi_bulan','lama_studi_bulan_simulasi'],errors='ignore')
+            for s in cleanframe(df):
+                nim=s['nim'];pa=s['pembimbing_akademik'];cohort=2000+int(nim[4:6]);s['status_mahasiswa']=s['status_mahasiswa'].lower()
+                c.execute('INSERT INTO students(nim,advisor,cohort,data,achievement_source,covered) VALUES(?,?,?,?,?,1)',(nim,pa,cohort,json.dumps(s,ensure_ascii=False),'simulasi'))
+            for p,token,meta in achievement_seed_rows(file):
+                c.execute('INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(token,p['nim'],'v7-'+token,'prestasi',p['jenis_prestasi'],p['tingkat_prestasi'],p['prestasi_diraih'],int(p['semester_ke']),int(p['terverifikasi']=='ya'),'Terverifikasi' if p['terverifikasi']=='ya' else 'Belum diverifikasi','simulasi',meta['nama_kegiatan'],SNAPSHOT))
+                put_achievement_metadata(c,token,meta)
+        init_pa_catalog(c)
+        recalculate(c)
+        c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
+        if os.environ.get('MONITOR_TEST_FIXTURES')!='1':
+            seed_legacy_accounts(c)
+            migrate_extra_student_accounts(c)
+            seed_demo_mentoring(c)
+            return
+        # Choose a currently predictable student with a known PA so the entire demo is usable.
+        eligible=[s for s in student_rows(c) if s['pembimbing_akademik'] and s['prediction']['lama_studi_perkiraan_bulan'] is not None and (s['jumlah_prestasi'] or 0)<3]
+        demo=eligible[0];pa=demo['pembimbing_akademik']
+        other=next(s for s in eligible if s['pembimbing_akademik']!=pa)
+        missing=[s for s in student_rows(c) if not s['pembimbing_akademik'] and s['status_mahasiswa']=='aktif']
+        creds=[]
+        for role,ref,login in [('admin','Administrator','ADMIN-DEMO'),('kajur','Ketua Jurusan','KAJUR-DEMO'),('dosen',pa,'DOSEN-DEMO'),('mahasiswa',demo['nim'],None),('mahasiswa',other['nim'],None),('dosen',other['pembimbing_akademik'],'DOSEN-DEMO-2'),('mahasiswa',missing[0]['nim'],None),('mahasiswa',missing[1]['nim'],None)]:
+            login,pw=create_account(c,role,ref,login);creds.append(f'{role}: {login}\nSandi: {pw}\nReferensi: {ref}')
+        DB.parent.mkdir(parents=True,exist_ok=True)
+        path=DB.parent/'AKUN_DEMO.txt';path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\n\n'+'\n\n'.join(creds)+'\n',encoding='utf-8')
+        os.chmod(path,0o600);print('Akun demo dibuat di',path)
+
+# The six original columns define identity and model inputs, not descriptive titles.
+SEED_PRESTASI_COLUMNS=('nim','jenis_prestasi','tingkat_prestasi','prestasi_diraih','semester_ke','terverifikasi')
+def achievement_seed_rows(file):
+    df=normalisasi_kolom(academic_excel(file,'prestasi')).drop_duplicates(subset=list(SEED_PRESTASI_COLUMNS))
+    for row in cleanframe(df):
+        p={k:row[k] for k in SEED_PRESTASI_COLUMNS}
+        token=hashlib.sha256(json.dumps(p,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:28]
+        yield p,token,row
+
+def put_achievement_metadata(c,token,row):
+    c.execute('INSERT INTO achievement_seed_metadata(id,title,year,source_note) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING',(token,row['nama_kegiatan'],int(row['tahun_kegiatan']),row['sumber_nama_kegiatan']))
+
+def migrate_achievement_names(c):
+    for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
+        file=ROOT/'data'/source['nama']
+        if hashlib.sha256(file.read_bytes()).hexdigest()!=source['sha256']:raise RuntimeError('Integritas dataset gagal.')
+        for _,token,row in achievement_seed_rows(file):
+            a=c.execute("SELECT source,title FROM achievements WHERE id=?",(token,)).fetchone()
+            if a and a['source']=='simulasi':
+                put_achievement_metadata(c,token,row)
+                c.execute("UPDATE achievements SET title=? WHERE id=? AND title='Catatan prestasi V7'",(row['nama_kegiatan'],token))
+
+def seed_demo_mentoring(c,cohorts=(2022,2023,2024,2025,2026)):
+    """Deterministic *example* sessions, only on first installation.
+    Marker table keeps these distinguishable from genuinely recorded sessions.
+    Never pre-approve Kajur; generate no fake authorization or PDF.
+    """
+    cutoff=min(now().date(),date(2026,12,22))
+    occupied={(r['advisor'],r['start_at']) for r in c.execute('SELECT advisor,start_at FROM mentoring')}
+    existing={r['nim'] for r in c.execute('SELECT DISTINCT nim FROM mentoring')}
+    accounts={r['ref'] for r in c.execute("SELECT ref FROM users WHERE role='mahasiswa'")}
+    rows=student_rows(c)
+    planned=[]
+    for cohort in cohorts:
+        candidates=[s for s in rows if s['angkatan']==cohort and s['status_mahasiswa']=='aktif' and s['pembimbing_akademik']]
+        # Place a login-enabled student in the four-session group without changing the 0–4 distribution.
+        if len(candidates)>=5:
+            preferred=next((i for i,s in enumerate(candidates) if s['nim']=='E1E124058'),None)
+            if preferred is None:preferred=next((i for i,s in enumerate(candidates) if s['nim'] in accounts and s['nim'] not in existing),None)
+            if preferred is not None:candidates[4],candidates[preferred]=candidates[preferred],candidates[4]
+        planned.extend((s,i%5) for i,s in enumerate(candidates) if s['nim'] not in existing)
+    for s,n in planned:
+        start_day=date(s['angkatan'],8,1)
+        # For each cohort, use the actual elapsed calendar and up to four past slots.
+        span=(cutoff-start_day).days
+        if span<10:continue
+        for j in range(n):
+            day=start_day+timedelta(days=max(4,int(span*(j+1)/(n+1))))
+            # Avoid conflicts among the same PA's demonstration appointments.
+            slot=None
+            for delta in range(0,12):
+                d=day+timedelta(days=delta)
+                if d>=cutoff:break
+                if d.weekday()>=5:continue
+                for hh in range(8,16):
+                    for mm in (0,30):
+                        dt=datetime(d.year,d.month,d.day,hh,mm,tzinfo=TZ)
+                        key=(s['pembimbing_akademik'],dt.isoformat())
+                        if key not in occupied:
+                            occupied.add(key);slot=dt;break
+                    if slot:break
+                if slot:break
+            if not slot:continue
+            a=slot.isoformat(timespec='seconds');b=(slot+timedelta(minutes=30)).isoformat(timespec='seconds')
+            mid='demo-'+hashlib.sha256((s['nim']+str(j)).encode()).hexdigest()[:24]
+            request_at=(slot-timedelta(days=1)).isoformat(timespec='seconds')
+            c.execute("INSERT INTO mentoring(id,nim,advisor,start_at,end_at,topic,state,request_at,response,completed_at,completed_date) VALUES(?,?,?,?,?,?,'Selesai',?,?,?,?)",(mid,s['nim'],s['pembimbing_akademik'],a,b,'Pendampingan akademik',request_at,'',b,slot.date().isoformat()))
+            c.execute('INSERT INTO mentoring_demo(id) VALUES(?)',(mid,))
+        sync_confirmation(c,s['nim'])
+
+def seed_legacy_accounts(c):
+    """Import only validated account records; seed on a fresh V7 database.
+    Existing V7 instances are intentionally not reset on restart.
+    """
+    legacy=json.loads(LEGACY_ACCOUNTS.read_text(encoding='utf-8'))
+    users=legacy['users'];aliases=legacy['aliases']
+    if len(users)!=35 or len(aliases)!=7:
+        raise RuntimeError('Paket akun V6 tidak lengkap.')
+    for r in users:
+        role,ref,login=r['role'],r['ref'],r['login']
+        if role=='mahasiswa':
+            if login!=ref or not c.execute('SELECT 1 FROM students WHERE nim=?',(ref,)).fetchone():
+                raise RuntimeError('Identitas mahasiswa V6 tidak cocok dengan data V7.')
+        elif role=='dosen':
+            if not c.execute('SELECT 1 FROM advisor_catalog WHERE name=?',(ref,)).fetchone():
+                raise RuntimeError('Identitas dosen V6 tidak cocok dengan SK PA.')
+        elif role!='admin':
+            raise RuntimeError('Peran akun V6 tidak valid.')
+        # Same PBKDF2 format and rounds, verified against the supplied V6 login list.
+        c.execute('INSERT INTO users(role,login,ref,password,local_initial) VALUES(?,?,?,?,1)',(role,login,ref,r['password']))
+    for a in aliases:
+        user=c.execute('SELECT id FROM users WHERE role=? AND login=?',(a['role'],a['login'])).fetchone()
+        if not user or a['role']!='dosen' or c.execute('SELECT 1 FROM users WHERE role=? AND lower(login)=lower(?)',(a['role'],a['alias'])).fetchone():
+            raise RuntimeError('Alias login V6 tidak cocok.')
+        c.execute('INSERT INTO login_aliases(role,alias,user_id) VALUES(?,?,?)',(a['role'],a['alias'],user['id']))
+    login,password=create_account(c,'kajur','Ketua Jurusan','kajur','kajur')
+    DB.parent.mkdir(parents=True,exist_ok=True)
+    path=DB.parent/'AKUN_DEMO.txt'
+    path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\n'
+                    '35 akun lama (Admin, 7 Dosen, 27 Mahasiswa) tetap memakai username dan sandi pada AKUN_LOGIN_V6.txt yang Anda miliki.\n'
+                    'NIP dosen juga tetap dapat digunakan.\n\n'
+                    f'kajur: {login}\nSandi: {password}\nPortal: http://127.0.0.1:8000/kajur/login\n',encoding='utf-8')
+    os.chmod(path,0o600)
+    print('Akun V6 dipertahankan; akun Kajur lokal tersedia di',path)
+
+def migrate_extra_student_accounts(c):
+    """Add only the five requested local accounts; keep every existing account."""
+    if os.environ.get('MONITOR_TEST_FIXTURES')=='1':return
+    for nim,name in EXTRA_STUDENT_ACCOUNTS.items():
+        row=c.execute('SELECT data,cohort,advisor FROM students WHERE nim=?',(nim,)).fetchone()
+        if not row or row['cohort']!=2024 or json.loads(row['data'])['nama_mahasiswa'].strip().upper()!=name:
+            raise RuntimeError('Identitas akun tambahan tidak cocok dengan dataset: '+nim)
+        lock_student(c,nim)
+        if c.execute("SELECT 1 FROM users WHERE role='mahasiswa' AND ref=?",(nim,)).fetchone():
+            continue
+        create_account(c,'mahasiswa',nim,password=nim)
+        audit(c,{'login':'sistem','role':'sistem'},'Tambah akun mahasiswa lokal',nim,None,{'login':nim,'role':'mahasiswa'},'Penambahan akun angkatan 2024 V7.6.1')
+def migrate_local_kajur(c):
+    # Only the untouched V7.5 demo default; never reset a changed password.
+    if os.environ.get('MONITOR_TEST_FIXTURES')=='1':return
+    old=c.execute("SELECT id,local_initial FROM users WHERE role='kajur' AND lower(login)='kajur-demo'").fetchone()
+    if old and old['local_initial'] and not c.execute("SELECT 1 FROM users WHERE role='kajur' AND lower(login)='kajur'").fetchone():
+        # Do not overwrite a customized account or a previously generated password.
+        c.execute("UPDATE users SET login=?,password=?,auth_version=auth_version+1 WHERE id=?",('kajur',hash_password('kajur'),old['id']))
+        audit(c,{'login':'sistem','role':'sistem'},'Migrasi akun Kajur lokal',str(old['id']),{'login':'KAJUR-DEMO'},{'login':'kajur'},'Revisi V7.6; akun demo lokal')
+        path=DB.parent/'AKUN_DEMO.txt'
+        path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\nkajur: kajur\nSandi: kajur\nPortal: http://127.0.0.1:8000/kajur/login\n',encoding='utf-8')
+        os.chmod(path,0o600)
+
+def init_pa_catalog(c):
+    """Keep original SK directory even if the last advisee is reassigned. Idempotent migration."""
+    names=set()
+    for row in c.execute('SELECT data,advisor FROM students'):
+        original=json.loads(row['data']).get('pembimbing_akademik')
+        if original:names.add(original)
+        if row['advisor']:names.add(row['advisor'])
+    for name in sorted(names):
+        c.execute('INSERT INTO advisor_catalog(name) VALUES(?) ON CONFLICT(name) DO NOTHING',(name,))
+
+def audit(c,u,action,target,before=None,after=None,reason=None):
+    enc=lambda v:json.dumps(v,ensure_ascii=False) if v is not None else None
+    c.execute('INSERT INTO audit_log(id,actor,role,action,target,before_value,after_value,reason,created) VALUES(?,?,?,?,?,?,?,?,?)',
+        (secrets.token_hex(12),u['login'],u['role'],action,str(target),enc(before),enc(after),reason,stamp()))
+
+def change_pa(c,u,s,new_pa,source,reason,request_id=None):
+    """Caller holds student write lock; retain original XLSX and all completed records."""
+    nim=s['nim'];old=s['pembimbing_akademik']
+    if old==new_pa:raise ValueError('Tidak ada perubahan PA.')
+    c.execute('UPDATE students SET advisor=? WHERE nim=?',(new_pa,nim))
+    c.execute('INSERT INTO pa_state(nim,source,updated_at) VALUES(?,?,?) ON CONFLICT(nim) DO UPDATE SET source=excluded.source,updated_at=excluded.updated_at',(nim,source,stamp()))
+    # Open appointments are not transferred to a different lecturer without consent.
+    cancelled=[r['id'] for r in c.execute("SELECT id FROM mentoring WHERE nim=? AND state IN ('Menunggu PA','Disetujui')",(nim,))]
+    c.execute("UPDATE mentoring SET state='Dibatalkan',response=? WHERE nim=? AND state IN ('Menunggu PA','Disetujui')",('PA berubah; ajukan jadwal baru.',nim))
+    pending=[r['id'] for r in c.execute("SELECT id FROM pa_requests WHERE nim=? AND state='Menunggu'",(nim,)) if r['id']!=request_id]
+    for rid in pending:
+        c.execute("UPDATE pa_requests SET state='Dibatalkan',decided=?,decision_by=?,decision_note=? WHERE id=?",(stamp(),u['login'],'Penetapan PA berubah.',rid))
+        audit(c,u,'Batalkan pengajuan PA',rid,'Menunggu','Dibatalkan','Penetapan PA berubah.')
+    audit(c,u,'Perubahan PA',nim,{'pa':old,'sumber':s['pa_source']},{'pa':new_pa,'sumber':source,'jadwal_dibatalkan':cancelled,'pengajuan':request_id},reason)

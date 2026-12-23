@@ -1,0 +1,32 @@
+<div class="metrics">{{stat('Pengajuan menunggu',pending_count,'clock')}}{{stat('Total sesuai filter',request_total,'file')}}</div>
+{% if u.role=='mahasiswa' %}
+<section class="panel"><div class="section-head"><div><h2>Penasihat akademik saat ini</h2><p class="muted">NIM {{current.nim}} · {{current.nama_mahasiswa}}</p></div>{{tag(current.pa_source)}}</div>
+<h3>{{current.pembimbing_akademik or 'NaN — belum memiliki PA'}}</h3>
+{% if current.pa_original != current.pembimbing_akademik %}<small>Data SK awal: {{current.pa_original or 'NaN'}}</small>{% endif %}
+{% if current.status_mahasiswa!='aktif' %}<p class="muted">Pengajuan tersedia hanya bagi mahasiswa aktif.</p>
+{% elif current.pembimbing_akademik %}<p class="muted">PA sudah ditetapkan. Permohonan penggantian harus melalui Kajur.</p>
+{% elif pending_count %}<p class="notice">Ada pengajuan menunggu. Tanggapi undangan dosen atau tunggu jawaban dari dosen tujuan.</p>
+{% elif available %}<form class="stack" method="post" action="/pa/request">{{token()}}<label>Pilih dosen PA<select name="advisor" required><option value="">Pilih dosen</option>{% for a in available %}<option value="{{a.name}}">{{a.name}}</option>{% endfor %}</select></label><label>Alasan pengajuan (opsional)<textarea name="reason" maxlength="500" placeholder="Contoh: belum terdaftar dalam daftar bimbingan"></textarea></label><button class="btn primary">Kirim pengajuan ke dosen</button></form><p class="muted">Dosen yang dapat dipilih memiliki akun untuk menerima pengajuan. Data PA tetap NaN sampai disetujui.</p>
+{% else %}<p class="notice warning">Belum tersedia dosen dengan akun. Hubungi Admin atau Kajur.</p>{% endif %}
+</section>
+{% elif u.role in ('dosen','kajur') %}
+<section class="panel"><h2>{{'Tetapkan, ganti, atau kosongkan PA' if u.role=='kajur' else 'Tambah mahasiswa bimbingan'}}</h2>
+<p class="muted">{% if u.role=='kajur' %}Cari mahasiswa untuk melakukan penetapan langsung. Dosen harus terdaftar berdasarkan SK. Alasan perubahan wajib dicatat dan jadwal terbuka PA lama dibatalkan.{% else %}Cari mahasiswa aktif tanpa PA menggunakan nama atau NIM. Mahasiswa harus menyetujui undangan sebelum masuk daftar bimbingan.{% endif %}</p>
+<form class="filter-grid" method="get" action="/pa"><label>Cari nama / NIM<input required name="q" value="{{query.get('q','')}}" placeholder="Masukkan nama atau NIM" maxlength="120"></label><button class="btn primary">Cari mahasiswa</button><a href="/pa" class="btn soft">Reset</a></form>
+{% if query.get('q') %}<p class="muted">{{candidate_count}} hasil ditemukan{% if candidate_count>30 %}; 30 pertama ditampilkan, persempit pencarian{% endif %}.</p><div class="table-scroll"><table><thead><tr><th>Mahasiswa</th><th>PA saat ini & sumber</th><th>Tindakan</th></tr></thead><tbody>
+{% for x in candidates %}<tr><td><b>{{x.name}}</b><small>{{x.nim}} · {{x.cohort}} · {{x.status}}</small></td><td>{{x.pa or 'NaN'}}<small>{{x.source}}</small>{% if x.original != x.pa %}<small>SK awal: {{x.original or 'NaN'}}</small>{% endif %}{% if x.pending %}{{tag('Pengajuan menunggu')}}{% endif %}</td>
+<td>{% if u.role=='kajur' %}<form class="stack" method="post" action="/pa/assign">{{token()}}<input type="hidden" name="nim" value="{{x.nim}}"><input type="hidden" name="expected_pa" value="{{x.pa or ''}}"><label>Pilih PA baru<select name="advisor"><option value="">Kosongkan PA (NaN)</option>{% for a in catalog %}<option value="{{a.name}}" {{'selected' if a.name==x.pa}}>{{a.name}}{{' (belum ada akun)' if not a.login_ready}}</option>{% endfor %}</select></label><label>Alasan perubahan<textarea required name="reason" maxlength="500"></textarea></label><button class="btn primary small">Simpan penetapan</button></form>
+{% elif x.pending %}Pengajuan lain masih menunggu
+{% elif not x.account %}Belum memiliki akun — hubungi Admin
+{% else %}<form class="stack" action="/pa/request" method="post">{{token()}}<input type="hidden" name="nim" value="{{x.nim}}"><label>Catatan undangan (opsional)<input name="reason" maxlength="500"></label><button class="btn primary small">Kirim undangan</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="empty">Tidak ada mahasiswa yang memenuhi pencarian.</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+</section>
+{% else %}<div class="notice">Admin memantau pengajuan PA dan menyiapkan akun pengguna. Penetapan langsung hanya dilakukan Kajur.</div>{% endif %}
+<section class="panel"><div class="section-head"><div><h2>Riwayat pengajuan</h2><p class="muted">Pengajuan dari mahasiswa maupun dosen ditampilkan sesuai hak akses pengguna.</p></div></div>
+<form class="filter-grid" method="get" action="/pa"><label>Status<select name="state"><option value="">Semua status</option>{% for state in ['Menunggu','Disetujui','Ditolak','Dibatalkan'] %}<option {{'selected' if query.get('state')==state}}>{{state}}</option>{% endfor %}</select></label><button class="btn soft">Filter</button></form>
+<div class="table-scroll"><table><thead><tr><th>Mahasiswa / PA</th><th>Pengajuan</th><th>Status / keputusan</th><th>Tindakan</th></tr></thead><tbody>{% for r in pa_requests %}<tr><td><b>{{r.name}}</b><small>{{r.nim}}</small><small>PA tujuan: {{r.advisor}}</small></td><td>{{'Mahasiswa → Dosen' if r.initiator=='mahasiswa' else 'Dosen → Mahasiswa'}}<small>{{r.created[:16]|replace('T',' ')}} WITA</small><small>{{r.reason or '—'}}</small></td><td>{{tag(r.state,'good' if r.state=='Disetujui' else 'bad' if r.state in ('Ditolak','Dibatalkan') else 'neutral')}}{% if r.decided %}<small>{{r.decision_by}} · {{r.decided[:16]|replace('T',' ')}} WITA</small><small>{{r.decision_note or '—'}}</small>{% endif %}</td><td>
+{% if r.state=='Menunggu' and u.role!='admin' %}<form class="inline-form" method="post" action="/pa/{{r.id}}/decision">{{token()}}<textarea name="note" maxlength="500" {{'required' if u.role=='kajur'}} placeholder="{{'Alasan tindakan Kajur (wajib)' if u.role=='kajur' else 'Catatan (wajib untuk penolakan)'}}"></textarea><div class="actions">
+{% if u.role=='kajur' or u.role!=r.initiator %}<button class="btn primary small" name="action" value="approve">Setujui</button><button class="btn danger small" name="action" value="reject">Tolak</button>{% endif %}
+{% if u.role=='kajur' or u.role==r.initiator %}<button class="btn soft small" name="action" value="cancel">Batalkan</button>{% endif %}</div></form>{% else %}—{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">Belum ada pengajuan.</td></tr>{% endfor %}</tbody></table></div>{{paging()}}</section>

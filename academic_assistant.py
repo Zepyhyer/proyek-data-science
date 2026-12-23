@@ -11,7 +11,8 @@ def answer(q,u,rows,c,rank,summary,notes):
         return {'message':message,'items':items or [],'action':action,'mode':'Asisten lokal berbasis aturan'}
     def fmt(v):return 'belum tersedia' if v is None else f'{v:.2f}'.replace('.',',')
     def explanation(s):
-        return '' if s['prediction'] is None else f" Risiko {s['prediction']*100:.2f}%; peringkat angkatan {s['risk_rank']}; faktor: {', '.join(s['factors']) or 'tidak ada faktor dominan'}."
+        p=s['prediction'];m=p.get('lama_studi_perkiraan_bulan')
+        return f" Estimasi {m} bulan; ambang 48 bulan; perkiraan lulus {p.get('perkiraan_bulan_lulus')}." if m is not None else " "+(p.get('alasan') or p.get('alasan_tindak_lanjut_pa') or 'Estimasi belum tersedia.')
     def detail(s):
         return {'title':s['Nama_Mahasiswa'],'subtitle':f"{s['NIM']} · {s['Angkatan']} · IPK {fmt(s['ipk'])} · {s['pred']}",'url':'/detail/'+s['NIM']}
     def list_results(message,subset):
@@ -30,10 +31,10 @@ def answer(q,u,rows,c,rank,summary,notes):
         st=summary(rows)
         return result(f"Tinjau prediksi: {st['eligible']} dari {st['total']} mahasiswa dalam cakupan ini memenuhi syarat. Hasil belum diubah. Tekan konfirmasi untuk memproses.",action={'kind':'predict','year':years[0] if years else '', 'label':'Konfirmasi jalankan prediksi'})
     if ('dosen' in text or 'pa ' in text) and any(x in text for x in ('terbanyak','paling banyak','peringkat','ranking','bandingkan')):
-        if role!='admin':return result('Perbandingan lintas dosen PA hanya tersedia untuk admin.')
-        ranked=rank(rows); return result('Prioritas pendampingan berdasarkan jumlah mahasiswa berisiko, bukan penilaian kinerja dosen. Persentase menggunakan mahasiswa yang sudah diprediksi.',[{'title':d['name'],'subtitle':f"{d['risk']} berisiko / {d['predicted']} diprediksi · {d['total']} bimbingan"+(f" · {100*d['risk_rate']:.1f}% risiko" if d['risk_rate'] is not None else ''),'url':'/mahasiswa?'+urlencode({'advisor':d['name'],'status':'Perlu tindak lanjut PA',**({'year':years[0]} if len(years)==1 else {})})} for d in ranked[:12]])
+        if role not in ('admin','kajur'):return result('Perbandingan lintas dosen PA hanya tersedia untuk admin dan Kajur.')
+        ranked=rank(rows); return result('Prioritas berdasarkan kebutuhan pendampingan terkait ambang 48 bulan, bukan penilaian kinerja dosen.',[{'title':d['name'],'subtitle':f"{d['risk']} perlu tindak lanjut / {d['total']} bimbingan",'url':'/mahasiswa?'+urlencode({'advisor':d['name'],**({'year':years[0]} if len(years)==1 else {})})} for d in ranked[:12]])
     # Only match people from authorized scope. A foreign NIM never yields identifying details.
-    nim=re.search(r'\be1e\d{6,}\b',text)
+    nim=re.search(r'\be1e1\d{5}\b',text)
     matches=[s for s in rows if nim and s['NIM'].casefold()==nim[0]]
     stop={'mahasiswa','nama','bernama','cari','tampilkan','bagaimana','perkembangan','ipk','ips','sks','saya','prediksi','kelulusan','risiko','berisiko','bimbingan','nilai','dari','angkatan','yang','dengan','profil','data','detail','lihat','untuk','dan','apakah','berapa','status','tolong','akademik','tepat','waktu','terlambat','lulus','sudah','belum','dosen','pa','ada'}
     if not nim:
@@ -65,19 +66,19 @@ def answer(q,u,rows,c,rank,summary,notes):
         subset=[s for s in rows if s[k] is not None and cmp(s[k])];return list_results(f'{len(subset)} mahasiswa dengan {k.upper()} {op} {num}. Data kosong dikecualikan.',subset)
     if 'bimbingan' in text and any(x in text for x in ('belum','tindak lanjut','prioritas')):
         if 'belum' in text and 'tindak lanjut' not in text:
-            recorded={r[0] for r in c.execute('SELECT DISTINCT nim FROM notes')};subset=[s for s in rows if s['NIM'] not in recorded]
+            recorded={r['nim'] for r in notes(u,c)};subset=[s for s in rows if s['NIM'] not in recorded]
         else:
-            model_alerts={r['nim'] for r in c.execute("SELECT nim,model FROM alerts WHERE status != 'Sudah ditindaklanjuti'") if any(s['NIM']==r['nim'] and s['pred_model']==r['model'] and s['pred']=='Perlu tindak lanjut PA' for s in rows)};subset=[s for s in rows if s['NIM'] in model_alerts]
+            subset=[s for s in rows if s['priority']]
         return list_results(f'{len(subset)} mahasiswa dalam daftar kebutuhan tindak lanjut. Periksa status sebelum menghubungi mahasiswa.',subset)
-    if any(x in text for x in ('berisiko','risiko','terlambat','prioritas')) and not any(x in text for x in ('persentase','tingkat','berapa persen','ringkasan','bandingkan')):
-        subset=sorted([s for s in rows if s['pred']=='Perlu tindak lanjut PA'],key=lambda s:-s['prediction']);return list_results(f'{len(subset)} mahasiswa masuk prioritas pendampingan Top 20% per angkatan. Di luar prioritas bukan berarti pasti lulus.',subset)
-    if any(x in text for x in ('tingkat','persentase','prediksi','kelulusan','ringkasan','laporan','bandingkan','berapa','statistik')):
+    if any(x in text for x in ('berisiko','risiko','terlambat','prioritas','perlu pendampingan')) and not any(x in text for x in ('persentase','tingkat','berapa persen','ringkasan','bandingkan')):
+        subset=sorted([s for s in rows if s['priority']],key=lambda s:-(s['prediction'].get('lama_studi_perkiraan_bulan') or s['prediction'].get('masa_studi_berjalan_bulan') or 0));return list_results(f'{len(subset)} mahasiswa membutuhkan tindak lanjut berdasarkan ambang atau tenggat berjalan.',subset)
+    if any(x in text for x in ('tingkat','persentase','estimasi','lama studi','prediksi','kelulusan','ringkasan','laporan','bandingkan','berapa','statistik')):
         def stat_line(sub):
-            t=summary(sub);rate='belum tersedia' if t['estimated_rate'] is None else f"{t['estimated_rate']*100:.2f}%"
-            return f"{t['total']} mahasiswa; {t['predicted']} diprediksi, {t['safe']} di luar prioritas, {t['risk']} prioritas PA, {t['pending']} belum diprediksi. Rata-rata estimasi peluang tepat waktu: {rate} (dari yang diprediksi)."
+            t=summary(sub);duration='belum tersedia' if t['mean_months'] is None else f"{t['mean_months']:.1f} bulan"
+            return f"{t['total']} mahasiswa; {t['predicted']} diprediksi, {t['safe']} dalam ambang, {t['risk']} perlu tindak lanjut PA, {t['pending']} belum diprediksi. Rata-rata estimasi lama studi: {duration} (ambang 48 bulan)."
         msg=stat_line(rows)
         if len(years)>1:msg='\n'.join(f"Angkatan {y}: {stat_line([s for s in rows if str(s['Angkatan'])==y])}" for y in years)
         return result(msg,[{'title':'Halaman prediksi','url':'/prediksi'+('?' + urlencode({'year':years[0]}) if len(years)==1 else '')},{'title':'Laporan monitoring','url':'/laporan'}])
     if years or text in ('mahasiswa','semua mahasiswa','daftar mahasiswa','mahasiswa bimbingan saya'):
         return list_results(f'{len(rows)} mahasiswa dalam cakupan pencarian.',rows)
-    return result('Pertanyaan belum dikenali atau data tidak ditemukan dalam cakupan akun. Coba nama/NIM, IPK di bawah 3.0, mahasiswa berisiko, atau tingkat prediksi angkatan 2024.')
+    return result('Pertanyaan belum dikenali atau data tidak ditemukan dalam cakupan akun. Coba nama/NIM, IPK di bawah 3.0, mahasiswa berisiko, atau estimasi lama studi angkatan 2024.')

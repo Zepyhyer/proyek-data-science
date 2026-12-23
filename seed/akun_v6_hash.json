@@ -1,0 +1,252 @@
+{
+  "source": "Akun lokal V6 dari database yang diberikan pengguna; hanya identitas, hash dan alias",
+  "users": [
+    {
+      "role": "admin",
+      "login": "admin",
+      "ref": "Administrator",
+      "password": "924a598dd3764deec9f97c0afca4b0ed$8bc3ff9dd6c71ddcfcd47235fdea84815df46bb9c3c382969e09665143463831"
+    },
+    {
+      "role": "dosen",
+      "login": "ISNA",
+      "ref": "Isnawaty, S.Si., MT.",
+      "password": "cc4d525068e9c79a2f24dbc9c3ca55b9$4ced3fa6a58ab88890a8ece6842670af5809d58d3574406e5c5d3ba85806a07d"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124001",
+      "ref": "E1E124001",
+      "password": "36f6b8ef10a689b3fa9e71944cfe3b96$4cf88fb8a5f56832d42d1190bcff57ac9e1ba2fcdf3ece0f09321f5b6249c780"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124016",
+      "ref": "E1E124016",
+      "password": "c139e26809d65b786c755e5d1f8a24e2$cb09a5f01c8a1d68cddb41a4d9afb0acb1cc9e9ceaac2e8ffff145dd0b997272"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124046",
+      "ref": "E1E124046",
+      "password": "f236f0438dba1b95d1858cc06565c9f5$f83d18c23bdb26dbd9ec897b81c145d98d49ef1ebbeb1071b18311e963f39adf"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123006",
+      "ref": "E1E123006",
+      "password": "b38247133c332d1d5ef0ff1bb03383d3$d56f70542182ecc74891e7b5d7a6f393df647ed6c6fc3630b0f665350ccc6b5a"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123007",
+      "ref": "E1E123007",
+      "password": "be01051c1bb4f53502d73cdf3fbbf1c3$c8510161a4e33b0b09bc7c41ca3a2134d24b5d867c40cbd91745da16d2be5145"
+    },
+    {
+      "role": "dosen",
+      "login": "ADHA",
+      "ref": "Adha Mashur Sajiah, M.Eng.",
+      "password": "e9e40e4438441b761b1bce112586b50b$f50e65185d92fe7b6b4bc77bd6c7d4489522b2c9b66d0713193f98df9a81d87d"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124012",
+      "ref": "E1E124012",
+      "password": "6cca8d77617af813de3d8018c6c33f09$9aac2dab7e301dc50b74aa1fd1b20f7b87e77a692404b1680516dd9ee157553e"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124041",
+      "ref": "E1E124041",
+      "password": "8a73475c0455a3c2699e91736c1efa5e$cf59eb7d60f15fe83d2762fd129d55abe9437ef66d7d5531a8c6e48951ec2ec1"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124056",
+      "ref": "E1E124056",
+      "password": "6e4cb2438c08153857158842bb234e4a$f2c1cc9a045e693d707254e00ab80a2286eb4ad4f46d32b2efd3bd2e6bdd6f0f"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123061",
+      "ref": "E1E123061",
+      "password": "2d97d7e163912816e068726f509afb7e$86dc3431c277e0b2b314a813db427412c04ddf3317abc74abdea2ea2509b21d2"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123062",
+      "ref": "E1E123062",
+      "password": "4f66fab66aaf8aad358d1c215bb69bf0$2df973ae4bd6b31ad377165d3a24a52870074d721e1cba0701c37409c30b1f19"
+    },
+    {
+      "role": "dosen",
+      "login": "RIZAL",
+      "ref": "Rizal Adi Saputra, S.T., M.Kom.",
+      "password": "4a42523d1d2d79b930690f61c4e32da6$848da532933760cee37a8d1d5328de0cbb499bd3444b83b3a86103454b21a9af"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124058",
+      "ref": "E1E124058",
+      "password": "d68d7feb25d1056a02f2ec985463731d$44335da2fa4f75012449b1a504ef0d870054c4da015747417c89445d59ba574c"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124011",
+      "ref": "E1E124011",
+      "password": "6adee29a55c137feeae7d0018ace212a$7b6db2b6afc3acb009d3e883321b70ff50e294ef79f6494dfafa89421b2e76d5"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124026",
+      "ref": "E1E124026",
+      "password": "5e730d46a6ee6c89392bc975bebc8138$b00e5de60426f52860be43757d0c8abaea75b7b92c1b8133468a987d775f09ab"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123066",
+      "ref": "E1E123066",
+      "password": "5df626ed95bb90a6a9978f10d8225f77$46059bbb05c8172d31325a23197b1c3762328d7de733058a9a033a0ed6ea1e77"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123067",
+      "ref": "E1E123067",
+      "password": "0c5f8d085a126db326b19d4a160d5df8$1d8eab05ca5d1f832546ffa75dbc9e938159402658275e3726aec61d11535a5f"
+    },
+    {
+      "role": "dosen",
+      "login": "ASA",
+      "ref": "Asa Hari Wibowo",
+      "password": "4f56bb279500417162d3cd09f93d7f55$f55163cf5e9b48e683a298545d152ea4566e0c47ebf3ffcb016a1ec399668a28"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124005",
+      "ref": "E1E124005",
+      "password": "41765765da117e84a3e8ab8b0735b6b5$f135bd6529b2b0d63ca9eef577c5946d3a1abb3c4b673a1a1920fd2b686c76cf"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124020",
+      "ref": "E1E124020",
+      "password": "e025f7c629fd4e41b7dac362e8fbbdff$bbc31daf065a554b831bd85cdce7b64897b150715f2ecef9f2291984800b622f"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124034",
+      "ref": "E1E124034",
+      "password": "d89fbe86b900bdfe3f07f94aac96c411$7eabedf77016e9a12df7c92c12113787219806b73090cb02e6bd861029f543dd"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123026",
+      "ref": "E1E123026",
+      "password": "f5def06c717f5b8eceb8095a7b2ac275$eda593d5f3d9ff04e6fe5c5dcec3b09d1e6b16fe37cc9e785454370394d799f3"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123027",
+      "ref": "E1E123027",
+      "password": "42e93cc1307d185089faba0a21c5fc84$9414b7c476af37ed95e9e78939f482bc5496c34d46b0c4257c20def427d4296f"
+    },
+    {
+      "role": "dosen",
+      "login": "FID",
+      "ref": "L.M. Fid Aksara, S.Kom., M.Kom.",
+      "password": "6b044f206dda7205bd6d6134350e5116$6cdf1a9ec852d3e73e71cd700ab442de5f611db87cba8a02b821eb0d848d3fc6"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124017",
+      "ref": "E1E124017",
+      "password": "d4234acacf342093663cc90b83968b18$aa41156fe7f653b36efb086459c41bba5c7fcb1528b1a729cb2fb212d35a33cd"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124031",
+      "ref": "E1E124031",
+      "password": "1eacfa45f9f45130622309e94415cdef$4e6a7624b7512147286fcd05919ad9832b85eb3746d7f95d289e24a655bbbb87"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124047",
+      "ref": "E1E124047",
+      "password": "fc4ce46555bf9cf3cda76c46505b3d86$0abc3aaece5c1f24c9f6e46401ad6793b74c15202280951557a0ff9578223729"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123046",
+      "ref": "E1E123046",
+      "password": "64dc222cce8504c243284ce0351efa42$d6f3a9f3500b2c4241baaccf441bb25ad71a3554653aa71abd9a93ff4239a260"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E123048",
+      "ref": "E1E123048",
+      "password": "8eef92a34c60e141cb22de52277e1529$4987a2a5c3cc6c39e3b76f7e2635eaf26e8f04af431474e4d384c438b8391760"
+    },
+    {
+      "role": "dosen",
+      "login": "IHSAN",
+      "ref": "Dr. Ir. Muhammad Ihsan Sarita, M.Kom.",
+      "password": "2851a95470af6e227841b2b292e8a2ff$8c5b5f7ea09ae3f62f5d2b5ee77f80b009f966b0c56587a29ca4fe14fa0dd4ac"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124036",
+      "ref": "E1E124036",
+      "password": "0bae538f8d9bbeee46d904bfd5812a5a$a9baac23acb49547358034409824e5818a48a2a37f59555c39b4ddf61b23a4e0"
+    },
+    {
+      "role": "dosen",
+      "login": "STATIS",
+      "ref": "Statiswaty, ST., MM.Si.",
+      "password": "22b908a2ca2bb943994c0ea09dfb04e3$16d37d5e47befae8298566e3bd8a8060630e6b9a222b551d21d5e354080b0591"
+    },
+    {
+      "role": "mahasiswa",
+      "login": "E1E124004",
+      "ref": "E1E124004",
+      "password": "28fc0e6f9111eb60264a41e9be01ba17$839ed9024bfe55bc0c532955e952b8f648fc63553543f5c783adbab299f14cdc"
+    }
+  ],
+  "aliases": [
+    {
+      "role": "dosen",
+      "alias": "196502091989021001",
+      "login": "IHSAN"
+    },
+    {
+      "role": "dosen",
+      "alias": "197611172008122001",
+      "login": "ISNA"
+    },
+    {
+      "role": "dosen",
+      "alias": "198111072008122003",
+      "login": "STATIS"
+    },
+    {
+      "role": "dosen",
+      "alias": "198407222015041002",
+      "login": "FID"
+    },
+    {
+      "role": "dosen",
+      "alias": "199104062019031021",
+      "login": "RIZAL"
+    },
+    {
+      "role": "dosen",
+      "alias": "199106232018031001",
+      "login": "ADHA"
+    },
+    {
+      "role": "dosen",
+      "alias": "199408172022031014",
+      "login": "ASA"
+    }
+  ]
+}

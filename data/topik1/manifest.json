@@ -1,0 +1,62 @@
+{
+  "package": "Topik-1-Dataset-Deploy-FastAPI",
+  "generated_at": "2026-12-22T14:03:40+00:00",
+  "backend": "FastAPI (Python >= 3.10)",
+  "database_supported": [
+    "PostgreSQL (via DATABASE_URL)",
+    "SQLite (via MONITOR_DB)"
+  ],
+  "env_vars": {
+    "TOPIK1_DATA": "Path folder berisi data.json, index.bin, jadwal_jumat_milp.json (default: data/topik1)",
+    "DATABASE_URL": "URL PostgreSQL produksi, mis. postgresql://user:pass@host:5432/dbname",
+    "MONITOR_DB": "Path SQLite lokal jika DATABASE_URL kosong (default: instance/monitor_v6.db)"
+  },
+  "runtime_files": {
+    "data.json": {
+      "bytes": 157554,
+      "sha256": "1d86c6097be040dd5b14f05ffda09ce11ad9b922bb8d72b7a65fe8aefdc4cfef",
+      "path": "data/topik1/data.json"
+    },
+    "index.bin": {
+      "bytes": 3840360,
+      "sha256": "d5f6e802dd9b067cdd649be4b8ec2fb61fd34b27454518339eee676cdd744901",
+      "path": "data/topik1/index.bin"
+    },
+    "jadwal_jumat_milp.json": {
+      "bytes": 40510,
+      "sha256": "e91234691cfc3d831f363683464e86b7643ac8c9161a7b3f5697371e8fe1228c",
+      "path": "data/topik1/jadwal_jumat_milp.json"
+    }
+  },
+  "normalized_csv_rows": {
+    "dosen_profil.csv": 18,
+    "monitoring_ta.csv": 355,
+    "kandidat_ujian.csv": 57,
+    "jadwal_milp_jumat.csv": 57,
+    "jadwal_riil_prodi.csv": 48,
+    "jadwal_mengajar_dosen.csv": 158,
+    "benchmark_milp_jumat.csv": 3,
+    "rekap_monitoring_dosen.csv": 25
+  },
+  "milp_summary": {
+    "solver": "SciPy HiGHS MILP",
+    "metode": "MILP Jumat Toleransi (Maks 2/slot)",
+    "meta": {
+      "status": "FEASIBLE_TL",
+      "gap_pct": 13.07,
+      "runtime_s": 15.032,
+      "W_max": 15,
+      "D_max": 2,
+      "n_vars": 1666,
+      "n_constraints": 1751
+    },
+    "audit": {
+      "valid": true,
+      "errors": [],
+      "total_terjadwal": 57,
+      "jumlah_hari_terpakai": 15,
+      "bentrok_slot_paralel": 12,
+      "maks_ujian_dosen_per_hari": 2
+    }
+  }
+}

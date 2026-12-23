@@ -1,164 +1,51 @@
-# Update V7.1 — Professional Academic Experience
+# Sistem Cerdas Akademik Teknik Informatika UHO — V8
 
-Lihat [PANDUAN_UPDATE_V7_1.md](PANDUAN_UPDATE_V7_1.md) untuk 15 revisi, instalasi dan status pengujian.
+**Panduan dan catatan versi terbaru: [README_V8.md](README_V8.md).** Bagian di bawah adalah dokumentasi baseline integrasi lima topik; bila ada perbedaan, ikuti V8.
 
-# Sistem Monitoring Mahasiswa Teknik Informatika UHO — V7.0 (UI Refresh)
+**Integrasi lima topik — edisi pengujian lokal**
 
-**Edisi simulasi penelitian** · React + FastAPI + PostgreSQL · Model final Colab, 15 Desember 2026
+Aplikasi gabungan lima paket tugas kelompok Data Science. Basis portal: Monitoring TI UHO V7.7 (React, FastAPI, Python). Satu sesi login, satu direktori mahasiswa/dosen PA, dan satu database operasional. Dataset/model historis tiap kelompok tetap disimpan sebagai berkas referensi agar tidak mencampur hasil penelitian.
 
-Portal untuk administrator, dosen PA, dan mahasiswa. V6 memakai dataset final 874 mahasiswa dan model Logistic Regression terkalibrasi sigmoid dari artefak penelitian kelompok. Ini bukan sistem akademik resmi UHO; jangan memasukkan data aktual atau menggunakan skor untuk keputusan akademik tanpa validasi pada data nyata.
+## Menjalankan di Windows
+1. Ekstrak seluruh ZIP ke folder baru (jangan menjalankan langsung dari ZIP atau menimpa folder lama).
+2. Instal Python 3.12 (64-bit). Klik dua kali **JALANKAN_WINDOWS.bat**. Instalasi dependensi pertama membutuhkan internet.
+3. Buka http://127.0.0.1:8000. Portal Ketua Jurusan: http://127.0.0.1:8000/kajur/login.
+4. Gunakan **AKUN_UJI_LOKAL.txt**. 101 akun awal: 92 mahasiswa (82 angkatan 2024), 7 dosen, 1 admin dan 1 Kajur. Kajur: kajur / kajur.
+5. Database dibuat saat startup; tidak ada database hasil pengujian di ZIP. Backup folder instance sebelum pembaruan. Akun awal untuk localhost; jangan sebarkan daftar sandi.
+6. Untuk berhenti tekan Ctrl+C. Uji otomatis: UJI_WINDOWS.bat. Frontend sudah dikompilasi sehingga tidak perlu Node.js untuk menjalankan. Untuk build ulang: Node.js, cd frontend, npm ci, npm run build.
 
-## 1. Teknologi dan struktur
+Linux/macOS: python3.12 -m venv .venv, aktifkan venv, pip install -r requirements.txt, python -m uvicorn app:app --host 127.0.0.1 --port 8000.
 
-```text
-monitoring-ti-uho/
-├── frontend/                  # React 18 + Vite, komponen UI & navigasi klien
-│   ├── src/main.jsx
-│   ├── index.html
-│   ├── vite.config.js
-│   └── package.json
-├── app.py                     # FastAPI, endpoint HTML klasik & JSON /api/*
-├── db.py                      # skema, impor, prediksi & akun
-├── storage.py                 # SQLAlchemy + psycopg untuk PostgreSQL
-├── model_runtime.py           # inferensi dari parameter terlatih model final
-├── export_final.py            # ekstraksi parameter dari joblib tepercaya
-├── academic_assistant.py      # intent parser lokal, sesuai cakupan akun
-├── demo_accounts.py           # akun demo dan alias NIP
-├── migrate_v5.py              # migrasi aman dari SQLite V5.4
-├── model/                     # artefak asli (paket lengkap), manifest, parameter
-├── data/                      # dua CSV final (paket lengkap)
-├── static/                    # logo, CSS, animasi, ilustrasi dan JS klasik
-├── templates/                 # portal Jinja2 cadangan, memakai backend V6 yang sama
-├── instance/                  # konfigurasi privat lokal, DB demo, session key
-├── compose.yaml               # PostgreSQL 16 dengan volume persisten
-├── tests/                     # pengujian regresi lokal
-└── JALANKAN_V6_POSTGRES.bat
-```
+## Pembagian akses
+| Modul | Mahasiswa | Dosen | Admin | Kajur |
+|---|---|---|---|---|
+| 1. Pembimbing, Penguji, Monitoring TA, Jadwal ujian | Status & pengajuan sendiri, jadwal sendiri | TA dan jadwal yang melibatkan dirinya, beban | Rekomendasi, penetapan/penolakan, monitoring, penjadwalan | Seperti admin, keputusan sebagai Kajur |
+| 2. Prediksi lulus tepat waktu | Profil/prestasi sendiri, prediksi sendiri, ajukan jadwal PA, PDF setelah disetujui | Mahasiswa PA sendiri, prediksi & verifikasi, konfirmasi bimbingan | Seluruh mahasiswa, prediksi, akun | Semua data, penetapan PA, persetujuan 4 sesi, audit |
+| 3. Pemetaan minat bakat dan optimalisasi PA | Isi minat sendiri, saran kegiatan, ajukan bukti prestasi | Pemetaan minat PA binaan | Pemetaan, import/export, simulasi, rekomendasi PA, review bukti | Pemetaan, rekomendasi & keputusan PA, review bukti |
+| 4. Tren topik, kemiripan TA | Tren, cek judul tanpa NIM/nama mahasiswa lain, roadmap | Referensi penelitian, dosen/penguji & arsip historis | Seluruh referensi penelitian | Seluruh referensi penelitian |
+| 5. Analisis EDOM | Isi evaluasi yang ditugaskan (sekali) | Agregat dirinya, minimal lima responden | Dashboard historis, upload/export, kelola periode | Sama dengan admin |
 
-React adalah frontend utama setelah `npm run build`. API JSON menggunakan prefix `/api/`, misalnya `/api/dashboard`, `/api/detail/<nim>`, `/api/predict`, `/api/assistant/query`. FastAPI melayani hasil build React dan API dari origin yang sama; Cloudflare cukup meneruskan satu port. Navigasi klien menggunakan History API, styling memakai CSS V5.4, grafik memakai SVG React, animasi memakai CSS. Tidak menggunakan Streamlit. SQLAlchemy digunakan untuk koneksi dan transaksi PostgreSQL, bukan ORM deklaratif; migrasi data menggunakan skrip eksplisit, bukan Alembic. React Router, Tailwind, Recharts, Motion belum dipakai pada paket ini agar kompatibilitas desain lama terjaga. Portal Jinja2 cadangan tetap tersedia jika Node.js/build tidak tersedia.
+Hak akses ditegakkan pada server. PA, NIM dan nama bersumber dari data Topik 2 untuk mahasiswa yang cocok. Arsip TA historis yang tidak terdapat pada direktori utama tetap berupa referensi historis, bukan akun baru.
 
-## Pembaruan desain V7.0
+## Integrasi dan keputusan teknis
+- Topik 1 mempertahankan model rekomendasi dan MILP kelompok asal. Pemeriksaan judul dari formulir TA mengakses Topik 4. TA ditandai selesai pada modul TA; tidak otomatis mengganti label resmi/dataset prediksi.
+- Topik 2 mempertahankan dataset, model Ridge Regression, kartu kontrol, animasi, dan desain kompak V7.7. Prestasi terverifikasi memperbarui estimasi sesuai cakupan semester 4 dan deduplikasi asal.
+- Topik 3 menggunakan katalog TF-IDF sumber, rekomendasi PA baru berdasarkan kata minat/profil dan beban PA aktif (bantuan keputusan, bukan model pembelajaran baru). Penetapan lewat alur PA yang sudah ada. Laporan bukti baru yang terverifikasi dan memiliki semester jelas dikaitkan ke pencatatan prestasi utama; catatan yang sama tidak dihitung ulang. Arsip 52 laporan lama tidak otomatis menjadi masukan prediksi karena semester spesifik dan bukti asli tidak selalu tersedia. Minat/bukti awal merupakan dataset/simulasi kelompok asal.
+- Topik 4 mempertahankan arsip dan artefak TF-IDF, indikator bukan putusan plagiarisme; model asal dibuat dengan scikit-learn 1.6.1 dan diuji berjalan di 1.8.0 (peringatan versi muncul). Tidak menukar baris arsip bila judul artefak tidak cocok.
+- Topik 5 menggabungkan dataset final tambahan: 2025.2 (agregat/model EDOM) dan 2026.1 (workbook UTS/UAS); tidak mencampur periode. Model KMeans dan embeddings asli disertakan; dashboard historis memakai hasil model yang tersedia, bukan pelatihan ulang. Pengisian baru memakai 15 aspek asli, respons disimpan tanpa NIM terhubung langsung; dosen tidak melihat isian individu atau komentar mentah. Agregat dirilis setelah periode ditutup dengan minimal 5 responden, tema isian baru memakai pencocokan kata kunci (minimal 5 komentar), bukan KMeans yang dilatih ulang. Tidak ada KRS resmi pada paket sumber; 82 akun 2024 mendapat penugasan bertanda **simulasi**, bukan klaim mata kuliah resmi. Admin/Kajur dapat membuat periode dan penugasan sesuai data kelas.
+- Undangan minat membutuhkan login; berkas bukti dibatasi pada pemilik dan admin/Kajur. Endpoint JSON Topik 4/5 tidak tersedia bagi pengguna tanpa login. Akun awal 2024 dan Kajur dibatasi lokal.
+- Database default SQLite. Jalur PostgreSQL dasar V7.7 (requirements-postgres.txt) belum diuji di lingkungan ini. Untuk demonstrasi gunakan SQLite. Tidak diperlukan lima server. Hosting publik, migrasi produksi, dan TLS belum diuji.
 
-Lihat [PANDUAN_UPDATE_V7.md](PANDUAN_UPDATE_V7.md). V7 memperbarui tampilan React tanpa mengganti backend, model, data, akun atau volume PostgreSQL. Portal klasik Jinja2 tetap menggunakan desain lama.
+## Berkas utama
+- **AKUN_UJI_LOKAL.txt** daftar login pribadi lokal; bagi akun masing-masing mahasiswa saja.
+- **LAPORAN_UJI.txt** hasil pengujian dan batasan.
+- data/ dataset sumber & hasil analisis; model/ artefak model.
+- frontend/dist/ frontend siap dijalankan; frontend/src/ kode React.
+- docs/ dokumen historis V7.7 untuk rujukan, bukan instruksi versi integrasi.
 
-## Riwayat pembaruan animasi V6.1
-
-Untuk instalasi V6 yang sudah berjalan, ikuti [PANDUAN_UPDATE_V6_1.md](PANDUAN_UPDATE_V6_1.md). Setelah menimpa file patch, **wajib membangun ulang frontend** dengan `UPDATE_V6_1_FRONTEND.bat`. Database, model dan akun tetap sama.
-
-## 2. Instalasi utama (React + PostgreSQL)
-
-**Jangan timpa folder V5.4.** Ekstrak ZIP V6 lengkap ke folder baru. Pastikan website dan tunnel lama sudah dihentikan.
-
-Prasyarat Windows: Python 3, Node.js LTS dengan npm, Docker Desktop (Docker Compose v2; untuk opsi PostgreSQL otomatis) serta internet untuk unduh dependensi saat pertama kali. Alternatif Docker: PostgreSQL lokal/remote yang sudah dikonfigurasi.
-
-1. Jalankan Docker Desktop. Pastikan Docker engine aktif.
-2. Klik dua kali `JALANKAN_V6_POSTGRES.bat`. Skrip membuat `.env` lokal berisi password database acak jika belum ada, menjalankan PostgreSQL pada `127.0.0.1:55432`, memasang dependensi frontend & backend jika diperlukan, dan menjalankan FastAPI.
-3. Buka http://127.0.0.1:8000.
-4. Login sesuai tabel akun di bawah.
-
-Jika PostgreSQL sudah tersedia, buat database baru khusus V6 dan set `DATABASE_URL` pada CMD. Ganti contoh berikut dengan konfigurasi sendiri (URL-encode karakter khusus password):
-
-```cmd
-set "DATABASE_URL=postgresql+psycopg://USER:PASSWORD@127.0.0.1:5432/monitor_v6"
-JALANKAN_V6_POSTGRES.bat
-```
-
-Launcher PostgreSQL tidak beralih diam-diam ke SQLite jika PostgreSQL atau build gagal. Database Docker memakai volume `monitor_v6_pg`; jangan gunakan `docker compose down -v` kecuali memang ingin menghapus data. Untuk menghentikan server, tekan Ctrl+C; untuk menghentikan database Docker gunakan `docker compose stop` dari folder V6.
-
-### Alternatif untuk demo lokal tanpa Docker
-
-Klik `JALANKAN_WINDOWS.bat`. Backend memakai `instance/monitor_v6.db` jika `DATABASE_URL` tidak disetel. Jika Node/npm tersedia, launcher mencoba membangun React. Jika gagal atau Node tidak tersedia, portal klasik tetap berjalan dengan model final dan semua fitur backend V6. Jangan menyebut mode ini sebagai PostgreSQL. Database SQLite dan PostgreSQL **terpisah**, jadi gunakan satu mode secara konsisten agar akun/perubahan tidak terpecah.
-
-### Perintah manual
-
-```cmd
-cd frontend
-npm install
-npm run build
-cd ..
-py -3 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe app.py
-```
-
-Untuk PostgreSQL set `DATABASE_URL` dahulu. Untuk pengembangan frontend saja: backend berjalan di 8000, lalu `cd frontend && npm run dev`; Vite meneruskan `/api` dan `/static` ke backend. Setelah perubahan frontend, jalankan `npm run build` dan restart backend jika folder hasil build baru dibuat.
-
-## 3. Akun demo
-
-Instalasi baru dengan konfigurasi privat paket lengkap membuat tepat 35 akun (1 admin, 7 dosen, 27 mahasiswa). Kelima PA awal masing-masing memiliki 3 akun mahasiswa angkatan 2024 dan 2 akun 2023. Dua PA tambahan memiliki akun mahasiswa pilihan, dengan PA asal tetap. Seluruh 874 mahasiswa dapat dimonitor oleh admin; dosen hanya melihat bimbingannya.
-
-| Peran | Username | Password awal |
-|---|---|---|
-| Admin | `admin` | `admin` |
-| Dosen | `ISNA`, `ADHA`, `RIZAL`, `ASA`, `FID`, `IHSAN`, `STATIS` | `12345` |
-| Mahasiswa | NIM | NIM yang sama |
-
-Dosen dapat menggunakan NIP alternatif yang sudah disiapkan di `instance/demo_accounts.local.json`. Daftar login demo ditulis di `instance/AKUN_LOGIN_V6.txt`. Jangan unggah kedua berkas tersebut. Password awal hanya untuk data simulasi, dapat diganti melalui Pengaturan kapan saja, tidak wajib saat login lokal. Admin dapat mereset password dosen/mahasiswa. Password yang telah diubah tidak direset saat startup.
-
-## 4. Migrasi riwayat V5.4 (opsional)
-
-Jika ingin menggunakan password yang sudah diganti dan riwayat bimbingan sebelumnya, **jangan sekadar menyalin monitor.db V5.4 menjadi monitor_v6.db**. Dataset dan struktur prediksi berbeda.
-
-1. Hentikan V5.4 dan V6. Cadangkan folder `instance` V5.4, termasuk `monitor.db`.
-2. Pastikan V6 baru dapat berjalan dan dependency telah terpasang. Hentikan server FastAPI V6 setelah instalasi; PostgreSQL boleh tetap berjalan.
-3. Jalankan `MIGRASI_V5_POSTGRES.bat` (mode Docker PostgreSQL) atau `MIGRASI_V5_SQLITE.bat` (SQLite). Masukkan path lengkap file `monitor.db` lama tanpa tanda kutip. Untuk PostgreSQL eksternal gunakan CMD dengan `DATABASE_URL` yang benar.
-4. Periksa `instance/LAPORAN_MIGRASI_V6.local.json`, lalu jalankan ulang V6 dengan database yang sama.
-
-Migrasi membaca database lama secara read-only. Hanya akun mahasiswa dengan NIM dan nama yang cocok, dosen yang terdaftar, dan akun admin dipindahkan. Hash password serta alias login dipertahankan untuk akun yang cocok. Catatan bimbingan dipindah jika mahasiswa dan PA masih cocok; yang tidak cocok tetap tersimpan di database lama untuk pemeriksaan, bukan dikaitkan secara paksa ke identitas berbeda. Peringatan lama tidak dipindahkan sebagai peringatan aktif; skor dan prioritas dihitung ulang oleh model V6. Jangan jalankan migrasi berulang; ada penanda satu kali.
-
-Uji migrasi dilakukan pada database V5.4 baru yang dibuat dari paket sebelumnya (35 akun dan catatan uji). Database asli di laptop pengguna belum diperiksa, sehingga hasilnya bisa berbeda. Jangan menghapus backup V5.4 atau menganggap akun yang tidak cocok sudah dipindah.
-
-## 5. Model final dan data
-
-Sumber: `Proyek_2_Final_NotebookCollab.ipynb` dan artefak `model_lulus_tepat_waktu.joblib` dari Colab, dengan manifest 15 Desember 2026. Model memakai 12 fitur D_inti, 3 estimator Logistic Regression terkalibrasi sigmoid; 511 data historis 2018–2022 untuk model akhir. Tidak ada training ulang dalam aplikasi.
-
-Artefak asli menggunakan scikit-learn 1.6.1. Lingkungan pembuatan paket ini memiliki scikit-learn 1.8.0, yang tidak dapat langsung membuka kelas internal lama `_RemainderColsList`. Karena itu runtime mengeksekusi formula persis dari parameter terlatih ketiga estimator: imputasi, StandardScaler, koefisien LR, sigmoid calibration, dan rata-rata tiga fold. Parameter diekstrak secara baca-saja dari artefak yang SHA-256-nya cocok dengan manifest; penyesuaian kompatibilitas saat ekstraksi hanya untuk membuka kelas internal, tidak melakukan fitting atau mengubah parameter. `model/final_parameters.json` menjadi runtime portabel. `export_final.py` dapat dijalankan dengan environment asli untuk mengulang ekspor, **hanya terhadap joblib tepercaya**. Dependensi asli tersedia di `model/requirements_model.txt`, tidak diperlukan untuk menjalankan runtime portabel. Uji kesamaan langsung seluruh output sklearn 1.6.1 belum dilakukan, tetapi output 20 baris notebook (probabilitas dibulatkan enam desimal dan faktor) dan ringkasan per angkatan telah cocok.
-
-Dataset final (paket lengkap):
-- `data/data_ds_terisi_18-22_v3.csv` (511 historis, 408 LULUS dan 103 TIDAK).
-- `data/data_ds_terisi_23-26_v3.csv` (363 tanpa label; 160 layak prediksi 2023–2024, 203 hanya monitoring 2025–2026).
-
-Seluruh 874 PA terisi (20 dosen). Penugasan tambahan bersifat simulasi. IPK dan SKS semester 1–3 serta kelas tidak tersedia dalam file terbaru; aplikasi menampilkan kosong, bukan nilai buatan. Pembelajaran Mesin menggantikan Jaringan Komputer sesuai kolom terbaru. Status cuti menyebabkan IPS dan nilai MK semester terkait dikosongkan seperti preprocessing notebook. SKS maksimum semester 4 = 91, gagal MK <55. Fitur mengulang berasal dari CSV final; penyuntingan manual input model di portal dinonaktifkan agar peringkat seluruh angkatan tetap konsisten.
-
-### Hasil reproduksi
-
-| Angkatan | Layak | Top 20% (ceil) | Rata-rata probabilitas risiko |
-|---|---:|---:|---:|
-| 2023 | 78 | 16 | 21,3298% |
-| 2024 | 82 | 17 | 20,2335% |
-| Total | 160 | 33 | 20,7679% |
-
-- Di luar prioritas: 127 mahasiswa. Ini **bukan berarti pasti lulus tepat waktu**.
-- Estimasi rata-rata peluang tepat waktu = mean(1 − p_risiko), sekitar 79,2321% untuk 160 prediksi. Ini bukan tingkat kelulusan aktual.
-- Cakupan: 160/874 (18,31%). Sebanyak 511 data historis dan 203 data monitoring tidak diberi prediksi baru.
-- Peringkat dihitung terhadap seluruh angkatan, termasuk bila dosen hanya menjalankan prediksi bimbingannya atau admin memproses satu mahasiswa. Hanya cakupan yang diizinkan yang dapat dipersistenkan oleh aksi tersebut.
-- Faktor risiko: maksimal 3 kelompok yang menurunkan log-odds ≥0,25 jika diganti nilai acuan, seperti notebook. Faktor bukan bukti sebab-akibat.
-- Keterbatasan: data historis simulasi memiliki korelasi sempurna antara cuti dan label risiko. Hasil model perlu diuji pada data aktual sebelum digunakan dalam keputusan. Detail evaluasi penelitian tetap di notebook dan manifest, tidak memenuhi dashboard dengan metrik teknis.
-
-## 6. Fitur portal
-
-Admin: seluruh data, daftar PA, ranking prioritas, prediksi massal, monitoring, peringatan, agregat bimbingan (tidak membaca catatan privat), ekspor CSV, manajemen akun. Dosen: bimbingannya saja, grafik, detail akademik, probabilitas dan faktor, prediksi, catatan privat/bersama, jadwal, status tindak lanjut, laporan. Mahasiswa: data sendiri, nilai, prediksi, catatan bersama dan pengaturan akun.
-
-Smart Search dan TI Academic Assistant memakai parser lokal Python (bukan LLM otonom). Contoh: `Dosen PA dengan mahasiswa berisiko terbanyak`, `Tingkat prediksi kelulusan angkatan 2024`, `Mahasiswa dengan IPK di bawah 3.0`, `Jalankan prediksi angkatan 2024`. Asisten hanya melihat cakupan akun; tindakan prediksi memerlukan konfirmasi.
-
-## 7. Cloudflare Tunnel
-
-Setelah uji lokal berhasil, hentikan server lokal dan jalankan `JALANKAN_DEMO_ONLINE_POSTGRES.bat` untuk PostgreSQL, atau `JALANKAN_DEMO_ONLINE.bat` untuk SQLite. Mode demo online mengizinkan sandi awal dan mengaktifkan cookie HTTPS; gunakan alamat HTTPS Cloudflare untuk login, bukan HTTP localhost pada proses tersebut.
-
-Di CMD lain:
-
-```cmd
-cloudflared tunnel --url http://127.0.0.1:8000
-```
-
-Bagikan link `https://...trycloudflare.com` hanya untuk peserta yang diizinkan. **Mode ini tidak aman untuk akses publik terbuka atau data nyata** karena password awal mudah ditebak. Untuk penggunaan selain demo, nonaktifkan mode demo, ubah password, gunakan kontrol akses tambahan, HTTPS, audit keamanan dan backup. Hentikan Cloudflare dan Python dengan Ctrl+C setelah selesai; link berubah ketika Quick Tunnel dibuat ulang. Jangan membagikan port PostgreSQL.
-
-## 8. GitHub
-
-Gunakan ZIP GitHub Ready, bukan ZIP lengkap. Repository tetap private. CSV, NIP lokal, password, database, file `.env`, artefak joblib asli, dan node_modules tidak termasuk. File parameter model dan manifest tetap ada; salin CSV dan konfigurasi akun dari paket lengkap secara lokal. Lihat `PANDUAN_GITHUB.md`. Repository belum diperbarui secara otomatis.
-
-## 9. Pengujian dan batasan
-
-`python -m unittest discover -s tests -v` (setelah memasang `requirements-test.txt` dan melengkapi data/config lokal). Lihat `TEST_REPORT.md`.
-
-Pengujian backend dan portal HTML klasik menggunakan SQLite lulus. Source JSX React lolos transpile sintaks, tetapi instalasi npm gagal karena lingkungan tidak bisa mengakses registry. Server PostgreSQL dan driver psycopg juga tidak tersedia di lingkungan pengujian, sehingga integrasi PostgreSQL nyata dan build React/Vite **belum tervalidasi end-to-end**. Gunakan mode SQLite lokal untuk memeriksa model dahulu jika prasyarat PostgreSQL/React belum tersedia. Jangan menyatakan sudah siap produksi; lakukan pengujian pada laptop target sebelum demo online.
+## Pengujian manual
+1. Mahasiswa: profil & prediksi, minat, lapor bukti dengan semester, pengajuan TA/cek judul, bimbingan, isi EDOM sekali.
+2. Dosen: mahasiswa PA sendiri, konfirmasi & selesaikan bimbingan, verifikasi prestasi, TA sendiri, EDOM sendiri.
+3. Admin: dashboard umum, prediksi massal, rekomendasi TA & jadwal, minat/PA dan laporan bukti, manajemen pengguna, EDOM.
+4. Kajur: penetapan PA, keputusan TA, konfirmasi 4 sesi dan PDF, audit, agregat EDOM.
+5. Uji layar HP/tablet/laptop, sidebar, tabel geser, tombol dan animasi. Pengujian otomatis tidak menggantikan uji perangkat fisik.

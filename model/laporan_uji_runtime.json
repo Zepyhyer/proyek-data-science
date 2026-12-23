@@ -1,0 +1,139 @@
+{
+  "schema": "lama_studi_v7_revisi_2",
+  "passed": 33,
+  "total": 33,
+  "cases": [
+    {
+      "kasus": "363 hasil identik dengan ekspor notebook",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Batas 48 vs 49 bulan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Pembulatan half-up",
+      "status": "PASS"
+    },
+    {
+      "kasus": "PA NaN tidak mengubah estimasi",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Format NIM tidak valid",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Angkatan dan NIM bertentangan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Angkatan diturunkan dari NIM",
+      "status": "PASS"
+    },
+    {
+      "kasus": "NIM ganda",
+      "status": "PASS"
+    },
+    {
+      "kasus": "IPK kosong",
+      "status": "PASS"
+    },
+    {
+      "kasus": "IPK di atas 4",
+      "status": "PASS"
+    },
+    {
+      "kasus": "IPK di luar IPS",
+      "status": "PASS"
+    },
+    {
+      "kasus": "SKS pecahan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Semua cuti dengan IPK/SKS penuh",
+      "status": "PASS"
+    },
+    {
+      "kasus": "SKS di luar dukungan latih per cuti",
+      "status": "PASS"
+    },
+    {
+      "kasus": "IPS saat cuti",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Status semester masa depan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Tanggal masuk salah angkatan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Tanggal tanpa hari tidak valid",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Tanggal data wajib eksplisit",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Tanggal data tidak valid",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Tepat hari 48 bulan belum melewati",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Hari setelah 48 bulan: peringatan tanpa prediksi",
+      "status": "PASS"
+    },
+    {
+      "kasus": "IPK hilang tetapi lewat tenggat: peringatan tetap ada",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Asumsi Agustus dilabeli secara eksplisit",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Mahasiswa aktif historis lewat tenggat tetap diberi peringatan",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Prestasi di luar rentang latih",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Sumber prestasi belum terkonfirmasi",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Sumber prestasi tidak tersedia ditolak",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Prestasi: tanpa cakupan NaN, tercakup kosong 0",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Topik 3: ID, kegiatan, semester, verifikasi",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Topik 3: konflik ID ditolak",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Output JSON null/boolean valid",
+      "status": "PASS"
+    },
+    {
+      "kasus": "Manifest hash rusak ditolak",
+      "status": "PASS"
+    }
+  ]
+}

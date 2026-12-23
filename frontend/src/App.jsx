@@ -570,7 +570,15 @@ class App extends React.Component {
     }
     const role = d.u.role;
     const roleShort = ROLE[role] || 'Pengguna';
-    const portalIcon = role === 'mahasiswa' ? 'cap' : role === 'dosen' ? 'user' : 'home';
+    const identityName = d.display_name || roleShort;
+    const identityInitial = identityName.charAt(0).toUpperCase();
+    const identitySub = role === 'mahasiswa'
+      ? (d.s?.NIM || d.u?.ref || 'Teknik Informatika UHO')
+      : role === 'dosen'
+        ? 'Dosen Pembimbing Akademik'
+        : role === 'kajur'
+          ? 'Jurusan Teknik Informatika'
+          : 'Admin Program Studi TI';
     const activeGroupTitle = findNavGroup(d.page, role);
     const crumbPrefix = activeGroupTitle || ('Portal ' + roleShort);
     const searchPlaceholder = role === 'mahasiswa'
@@ -585,8 +593,12 @@ class App extends React.Component {
           <aside className="sidebar" id="sidebar">
             <a href="/dashboard"><Brand /></a>
             <div className={'portal-label v8-portal-badge role-' + role}>
-              <Icon name={portalIcon} />
-              <span>Portal {roleShort}</span>
+              <span className="v8-portal-avatar" aria-hidden="true">{identityInitial}</span>
+              <span className="v8-portal-meta">
+                <span className="v8-portal-kicker">Portal {roleShort}</span>
+                <strong title={identityName}>{identityName}</strong>
+                <small>{identitySub}</small>
+              </span>
             </div>
             <Navigation d={d} />
             <div className="sidebar-bottom">

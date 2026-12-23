@@ -19,6 +19,7 @@ from topic5_runtime import (
     SEMESTERS_DIR,
     UPLOAD_ALIASES,
     XLSX_FILE,
+    clear_edom_cache,
     format_semester_label,
     load_edom_data,
     resolve_data_file,
@@ -53,7 +54,7 @@ def create_topic5_router(user_fn, csrf_fn, v6_status_fn, render_fn, default_nav=
             sem = _safe_semester(req.query_params.get("semester", DEFAULT_SEMESTER))
             payload = {
                 "page": "edom",
-                "title": "Evaluasi Dosen (EDOM) — Topik 5",
+                "title": "Evaluasi Dosen (EDOM)",
                 "u": u,
                 "csrf": csrf_fn(req),
                 "v6_ready": v6_ready,
@@ -61,7 +62,7 @@ def create_topic5_router(user_fn, csrf_fn, v6_status_fn, render_fn, default_nav=
                 "edom": load_edom_data(sem),
                 "edom_tab": tab,
                 "nav": list(default_nav or []),
-                "model_version": "Topik 5 EDOM",
+                "model_version": "Analisis EDOM Terpadu",
             }
             if u:
                 ctx = render_fn(req, u)
@@ -78,7 +79,13 @@ def create_topic5_router(user_fn, csrf_fn, v6_status_fn, render_fn, default_nav=
     def edom_data(req: Request, semester: str = DEFAULT_SEMESTER):
         _require_edom_access(req, user_fn)
         sem = _safe_semester(semester)
-        return JSONResponse(load_edom_data(sem))
+        data = load_edom_data(sem)
+        from db import connect
+        from integration import aggregates
+        with connect() as c:
+            data["portal_aggregates"] = aggregates(c)
+            data["portal_periods"] = [dict(r) for r in c.execute("SELECT p.*,(SELECT COUNT(*) FROM edom_assignments a WHERE a.code=p.code) AS total,(SELECT COUNT(*) FROM edom_assignments a WHERE a.code=p.code AND a.submitted=1) AS submitted FROM edom_periods p ORDER BY p.code DESC")]
+        return JSONResponse(data)
 
     @router.post("/edom/upload")
     async def edom_upload(
@@ -149,6 +156,7 @@ def create_topic5_router(user_fn, csrf_fn, v6_status_fn, render_fn, default_nav=
                 "Tidak ada file yang dikenali. Gunakan nama file standar EDOM (mis. hasil_per_aspek.csv, hasil_per_dosen.csv, hasil_per_kelas.csv, dll.).",
             )
 
+        clear_edom_cache()
         return JSONResponse({
             "ok": True,
             "semester": sem_code,

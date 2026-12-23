@@ -6,10 +6,10 @@ from db import ROOT,stamp,student_rows,now
 
 TOPIC_LINKS={
 1:('Tugas Akhir',{'admin':'ta-monitoring','kajur':'ta-monitoring','dosen':'ta-tugas-akhir','mahasiswa':'ta-status'}),
-2:('Prediksi Kelulusan',{r:'prediksi' for r in ('admin','kajur','dosen','mahasiswa')}),
-3:('Minat & Bakat',{'admin':'minat-bakat','kajur':'minat-bakat','dosen':'minat-bimbingan','mahasiswa':'minat-saya'}),
-4:('Tren & Kemiripan TA',{r:'cek-kemiripan' for r in ('admin','kajur','dosen','mahasiswa')}),
-5:('EDOM',{'admin':'edom-kelola','kajur':'edom-kelola','dosen':'edom-saya','mahasiswa':'edom-isi'})}
+2:('Akademik & Kelulusan',{r:'prediksi' for r in ('admin','kajur','dosen','mahasiswa')}),
+3:('Minat & Prestasi',{'admin':'minat-bakat','kajur':'minat-bakat','dosen':'minat-bimbingan','mahasiswa':'minat-saya'}),
+4:('Riset & Kemiripan TA',{r:'cek-kemiripan' for r in ('admin','kajur','dosen','mahasiswa')}),
+5:('Evaluasi Dosen (EDOM)',{'admin':'edom-kelola','kajur':'edom-kelola','dosen':'edom-saya','mahasiswa':'edom-isi'})}
 def topic_link(t,u):
     title,links=TOPIC_LINKS[t]
     return {'title':title,'url':'/'+links[u['role']]}
@@ -49,14 +49,14 @@ def alerts(c,u,rows,base):
         ta_active={s['nim']:s for s in student_rows(c) if s['nim'] in assigned and s['status_mahasiswa']=='aktif'} | active
     for a in base:
         if a['nim'] not in active:continue
-        out.append({**a,'topic':2,'type':'Bimbingan' if 'bimbingan' in a['id'] or a['kind']=='jadwal' else 'Risiko studi' if 'studi-' in a['id'] else 'Penetapan PA','priority':'Tinggi' if 'studi-' in a['id'] else 'Sedang','cohort':active[a['nim']]['angkatan'],'trackable':a['kind']!='jadwal'})
-    def add(t,key,reason,typ,priority='Sedang',nim=None,target=None,name=None,track=True):
+        out.append({**a,'topic':2,'type':'Bimbingan' if 'bimbingan' in a['id'] or a['kind']=='jadwal' else 'Risiko studi' if 'studi-' in a['id'] else 'Penetapan PA','priority':'Tinggi' if 'studi-' in a['id'] else 'Sedang','cohort':active[a['nim']]['angkatan'],'trackable':a['kind']!='jadwal','urgent':True})
+    def add(t,key,reason,typ,priority='Sedang',nim=None,target=None,name=None,track=True,urgent=True):
         allowed=ta_active if t==1 else active
         if nim and nim not in allowed:return
         s=allowed.get(nim,{})
         if nim and nim not in active:track=False
         key='t'+str(t)+'-'+str(key)
-        out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,target=target or topic_link(t,u)['url']))
+        out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,urgent=urgent,target=target or topic_link(t,u)['url']))
     # TA: source rows matched by NIM, use live graduated status from the common directory.
     if role in ('admin','kajur','dosen','mahasiswa'):
         from topik1.service import store
@@ -86,7 +86,7 @@ def alerts(c,u,rows,base):
     # Interest data: absence is not low ability. Only active students in the role's scope.
     interests={r['nim'] for r in c.execute("SELECT nim FROM topic3_minat WHERE trim(keyword_minat)<>''")}
     for nim,s in active.items():
-        if nim not in interests:add(3,nim+'-minat','Profil minat belum diisi.','Pemetaan minat','Rendah',nim)
+        if nim not in interests:add(3,nim+'-minat','Profil minat belum diisi.','Pemetaan minat','Rendah',nim,urgent=False)
     for r in c.execute("SELECT id,nim FROM topic3_prestasi WHERE lower(status_verifikasi) LIKE 'menunggu%'"):
         if r['nim'] in active:add(3,'prestasi-'+str(r['id']),'Bukti prestasi menunggu verifikasi.','Verifikasi prestasi','Sedang',r['nim'],'/prestasi-detail' if staff else '/prestasi-saya' if role=='mahasiswa' else '/minat-bimbingan',track=False)
     # Saved high similarity checks: personal checks or scoped advisor; never claim plagiarism.
@@ -108,9 +108,9 @@ def alerts(c,u,rows,base):
             if r['mean']<3:
                 key=hashlib.sha1((r['code']+'|'+r['course']+'|'+r['lecturer']).encode()).hexdigest()[:18]
                 add(5,key,f"Rata-rata evaluasi {r['mean']:.2f}/5 dari {r['n']} respons pada periode tertutup.",'Hasil EDOM','Sedang',name=r['course']+' · '+r['lecturer'],target=topic_link(5,u)['url'])
-    # Followed-up items remain visible if condition persists, but new badge counts unread unresolved only.
+    # Followed-up items remain visible if condition persists, but badge counts unread urgent & unresolved only.
     for a in out:
-        if a['status']=='Sudah ditindaklanjuti':a['unread']=False
+        if a['status']=='Sudah ditindaklanjuti' or not a.get('urgent',True):a['unread']=False
     return sorted({a['id']:a for a in out}.values(),key=lambda a:(0 if a.get('kind')=='jadwal' else 1,{'Tinggi':0,'Sedang':1,'Rendah':2}.get(a['priority'],3),a['topic'],a['name'],a['id']))
 def cards(u,alerts,c=None,rows=None):
     cards=[{**topic_link(t,u),'topic':t,'count':sum(a['topic']==t and a['status']!='Sudah ditindaklanjuti' for a in alerts)} for t in range(1,6)]
@@ -141,8 +141,9 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
     nims=re.findall(r'\be1e1\d{5}\b',text)
     if any(n not in {s['NIM'].casefold() for s in rows} for n in nims):return resp('Mahasiswa tidak ditemukan dalam cakupan akun Anda.',[])
     if 'peringatan' in text or 'notifikasi' in text:
-        counts=Counter(a['topic'] for a in all_alerts if a['status']!='Sudah ditindaklanjuti')
-        return resp('Peringatan aktif sesuai cakupan akun: '+', '.join(f'Topik {t}: {counts[t]}' for t in range(1,6))+'.',[{'title':'Peringatan Dini','url':'/peringatan'}])
+        counts=Counter(a['topic'] for a in all_alerts if a['status']!='Sudah ditindaklanjuti' and a.get('urgent',True))
+        svc_names={1:'Tugas Akhir',2:'Akademik & Kelulusan',3:'Minat & Prestasi',4:'Riset & Kemiripan',5:'Evaluasi Dosen (EDOM)'}
+        return resp('Peringatan aktif yang butuh tindak lanjut: '+', '.join(f'{svc_names[t]}: {counts[t]}' for t in range(1,6))+'.',[{'title':'Peringatan Dini','url':'/peringatan'}])
     topic=None
     for t,words in [(5,('edom','evaluasi dosen','umpan balik')), (4,('kemiripan','roadmap','tren topik','arsip ta')), (3,('minat','bakat','optimasi pa','bukti prestasi')), (1,('tugas akhir','ujian','penguji','pembimbing ta','judul ta','skripsi'))]:
         if f'topik {t}' in text or any(w in text for w in words):topic=t;break
@@ -180,7 +181,7 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
             if 'tren' in text:
                 topics=repo.get_dashboard_summary().get('topics',[])
                 return resp(f'{n} arsip TA dianalisis dalam {len(topics)} kelompok topik. Lihat distribusi dan tren tahunan pada halaman Tren Topik TA.',links)
-            return resp(f'Arsip penelitian memuat {n} TA. Pemeriksaan Anda: {len(checks)}, {high} melewati ambang model {svc.ambang_utama*100:.1f}%. Skor adalah bahan peninjauan, bukan keputusan plagiarisme.',links)
+            return resp(f'Arsip penelitian memuat {n} TA. Pemeriksaan Anda: {len(checks)}, {high} melewati ambang kemiripan {svc.ambang_utama*100:.1f}%. Skor adalah bahan peninjauan, bukan keputusan plagiarisme.',links)
         if topic==5:
             from integration import aggregates
             if role=='mahasiswa':

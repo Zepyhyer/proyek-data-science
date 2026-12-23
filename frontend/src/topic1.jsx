@@ -65,10 +65,10 @@ const KBK_LABEL = {
   RPL: 'RPL · Rekayasa Perangkat Lunak',
 };
 const STATUS_METODE = {
-  Heuristik: 'Heuristik (Aturan Cepat)',
-  FAIL_2: 'Infeasible (Ketat 1/slot)',
-  OPTIMAL: 'Optimal Global',
-  FEASIBLE_TL: 'Layak · FEASIBLE_TL',
+  Heuristik: 'Penyusunan Cepat',
+  FAIL_2: 'Slot Terlalu Ketat (1/sesi)',
+  OPTIMAL: 'Optimal Menyeluruh',
+  FEASIBLE_TL: 'Jadwal Terpenuhi (Siap Pakai)',
 };
 
 const num = (v, n = 0) =>
@@ -326,12 +326,12 @@ function KbkBadge({value}) {
   return <span className={'t1-kbk t1-kbk-' + (value || 'other')}>{value || '—'}</span>;
 }
 
-function Person({name, sub}) {
+function Person({name, sub, nim}) {
   return (
     <div className="person">
       <span className="avatar">{(name || '?')[0]}</span>
       <div>
-        <b>{name}</b>
+        <b>{nim ? <a className="t1-link" href={'/detail/' + nim}>{name}</a> : name}</b>
         {sub && <small>{sub}</small>}
       </div>
     </div>
@@ -683,7 +683,7 @@ function BerandaTA({ui}) {
                 v={num(data.jadwal_riil_total)}
                 icon="clock"
                 color="gold"
-                sub={num(data.jadwal_total) + ' jadwal MILP Jumat'}
+                sub={num(data.jadwal_total) + ' jadwal otomatis Jumat'}
               />
             </div>
 
@@ -757,7 +757,7 @@ function BerandaTA({ui}) {
                     </ui.Info>
                   </div>
                   <strong><AnimNum value={num(data.jadwal_total)} /></strong>
-                  <b>Jadwal MILP Jumat</b>
+                  <b>Jadwal Otomatis Jumat</b>
                   <small>Pagi · Siang · Sore · 4 ruang paralel</small>
                 </div>
               </div>
@@ -794,7 +794,7 @@ function BerandaTA({ui}) {
 
             <ui.Card
               title={<><ui.Icon name="alert" /> Mahasiswa Paling Lama di Tahap Saat Ini</>}
-              sub={'Batas kuartil atas (Q75): ' + num(data.q75, 0) + ' hari'}
+              sub={'Batas acuan mayoritas mahasiswa: ' + num(data.q75, 0) + ' hari'}
               action={
                 <a className="btn soft small" href="/ta-monitoring">
                   Lihat semua <ui.Icon name="arrow" />
@@ -994,7 +994,7 @@ function StatusSaya({ui}) {
                   <li>
                     Periksa jadwal ujian Anda pada menu <a className="t1-link" href="/ta-jadwal">Jadwal Ujian</a>.
                   </li>
-                  <li>Data pada portal ini merupakan simulasi penelitian dan bukan catatan resmi layanan akademik.</li>
+                  <li>Jadwal pembimbing dan ujian diperbarui otomatis sesuai penetapan Admin Prodi dan Ketua Jurusan.</li>
                 </ul>
               </ui.Card>
             </div>
@@ -1008,7 +1008,7 @@ function StatusSaya({ui}) {
 /* ------------------------------------------ 2b. pengajuan judul (mahasiswa) */
 const CONTOH = 'Klasifikasi penyakit daun padi menggunakan Convolutional Neural Network';
 
-function PengajuanJudul({d, ui}) {
+function PengajuanJudul({app, d, ui}) {
   const state = useSection('pengajuan');
   const [items, setItems] = React.useState(null);
   const [similarity,setSimilarity]=React.useState(null);
@@ -1051,7 +1051,7 @@ function PengajuanJudul({d, ui}) {
       setJudul('');
       setAbstrak('');
       setKbk('');
-      setNotice('Judul berhasil diajukan! Pembimbing 1, Pendamping (P2), dan 3 Dosen Penguji langsung tampil di sebelah kanan.');
+      setNotice('Judul berhasil diajukan! Usulan pembimbing & penguji menunggu pengesahan Admin/Kajur.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -1059,8 +1059,7 @@ function PengajuanJudul({d, ui}) {
     }
   }
 
-  async function cancelItem(pid) {
-    if (!window.confirm('Batalkan pengajuan judul ini?')) return;
+  async function doCancelItem(pid) {
     setError('');
     setNotice('');
     try {
@@ -1076,6 +1075,14 @@ function PengajuanJudul({d, ui}) {
       setNotice('Pengajuan judul dibatalkan.');
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  function cancelItem(pid) {
+    if (app?.askConfirm) {
+      app.askConfirm('Batalkan pengajuan judul TA ini? Anda dapat mengajukan judul baru setelah dibatalkan.', () => doCancelItem(pid));
+    } else if (window.confirm('Batalkan pengajuan judul ini?')) {
+      doCancelItem(pid);
     }
   }
 
@@ -1168,8 +1175,16 @@ function PengajuanJudul({d, ui}) {
                   </select>
                 </label>
 
-                <button type="button" className="btn soft" disabled={similarityBusy||judul.trim().length<5} onClick={checkTitle}>{similarityBusy?'Memeriksa…':'Periksa kemiripan judul (Topik 4)'}</button>
-                {similarity&&<div className="card"><b>Hasil pemeriksaan</b><p>{similarity.ringkasan||similarity.summary||similarity.status_keseluruhan||'Hasil analisis'}</p><a href={'/cek-kemiripan?judul='+encodeURIComponent(judul)}>Lihat pemeriksaan lengkap</a></div>}
+                <button type="button" className="btn soft" disabled={similarityBusy||judul.trim().length<5} onClick={checkTitle}>{similarityBusy?'Memeriksa…':'Periksa Kemiripan Judul'}</button>
+                {similarity&&<div className="v71-guide-strip" style={{display:'grid',gap:6}}>
+                 <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+                  <b>Hasil Pemeriksaan Kemiripan &amp; Keselarasan Riset</b>
+                  {similarity.status_keseluruhan&&<Pill kind={similarity.status_keseluruhan==='Aman'?'success':similarity.status_keseluruhan==='Periksa pembimbing'?'danger':'pending'}>{similarity.status_keseluruhan}</Pill>}
+                 </div>
+                 <span>{similarity.ringkasan||similarity.summary||'Pemeriksaan selesai.'}</span>
+                 {similarity.roadmap_status?.label&&<small>Keselarasan Roadmap: <b>{similarity.roadmap_status.label}</b> ({similarity.roadmap_status.skor_persen??0}%)</small>}
+                 <div><a className="btn soft small" href={'/cek-kemiripan?judul='+encodeURIComponent(judul)}>Lihat Detail 5 Judul Pembanding →</a></div>
+                </div>}
                 {error && <div className="error" role="alert">{error}</div>}
                 {notice && <div className="flash" role="status">{notice}</div>}
 
@@ -1204,9 +1219,15 @@ function PengajuanJudul({d, ui}) {
                         <article className={'t1-sub-item' + (rejected ? ' t1-sub-rejected' : '')} key={item.id}>
                           <div className="t1-sub-head">
                             <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                              {rejected ? 'Ditolak Admin' : item.status === 'Ditetapkan' ? 'Diperbarui Admin' : 'Rekomendasi Otomatis'}
+                              {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Usulan Sistem · Menunggu Pengesahan'}
                             </Pill>
-                            {!rejected && item.diubah && <Pill kind="pending">Update Admin {item.jumlah_perubahan}x</Pill>}
+                            {item.kemiripan_skor != null && (
+                              <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
+                                Kemiripan {num(item.kemiripan_skor, 1)}%
+                              </Pill>
+                            )}
+                            {item.acc_pembimbing && <Pill kind="success">ACC Ujian ✓</Pill>}
+                            {!rejected && item.diubah && <Pill kind="pending">Diperbarui {item.jumlah_perubahan}x</Pill>}
                             <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />
                             <small className="t1-sub-date">{dateTimeId(item.updated_at || item.created_at)}</small>
                           </div>
@@ -1264,13 +1285,45 @@ function PengajuanJudul({d, ui}) {
 }
 
 /* ------------------------------------------ 2c. tugas akhir (role dosen) */
-function TugasAkhirDosen({ui}) {
+function TugasAkhirDosen({d, ui}) {
   const state = useSection('dosen-ta');
   const [tab, setTab] = React.useState('semua');
   const [q, setQ] = React.useState('');
   const [peranF, setPeranF] = React.useState('');
   const [aktifF, setAktifF] = React.useState('');
   const [page, setPage] = React.useState(1);
+  const [accBusy, setAccBusy] = React.useState(null);
+  const [accMsg, setAccMsg] = React.useState('');
+  const [accErr, setAccErr] = React.useState('');
+  const [livePengajuan, setLivePengajuan] = React.useState(null);
+
+  React.useEffect(() => {
+    if (state.data?.pengajuan) setLivePengajuan(state.data.pengajuan);
+  }, [state.data]);
+
+  async function approveUjian(item) {
+    setAccBusy(item.id);
+    setAccMsg('');
+    setAccErr('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/acc-pembimbing', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyetujui kelayakan ujian.');
+      if (out.item) {
+        setLivePengajuan(prev => (prev || state.data?.pengajuan || []).map(x => (x.id === item.id ? {...x, ...out.item} : x)));
+      }
+      setAccMsg('ACC kelayakan ujian untuk ' + item.nama + ' tersimpan.');
+    } catch (e) {
+      setAccErr(e.message);
+    } finally {
+      setAccBusy(null);
+    }
+  }
 
   const reset = () => {
     setQ('');
@@ -1284,7 +1337,7 @@ function TugasAkhirDosen({ui}) {
       {data => {
         const s = data.summary;
         const items = data.items || [];
-        const pengajuan = data.pengajuan || [];
+        const pengajuan = livePengajuan ?? data.pengajuan ?? [];
         const shown = items.filter(r => {
           if (peranF && !r.peran.includes(peranF)) return false;
           if (aktifF === 'aktif' && r.tahap === 'Wisuda') return false;
@@ -1453,9 +1506,11 @@ function TugasAkhirDosen({ui}) {
                 title={<><ui.Icon name="file" /> Pengajuan Judul Baru yang Melibatkan Anda</>}
                 sub="Daftar pengajuan judul mahasiswa baru di mana Anda terpilih sebagai Pembimbing 1, Pendamping (P2), atau Penguji."
               >
+                {accErr && <div className="error t1-mb" role="alert">{accErr}</div>}
+                {accMsg && <div className="flash t1-mb" role="status">{accMsg}</div>}
                 {pengajuan.length === 0 ? (
                   <Empty ui={ui} icon="file" title="Belum ada pengajuan judul baru untuk Anda">
-                    Saat mahasiswa mengajukan judul dan Anda masuk sebagai Pembimbing atau Penguji (otomatis maupun ditetapkan Admin), datanya akan langsung tampil di sini.
+                    Saat mahasiswa mengajukan judul dan Anda masuk sebagai Pembimbing atau Penguji, datanya akan langsung tampil di sini.
                   </Empty>
                 ) : (
                   <div className="t1-sub-list">
@@ -1464,16 +1519,29 @@ function TugasAkhirDosen({ui}) {
                         <div className="t1-sub-head">
                           {item.peran_saya.map(rolePill)}
                           <Pill kind={item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {item.status === 'Ditetapkan' ? 'Diperbarui Admin' : 'Rekomendasi Otomatis'}
+                            {item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Pengesahan Prodi'}
                           </Pill>
+                          {item.kemiripan_skor != null && (
+                            <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
+                              Kemiripan {num(item.kemiripan_skor, 1)}%
+                            </Pill>
+                          )}
+                          {item.acc_pembimbing && <Pill kind="success">ACC Ujian ✓</Pill>}
                           <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />
                           <small className="t1-sub-date">{dateTimeId(item.updated_at || item.created_at)}</small>
                         </div>
-                        <Person name={item.nama} sub={item.nim + (item.angkatan ? ' · Angkatan ' + item.angkatan : '')} />
+                        <Person name={item.nama} nim={item.nim} sub={item.nim + (item.angkatan ? ' · Angkatan ' + item.angkatan : '')} />
                         <b>{item.judul}</b>
                         {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
                         <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
-                        {item.catatan && <small>Catatan Admin: {item.catatan}</small>}
+                        {item.catatan && <small>Catatan Prodi: {item.catatan}</small>}
+                        {item.status === 'Ditetapkan' && (item.peran_saya.includes('Pembimbing 1') || item.peran_saya.includes('Pembimbing 2')) && !item.acc_pembimbing && (
+                          <div className="t1-actions t1-mt-sm">
+                            <button type="button" className="btn primary small" disabled={accBusy === item.id} onClick={() => approveUjian(item)}>
+                              {accBusy === item.id ? 'Menyimpan…' : 'ACC Layak Ujian Proposal'}
+                            </button>
+                          </div>
+                        )}
                       </article>
                     ))}
                   </div>
@@ -1545,7 +1613,7 @@ function TugasAkhirDosen({ui}) {
                 <ui.Table
                   head={['Mahasiswa / NIM', 'Angkatan', 'Peran Anda', 'Tahap / Status', 'Pembimbing 1', 'Pembimbing 2', 'Penguji', 'Aksi']}
                   rows={shown.slice((p - 1) * PAGE, p * PAGE).map(r => [
-                    <Person name={r.nama} sub={r.nim || '—'} />,
+                    <Person name={r.nama} nim={r.nim} sub={r.nim || '—'} />,
                     dash(r.angkatan),
                     <div className="t1-cand-meta">{r.peran.map(rolePill)}</div>,
                     <div>
@@ -2204,10 +2272,15 @@ function Rekomendasi({d, ui}) {
                     rows={filteredSubs.slice((sp - 1) * PAGE, sp * PAGE).map(item => {
                       const rejected = item.status === 'Ditolak';
                       return [
-                        <Person name={item.nama} sub={item.nim + (item.angkatan ? ' · ' + item.angkatan : '')} />,
+                        <Person name={item.nama} nim={item.nim} sub={item.nim + (item.angkatan ? ' · ' + item.angkatan : '')} />,
                         <div>
                           <b>{item.judul}</b>
                           <small>{dateTimeId(item.updated_at || item.created_at)}</small>
+                          {item.kemiripan_skor != null && (
+                            <small className={item.kemiripan_skor >= 60 ? 'red-text' : ''}>
+                              Kemiripan judul: {num(item.kemiripan_skor, 1)}% ({item.kemiripan_status || 'Terukur'})
+                            </small>
+                          )}
                           {rejected && item.catatan && (
                             <small className="red-text t1-reject-snippet">Alasan tolak: {item.catatan}</small>
                           )}
@@ -2218,8 +2291,9 @@ function Rekomendasi({d, ui}) {
                         rejected ? <span className="muted">—</span> : dash(item.penguji_nama),
                         <div>
                           <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {rejected ? 'Ditolak Admin' : item.status === 'Ditetapkan' ? 'Diperbarui Admin' : 'Otomatis'}
+                            {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Pengesahan'}
                           </Pill>
+                          {item.acc_pembimbing && <small style={{color:'#0c947c',fontWeight:600}}>ACC Pembimbing ✓</small>}
                           {!rejected && item.diubah && <small>Update {item.jumlah_perubahan}x</small>}
                         </div>,
                         <div className="t1-row-actions">
@@ -2376,6 +2450,30 @@ function Monitoring({d, ui, role}) {
     setF({q: '', kategori: '', tahap: '', angkatan: ''});
     setPage(1);
   };
+
+  async function changeTahap(row, nextTahap) {
+    if (!nextTahap || nextTahap === row.tahap) return;
+    setBusyNim(row.nim);
+    setLulusMsg('');
+    setLulusErr('');
+    try {
+      const r = await fetch('/api/topik1/monitoring/' + encodeURIComponent(row.nim) + '/tahap', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: JSON.stringify({tahap: nextTahap}),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui tahap TA.');
+      if (out.rows) setLiveRows(out.rows);
+      if (out.stats) setLiveStats(out.stats);
+      setLulusMsg('Tahap tugas akhir ' + row.nama + ' (' + row.nim + ') diperbarui ke ' + nextTahap + '.');
+    } catch (err) {
+      setLulusErr(err.message);
+    } finally {
+      setBusyNim('');
+    }
+  }
 
   async function toggleLulus(row, undo = false) {
     setBusyNim(row.nim);
@@ -2544,11 +2642,25 @@ function Monitoring({d, ui, role}) {
                   ...(role === 'admin' ? ['Aksi'] : []),
                 ]}
                 rows={rows.slice((p - 1) * PAGE, p * PAGE).map(r => [
-                  <Person name={r.nama} sub={r.nim} />,
+                  <Person name={r.nama} nim={r.nim} sub={r.nim} />,
                   dash(r.hp),
                   role === 'admin' ? dash(r.pa) : <Pill kind="pending">{r.peran.join(', ') || '—'}</Pill>,
                   r.angkatan,
-                  r.tahap,
+                  role === 'admin' && r.tahap !== 'Wisuda' && r.tahap !== 'DO' ? (
+                    <select
+                      aria-label={'Ubah tahap ' + r.nim}
+                      value={['Belum Proposal', 'Proposal', 'Hasil', 'Skripsi'].includes(r.tahap) ? r.tahap : 'Proposal'}
+                      disabled={busyNim === r.nim}
+                      onChange={e => changeTahap(r, e.target.value)}
+                      style={{minHeight: 32, padding: '4px 8px', fontSize: 12}}
+                    >
+                      {['Belum Proposal', 'Proposal', 'Hasil', 'Skripsi'].map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    r.tahap
+                  ),
                   r.hari_n == null ? '—' : <span className={r.lewat_batas ? 'red-text t1-strong' : ''}>{num(r.hari_n)}</span>,
                   <Pill kind={kategoriKind(r.kategori, r.lewat_batas)}>{r.kategori}</Pill>,
                   dash(r.P1),
@@ -2760,7 +2872,7 @@ function nearestFriday(dateStr) {
   return base.toISOString().slice(0, 10);
 }
 
-function Jadwal({d, ui, role}) {
+function Jadwal({app, d, ui, role}) {
   const state = useSection('jadwal');
   const [liveData, setLiveData] = React.useState(null);
   const [tab, setTab] = React.useState('real');
@@ -3004,8 +3116,7 @@ function Jadwal({d, ui, role}) {
           }
         }
 
-        async function deleteSchedule(row) {
-          if (!window.confirm('Hapus jadwal ujian ' + row.Mahasiswa + ' pada ' + dateId(row.Tanggal) + ' (' + row.Jam + ')?')) return;
+        async function doDeleteSchedule(row) {
           setBusyDeleteId(row.id);
           setSaveMsg('');
           setSaveErr('');
@@ -3027,6 +3138,15 @@ function Jadwal({d, ui, role}) {
           }
         }
 
+        function deleteSchedule(row) {
+          const msg = 'Hapus jadwal ujian ' + row.Mahasiswa + ' pada ' + dateId(row.Tanggal) + ' (' + row.Jam + ')?';
+          if (app?.askConfirm) {
+            app.askConfirm(msg, () => doDeleteSchedule(row));
+          } else if (window.confirm(msg)) {
+            doDeleteSchedule(row);
+          }
+        }
+
         async function runMilpOptimization() {
           setOptimizing(true);
           setSaveMsg('');
@@ -3039,19 +3159,15 @@ function Jadwal({d, ui, role}) {
               body: '{}',
             });
             const out = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menjalankan optimasi MILP.');
+            if (!r.ok) throw new Error(out.detail || out.error || 'Belum ada slot jadwal yang memenuhi aturan bentrok.');
             setLiveData(prev => ({...(prev || initialData), ...out}));
             const mm = out.milp_meta || {};
             setSaveMsg(
-              'Model MILP Jumat berhasil dijalankan ulang (' +
-                (mm.metode || 'MILP') +
-                ' · ' +
+              'Jadwal otomatis hari Jumat berhasil disusun ulang (' +
                 (mm.audit?.total_terjadwal || 0) +
                 ' mahasiswa terjadwal · ' +
                 (mm.audit?.bentrok_slot_paralel ?? 0) +
-                ' irisan paralel 2/2 · gap ' +
-                (mm.meta?.gap_pct ?? '—') +
-                '%).'
+                ' irisan paralel 2/2).'
             );
           } catch (err) {
             setSaveErr(err.message);
@@ -3076,15 +3192,11 @@ function Jadwal({d, ui, role}) {
                   sub={adminSavedCount > 0 ? adminSavedCount + ' ditetapkan Admin' : 'Jadwal ujian tercatat'}
                 />
                 <ui.Stat
-                  name="Jadwal MILP Jumat"
+                  name="Jadwal Otomatis Jumat"
                   v={num(simRows.length)}
                   icon="clock"
                   color="blue"
-                  sub={
-                    mm.solver
-                      ? mm.solver + (milpRun.gap_pct != null ? ' · gap ' + num(milpRun.gap_pct, 2) + '%' : '')
-                      : 'Khusus Jumat · Pagi, Siang, Sore'
-                  }
+                  sub="Khusus Jumat · Pagi, Siang, Sore"
                 />
                 <ui.Stat name="Maks. mahasiswa / jam" v={num(maxPerJam)} icon="alert" color="red" sub="Pembimbing & Penguji per dosen" />
                 <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan baru & kandidat prodi" />
@@ -3141,7 +3253,7 @@ function Jadwal({d, ui, role}) {
                     resetF();
                   }}
                 >
-                  {isDosen ? 'Jadwal Otomatis Jumat Saya' : 'Jadwal MILP Jumat'} ({num(simRows.length)})
+                  {isDosen ? 'Jadwal Otomatis Jumat Saya' : 'Jadwal Otomatis Jumat'} ({num(simRows.length)})
                 </button>
               )}
               {canAssign && (
@@ -3366,22 +3478,21 @@ function Jadwal({d, ui, role}) {
                             ? 'Jadwal Ujian Resmi & Ditetapkan Admin (Khusus Jumat)'
                             : 'Jadwal Ujian Saya (Khusus Jumat)'
                           : isAdmin
-                            ? 'Jadwal Otomatis Hari Jumat · Model MILP (SciPy HiGHS)'
+                            ? 'Jadwal Ujian Otomatis Hari Jumat (Pagi · Siang · Sore)'
                             : 'Jadwal Otomatis Hari Jumat (Pagi · Siang · Sore)'}
                     </>
                   }
                   sub={
                     isDosen
                       ? 'Hanya menampilkan ujian di mana Anda sebagai Pembimbing atau Penguji (' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal).'
-                      : activeTab === 'sim' && isAdmin && mm.metode
+                      : activeTab === 'sim' && isAdmin && milpAudit.total_terjadwal != null
                         ? 'Menampilkan ' +
                           num(shown.length) +
                           ' dari ' +
                           num(baseRows.length) +
-                          ' jadwal · ' +
-                          mm.metode +
+                          ' jadwal otomatis hari Jumat' +
                           (milpAudit.bentrok_slot_paralel != null
-                            ? ' · ' + milpAudit.bentrok_slot_paralel + ' irisan paralel 2/2 · maks. ' + milpAudit.maks_ujian_dosen_per_hari + ' ujian/dosen/Jumat'
+                            ? ' · ' + milpAudit.bentrok_slot_paralel + ' bentrok jadwal paralel · maks. ' + milpAudit.maks_ujian_dosen_per_hari + ' ujian/dosen/Jumat'
                             : '')
                         : 'Menampilkan ' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal ujian'
                   }
@@ -3399,7 +3510,7 @@ function Jadwal({d, ui, role}) {
                           disabled={optimizing}
                           onClick={runMilpOptimization}
                         >
-                          <ui.Icon name="target" /> {optimizing ? 'Mengoptimasi MILP…' : 'Optimasi Ulang MILP'}
+                          <ui.Icon name="target" /> {optimizing ? 'Menyusun Jadwal…' : 'Susun Ulang Jadwal Otomatis'}
                         </button>
                       )}
                       <button
@@ -3503,44 +3614,7 @@ function Jadwal({d, ui, role}) {
                   <Pagination page={p} pages={pages} onChange={setPage} />
                 </ui.Card>
 
-                {activeTab === 'sim' && isAdmin && data.benchmark.length > 0 && (
-                  <ui.Card
-                    title={<><ui.Icon name="bars" /> Perbandingan Metode Optimasi Jadwal Khusus Jumat (Pagi · Siang · Sore · 4 Ruangan)</>}
-                    sub={
-                      'Benchmark model penjadwalan khusus hari Jumat (08:00–10:00, 13:00–15:00, 15:30–17:30). Mode ketat maks. 1/slot tidak mampu menjadwalkan semua kandidat (infeasible), sedangkan ' +
-                      (mm.metode || 'MILP Jumat Toleransi (Maks 2/slot)') +
-                      ' menjadwalkan ' +
-                      num(milpAudit.total_terjadwal || simRows.length) +
-                      ' kandidat secara valid' +
-                      (milpRun.gap_pct != null ? ' (gap ' + num(milpRun.gap_pct, 2) + '%, ' + num(milpAudit.bentrok_slot_paralel) + ' irisan paralel 2/2, maks. ' + num(milpAudit.maks_ujian_dosen_per_hari) + ' ujian/dosen/Jumat).' : '.')
-                    }
-                  >
-                    <ui.Table
-                      head={[
-                        'Metode',
-                        'Status',
-                        'Detik',
-                        'Gap (%)',
-                        'Terjadwal',
-                        'Jumat Terpakai',
-                        'Irisan Slot (Maks 2)',
-                        'Maks / Jumat',
-                        'Kelayakan',
-                      ]}
-                      rows={data.benchmark.map(b => [
-                        <b>{b.Metode}</b>,
-                        STATUS_METODE[b.Status] || b.Status,
-                        b.Detik,
-                        b.Gap_Pct || '—',
-                        b.Terjadwal,
-                        b.Hari,
-                        b.Bentrok_Slot,
-                        b.Maks_Per_Hari,
-                        b.Valid === 'True' ? <Pill kind="success">Valid</Pill> : <Pill kind="danger">Tidak valid</Pill>,
-                      ])}
-                    />
-                  </ui.Card>
-                )}
+                {/* Benchmark metode penjadwalan dipindahkan ke Audit Metodologi (Kajur) */}
               </>
             )}
             </div>
@@ -4135,27 +4209,46 @@ export function Topic1Pages({app, d, ui}) {
   const role = rawRole === 'kajur' ? 'admin' : rawRole;
   const p = d.page;
   const sub = SUB_BY_ROLE[p] ? SUB_BY_ROLE[p](role) : '';
+  const tabGroups =
+    role === 'admin' && ['ta-beranda', 'ta-monitoring'].includes(p)
+      ? [['ta-beranda', 'Ringkasan Tugas Akhir'], ['ta-monitoring', 'Monitoring Prodi (90/180 Hari)']]
+      : role === 'admin' && ['ta-jadwal', 'ta-beban'].includes(p)
+        ? [['ta-jadwal', 'Jadwal Ujian Jumat'], ['ta-beban', 'Kuota & Beban Dosen']]
+        : role === 'dosen' && ['ta-jadwal', 'ta-beban'].includes(p)
+          ? [['ta-jadwal', 'Jadwal Ujian Saya'], ['ta-beban', 'Profil & Beban Bimbingan Saya']]
+          : role === 'mahasiswa' && ['ta-status', 'ta-jadwal'].includes(p)
+            ? [['ta-status', 'Status Tugas Akhir'], ['ta-jadwal', 'Jadwal Ujian Jumat']]
+            : null;
   const body =
     p === 'ta-beranda' ? (
       <BerandaTA ui={ui} />
     ) : p === 'ta-status' ? (
       <StatusSaya ui={ui} />
     ) : p === 'ta-pengajuan' ? (
-      <PengajuanJudul d={d} ui={ui} />
+      <PengajuanJudul app={app} d={d} ui={ui} />
     ) : p === 'ta-tugas-akhir' ? (
-      <TugasAkhirDosen ui={ui} />
+      <TugasAkhirDosen d={d} ui={ui} />
     ) : p === 'ta-rekomendasi' ? (
       <Rekomendasi d={d} ui={ui} role={role} />
     ) : p === 'ta-monitoring' ? (
       <Monitoring d={d} ui={ui} role={role} />
     ) : p === 'ta-jadwal' ? (
-      <Jadwal d={d} ui={ui} role={role} />
+      <Jadwal app={app} d={d} ui={ui} role={role} />
     ) : p === 'ta-beban' ? (
       <Beban ui={ui} role={role} />
     ) : null;
   return (
     <>
       <ui.Banner title={d.title} sub={sub} role={EYEBROW[rawRole] || 'TUGAS AKHIR'} hero={p === 'ta-beranda'} />
+      {tabGroups && (
+        <div className="v6-tabs v8-subtabs">
+          {tabGroups.map(([k, lbl]) => (
+            <a key={k} className={'btn ' + (p === k ? 'primary' : 'soft')} href={'/' + k}>
+              {lbl}
+            </a>
+          ))}
+        </div>
+      )}
       {body}
     </>
   );

@@ -140,16 +140,27 @@ with tempfile.TemporaryDirectory(prefix='uho-v73-pa-test-') as tmp:
         check(all(len(rows('SELECT * FROM '+t))==n for t,n in counters.items()),'Restart tidak mereset data, akun, permohonan, audit')
         # Simulate migration of a copy of a V7.2 database schema (new tables absent).
         original=db.DB;legacy=Path(tmp)/'legacy-copy.db'
-        with sqlite3.connect(original) as src,sqlite3.connect(legacy) as dest:src.backup(dest)
-        with sqlite3.connect(legacy) as c:
-            for table in ('pa_requests','pa_state','advisor_catalog','audit_log'):c.execute('DROP TABLE '+table)
+        src=sqlite3.connect(original);dest=sqlite3.connect(legacy)
+        try:
+            with src,dest:src.backup(dest)
+        finally:
+            src.close();dest.close()
+        c=sqlite3.connect(legacy)
+        try:
+            with c:
+                for table in ('pa_requests','pa_state','advisor_catalog','audit_log'):c.execute('DROP TABLE '+table)
             users=c.execute('SELECT id,login,password FROM users ORDER BY id').fetchall()
             students=c.execute('SELECT nim,advisor,data,prediction FROM students ORDER BY nim').fetchall()
+        finally:
+            c.close()
         db.DB=legacy
         db.init()
-        with sqlite3.connect(legacy) as c:
+        c=sqlite3.connect(legacy)
+        try:
             check(c.execute('SELECT id,login,password FROM users ORDER BY id').fetchall()==users,'Migrasi skema V7.2 mempertahankan akun dan hash sandi')
             check(c.execute('SELECT nim,advisor,data,prediction FROM students ORDER BY nim').fetchall()==students,'Migrasi skema V7.2 tidak mengubah data, PA, prediksi')
             check(c.execute('SELECT COUNT(*) FROM advisor_catalog').fetchone()[0]>1,'Migrasi skema membangun katalog PA dari data awal')
+        finally:
+            c.close()
         db.DB=original
     print(f'SELURUH {len(passed)} PEMERIKSAAN PA/SUPER ADMIN LULUS')

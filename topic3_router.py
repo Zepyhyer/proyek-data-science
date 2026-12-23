@@ -505,10 +505,12 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         if not u or u["role"] not in ("admin","kajur"):
             raise HTTPException(403)
         f = await form(req)
-        status = str(f.get("status", "Terverifikasi Kajur")).strip()
+        status = str(f.get("status", "Terverifikasi Kajur" if u["role"]=="kajur" else "Terverifikasi Admin Prodi")).strip()
         catatan = str(f.get("catatan", "")).strip()
-        if status not in ("Terverifikasi Kajur", "Ditolak", "Menunggu Verifikasi Kajur"):
+        if status not in ("Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak", "Menunggu Verifikasi Kajur"):
             raise HTTPException(400)
+        if status == "Terverifikasi Kajur" and u["role"] != "kajur":
+            status = "Terverifikasi Admin Prodi"
         with connect() as c:
             ensure_topic_tables(c)
             from integration import sync_report
@@ -517,8 +519,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             if not row: raise HTTPException(404)
             lock_student(c,row["nim"])
             row=c.execute("SELECT * FROM topic3_prestasi WHERE id=?",(pid,)).fetchone()
-            if row["status_verifikasi"]=="Terverifikasi Kajur": raise HTTPException(409,"Laporan telah terkunci.")
-            if status=="Terverifikasi Kajur": sync_report(c,dict(row))
+            if row["status_verifikasi"] in ("Terverifikasi Kajur","Terverifikasi Admin Prodi"): raise HTTPException(409,"Laporan telah terkunci.")
+            if status in ("Terverifikasi Kajur","Terverifikasi Admin Prodi"): sync_report(c,dict(row))
             c.execute("UPDATE topic3_prestasi SET status_verifikasi=?,catatan_verifikasi=? WHERE id=?", (status, catatan, pid))
         flash(req, f"Status prestasi #{pid} diperbarui: {status}.")
         return redirect("/prestasi-detail")

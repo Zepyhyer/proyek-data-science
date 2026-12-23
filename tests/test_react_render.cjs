@@ -4,7 +4,9 @@ const root=path.join(__dirname,'..','frontend');
 const esbuild=require(path.join(root,'node_modules','esbuild'));
 const React=require(path.join(root,'node_modules','react'));
 const {renderToStaticMarkup}=require(path.join(root,'node_modules','react-dom/server'));
-const script=fs.readFileSync(path.join(root,'src','main.jsx'),'utf8').replace("createRoot(document.getElementById('root')).render(<App/>);","export {Pages,Login,App,Navigation};");
+const script=fs.readFileSync(path.join(root,'src','main.jsx'),'utf8')
+  .replace(/const\s+(\w+)\s*=\s*React\.lazy\(\(\)\s*=>\s*import\((['"][^'"]+['"])\)\.then\(\w+\s*=>\s*\(\{\s*default:\s*\w+\.(\w+)\s*\}\)\)\s*\);/g,'import { $3 as $1 } from $2;')
+  .replace(/createRoot\(document\.getElementById\('root'\)\)\.render\(\s*<App\s*\/>\s*\);/,"export {Pages,Login,App,Navigation};");
 const code=esbuild.buildSync({stdin:{contents:script,resolveDir:path.join(root,'src'),loader:'jsx'},bundle:true,write:false,format:'cjs',platform:'node',external:['react','react-dom/client','react-dom/server'],loader:{'.css':'empty'}}).outputFiles[0].text;
 global.window={matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),dispatchEvent(){}};
 global.document={documentElement:{classList:{toggle(){},contains(){return true}}}};

@@ -569,8 +569,12 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         r["wa_url"] = format_wa_url(r.get("no_hp", ""))
     filtered = []
     for r in all_rows:
-        if status_f and r["status_verifikasi"] != status_f:
-            continue
+        if status_f:
+            if status_f == "Terverifikasi":
+                if not r["status_verifikasi"].startswith("Terverifikasi"):
+                    continue
+            elif r["status_verifikasi"] != status_f:
+                continue
         if tingkat_f and r["tingkat"] != tingkat_f:
             continue
         if jenjang_f and r["jenjang_prestasi"] != jenjang_f:
@@ -584,7 +588,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
     return {
         "total": len(all_rows),
         "menunggu": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Menunggu")),
-        "terverifikasi": sum(1 for r in all_rows if r["status_verifikasi"] == "Terverifikasi Kajur"),
+        "terverifikasi": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Terverifikasi")),
         "ditolak": sum(1 for r in all_rows if r["status_verifikasi"] == "Ditolak"),
         "years": sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True),
         "rows": filtered,

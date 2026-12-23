@@ -143,35 +143,38 @@ function Topic3KajurPrestasi({app,d,ui}){
    <Stat name="Terverifikasi" v={tp.terverifikasi} icon="check" color="green"/>
    <Stat name="Ditolak" v={tp.ditolak} icon="alert" color="red"/>
   </div>
-  <Card title="Filter &amp; Ekspor Prestasi" action={<a className="btn soft" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a>}>
+  <Card title="Filter &amp; Ekspor Prestasi" action={<a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a>}>
    <Form app={app} d={d} action="/prestasi-detail" method="get" cls="filterbar v71-filters">
     <label className="v71-search-field"><span>Cari prestasi / NIM / nama / pembimbing</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Nama kegiatan, mahasiswa, atau NIM"/></div></label>
     <Select name="tahun" options={tp.years||[]} value={q.tahun} all="Semua tahun" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
     <Select name="jenjang" options={['Saat Kuliah','Saat SMA']} value={q.jenjang} all="Semua jenjang" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
     <Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value={q.tingkat} all="Semua tingkat" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-    <Select name="status" options={['Menunggu Verifikasi Kajur','Terverifikasi Kajur','Ditolak']} value={q.status} all="Semua status" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
+    <Select name="status" options={['Menunggu Verifikasi Kajur','Terverifikasi Admin Prodi','Terverifikasi Kajur','Ditolak']} value={q.status} all="Semua status" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
     <button className="btn primary">Terapkan</button><a className="btn soft" href="/prestasi-detail">Reset</a>
    </Form>
   </Card>
-  <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti dan tentukan status verifikasi. Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui prediksi lama studi (Topik 2).">
+  <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti dan tentukan status verifikasi. Prestasi kuliah semester 1–4 yang disetujui otomatis memperbarui estimasi lama studi.">
    <div className="v71-chip-list" style={{marginBottom:12}}>
     <a className="v71-chip" style={!q.status?{background:'#2158cf',color:'#fff',borderColor:'#2158cf'}:undefined} href={url('/prestasi-detail',{...q,status:'',p:1})}>Semua ({tp.total})</a>
     <a className="v71-chip" style={q.status==='Menunggu Verifikasi Kajur'?{background:'#d97706',color:'#fff',borderColor:'#d97706'}:undefined} href={url('/prestasi-detail',{...q,status:'Menunggu Verifikasi Kajur',p:1})}>Menunggu Verifikasi ({tp.menunggu})</a>
-    <a className="v71-chip" style={q.status==='Terverifikasi Kajur'?{background:'#0c947c',color:'#fff',borderColor:'#0c947c'}:undefined} href={url('/prestasi-detail',{...q,status:'Terverifikasi Kajur',p:1})}>Terverifikasi ({tp.terverifikasi})</a>
+    <a className="v71-chip" style={q.status==='Terverifikasi'?{background:'#0c947c',color:'#fff',borderColor:'#0c947c'}:undefined} href={url('/prestasi-detail',{...q,status:'Terverifikasi',p:1})}>Terverifikasi ({tp.terverifikasi})</a>
     <a className="v71-chip" style={q.status==='Ditolak'?{background:'#dc2626',color:'#fff',borderColor:'#dc2626'}:undefined} href={url('/prestasi-detail',{...q,status:'Ditolak',p:1})}>Ditolak ({tp.ditolak})</a>
    </div>
-   <Table cls="v71-table-spacious" head={['Mahasiswa','Kegiatan & Berkas','Jenjang & Tingkat','Capaian & Pembimbing','Status','Tindakan']} rows={(tp.table_rows||[]).map(r=>[
-    <div className="person"><span className="avatar">{String(r.nama_mahasiswa||'?')[0]}</span><div><b>{r.nama_mahasiswa}</b><small>{r.nim} · Angk. {r.angkatan}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,
-    <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><div className="v71-chip-list">{r.surat_tugas&&<a className="v71-chip" href={r.surat_tugas.startsWith('contoh_')?'#':'/topic3-uploads/'+r.surat_tugas} target="_blank" rel="noreferrer">Surat Tugas</a>}{r.bukti_keikutsertaan&&<a className="v71-chip" href={r.bukti_keikutsertaan.startsWith('http')?r.bukti_keikutsertaan:'/topic3-uploads/'+r.bukti_keikutsertaan} target="_blank" rel="noreferrer">Bukti Kegiatan</a>}{r.sertifikat&&<a className="v71-chip" href={r.sertifikat.startsWith('contoh_')?'#':'/topic3-uploads/'+r.sertifikat} target="_blank" rel="noreferrer">Sertifikat</a>}</div></div>,
-    <div><span className="pill pending">{r.jenjang_prestasi}</span><small>{r.jenis_prestasi} · {r.tingkat}</small>{r.semester!=null&&<small><b>{Number(r.semester)===0?'SMA (Sem 0)':`Kuliah Sem ${r.semester}`}{Number(r.semester)>=1&&Number(r.semester)<=4?' · Masuk Prediksi':''}</b></small>}</div>,
+   <Table cls="v71-table-spacious" head={['Mahasiswa','Kegiatan & Berkas','Jenjang & Tingkat','Capaian & Pembimbing','Status','Tindakan']} rows={(tp.table_rows||[]).map(r=>{const isVer=String(r.status_verifikasi||'').startsWith('Terverifikasi');const fileChip=(f,lbl)=>f?(String(f).startsWith('contoh_')?<span className="pill neutral" style={{fontSize:11}}>{lbl} (Sampel)</span>:<a className="v71-chip" href={String(f).startsWith('http')?f:'/topic3-uploads/'+f} target="_blank" rel="noreferrer">{lbl}</a>):null;return [
+    <div className="person"><span className="avatar">{String(r.nama_mahasiswa||'?')[0]}</span><div><b><a href={'/detail/'+r.nim}>{r.nama_mahasiswa}</a></b><small>{r.nim} · Angk. {r.angkatan}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,
+    <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><div className="v71-chip-list">{fileChip(r.surat_tugas,'Surat Tugas')}{fileChip(r.bukti_keikutsertaan,'Bukti Kegiatan')}{fileChip(r.sertifikat,'Sertifikat')}</div></div>,
+    <div><span className="pill pending">{r.jenjang_prestasi}</span><small>{r.jenis_prestasi} · {r.tingkat}</small>{r.semester!=null&&<small><b>{Number(r.semester)===0?'SMA (Sem 0)':`Kuliah Sem ${r.semester}`}{Number(r.semester)>=1&&Number(r.semester)<=4?' · Masuk Estimasi':''}</b></small>}</div>,
     <div><b>{r.prestasi_diraih}</b><small>{r.nama_pembimbing||'Tanpa pembimbing'}</small>{r.catatan_verifikasi&&<small>Catatan: {r.catatan_verifikasi}</small>}</div>,
-    <span className={'pill '+(r.status_verifikasi==='Terverifikasi Kajur'?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>,
-    <Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/verify'} cls="form-stack">
-     <Select name="status" options={['Terverifikasi Kajur','Ditolak','Menunggu Verifikasi Kajur']} value={r.status_verifikasi}/>
-     <input name="catatan" defaultValue={r.catatan_verifikasi||''} placeholder="Catatan verifikasi (opsional)" style={{minHeight:32,padding:'4px 8px',fontSize:11}}/>
-     <button className="btn primary small">Simpan</button>
-    </Form>
-   ])}/>
+    <span className={'pill '+(isVer?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>,
+    <div className="form-stack">
+     <Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/verify'} cls="form-stack">
+      <Select name="status" options={d.u.role==='kajur'?['Terverifikasi Kajur','Ditolak','Menunggu Verifikasi Kajur']:['Terverifikasi Admin Prodi','Ditolak','Menunggu Verifikasi Kajur']} value={r.status_verifikasi}/>
+      <input name="catatan" defaultValue={r.catatan_verifikasi||''} placeholder="Catatan verifikasi (opsional)" style={{minHeight:32,padding:'4px 8px',fontSize:11}}/>
+      <button className="btn primary small">Simpan</button>
+     </Form>
+     <a className="btn soft small" href={'/detail/'+r.nim}>Profil 360° →</a>
+    </div>
+   ]})}/>
    <Paging d={{...d,pg:tp.pg,pages:tp.pages}}/>
   </Card>
  </>;
@@ -206,7 +209,7 @@ class Topic3StudentMinat extends React.Component{
   const {app,d,ui}=this.props;const {Card,Icon,fmt}=ui;
   const t3=d.topic3||{};const m=t3.minat;const prsList=t3.prestasi||[];
   return <>
-   <div className="v71-guide-strip"><span><b>Alur Topik 3:</b> 1. Isi minat &amp; pilih preset jika perlu → 2. Sistem hitung rekomendasi Lomba/UKM/HMJ → 3. Minat membantu Rekomendasi PA, sedangkan bukti prestasi kuliah terverifikasi masuk ke Prediksi Kelulusan.</span></div>
+   <div className="v71-guide-strip"><span><b>Panduan Singkat:</b> 1. Isi minat atau pilih kategori cepat → 2. Lihat rekomendasi Lomba/UKM/Organisasi → 3. Data minat membantu Rekomendasi PA, dan bukti prestasi kuliah yang disetujui Kajur ikut dihitung di Prediksi Kelulusan.</span></div>
    <div className="two-col wide">
     <Card title="Profil Minat Saya" sub="Tuliskan minat, keahlian, hobi, atau organisasi yang Anda minati.">
      <div style={{marginBottom:12}}><small>Pilihan minat:</small><div className="v71-chip-list">{T3_PRESETS.map(p=><button key={p.label} type="button" className="btn soft small" onClick={()=>this.applyPreset(p)}>{p.label}</button>)}</div></div>
@@ -235,7 +238,7 @@ class Topic3StudentPrestasi extends React.Component{
   const {app,d,ui}=this.props;const {Card,Table,Select,Form,Icon}=ui;
   const t3=d.topic3||{};const rows=t3.prestasi||[];const ed=this.state.editing;const isSma=this.state.jenjang==='Saat SMA';const edIsSma=this.state.editJenjang==='Saat SMA';
   return <>
-   <div className="v71-guide-strip"><span><b>Catatan Penting:</b> Halaman ini untuk laporan prestasi resmi disertai bukti PDF/foto (diverifikasi Admin/Kajur). Untuk catatan cepat kegiatan ke Dosen PA, gunakan <a href="/prestasi">Kegiatan &amp; Prestasi (Topik 2)</a>.</span></div>
+   <div className="v71-guide-strip"><span><b>Alur Pelaporan Prestasi:</b> Laporkan prestasi resmi Anda beserta berkas pendukung (PDF/foto) di formulir ini. Setelah diverifikasi Admin/Ketua Jurusan, prestasi saat kuliah semester 1–4 otomatis dihitung pada estimasi kelulusan.</span></div>
    <Card title="Lapor Prestasi" sub="Lengkapi data prestasi beserta berkas pendukung. Prestasi saat kuliah semester 1–4 yang terverifikasi Kajur ikut memperbarui prediksi kelulusan.">
     <Form app={app} d={d} action="/prestasi-bukti/lapor" multipart={true} cls="form-stack">
      <div className="v71-form-grid">
@@ -259,12 +262,12 @@ class Topic3StudentPrestasi extends React.Component{
      <button className="btn primary"><Icon name="cap"/> Kirim Laporan</button>
     </Form>
    </Card>
-   <Card title="Riwayat Prestasi Saya" sub="Laporan sebelum verifikasi dapat diperbaiki. Arsip awal merupakan data simulasi; hanya laporan baru dengan semester yang jelas dapat masuk ke penghitungan prediksi.">
-    <Table head={['Kegiatan','Jenjang & Tingkat','Capaian','Berkas Bukti','Status','Aksi']} rows={rows.map(r=>{const locked=r.status_verifikasi==='Terverifikasi Kajur';return [
+   <Card title="Riwayat Prestasi Saya" sub="Laporan sebelum verifikasi dapat diperbaiki. Laporan baru pada semester kuliah 1–4 yang telah terverifikasi otomatis diperhitungkan dalam estimasi kelulusan.">
+    <Table head={['Kegiatan','Jenjang & Tingkat','Capaian','Berkas Bukti','Status','Aksi']} rows={rows.map(r=>{const locked=String(r.status_verifikasi||'').startsWith('Terverifikasi');const fileChip=(f,lbl)=>f?(String(f).startsWith('contoh_')?<span className="pill neutral" style={{fontSize:11}}>{lbl} (Sampel)</span>:<a className="v71-chip" href={String(f).startsWith('http')?f:'/topic3-uploads/'+f} target="_blank" rel="noreferrer">{lbl}</a>):null;return [
      <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><small>Pembimbing: {r.nama_pembimbing||'—'}</small></div>,
      <div><span className="pill pending">{r.jenjang_prestasi}</span><small>{r.jenis_prestasi} · {r.tingkat}{r.semester!=null?(Number(r.semester)===0?' · SMA (Sem 0)':` · Sem ${r.semester}`):''}</small></div>,
      <b>{r.prestasi_diraih}</b>,
-     <div className="v71-chip-list">{r.surat_tugas&&<a className="v71-chip" href={r.surat_tugas.startsWith('contoh_')?'#':'/topic3-uploads/'+r.surat_tugas} target="_blank" rel="noreferrer">Surat Tugas</a>}{r.bukti_keikutsertaan&&<a className="v71-chip" href={r.bukti_keikutsertaan.startsWith('http')?r.bukti_keikutsertaan:'/topic3-uploads/'+r.bukti_keikutsertaan} target="_blank" rel="noreferrer">Bukti</a>}{r.sertifikat&&<a className="v71-chip" href={r.sertifikat.startsWith('contoh_')?'#':'/topic3-uploads/'+r.sertifikat} target="_blank" rel="noreferrer">Sertifikat</a>}</div>,
+     <div className="v71-chip-list">{fileChip(r.surat_tugas,'Surat Tugas')}{fileChip(r.bukti_keikutsertaan,'Bukti')}{fileChip(r.sertifikat,'Sertifikat')}</div>,
      <div><span className={'pill '+(locked?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>{r.catatan_verifikasi&&<small>{r.catatan_verifikasi}</small>}</div>,
      locked?<small>Terkunci (Terverifikasi)</small>:<div className="v71-aksi-col"><button type="button" className="btn soft small" onClick={()=>this.setState({editing:r,editJenjang:r.jenjang_prestasi||'Saat Kuliah'})}>Edit</button><Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/delete'} confirm="Hapus laporan prestasi ini?"><button className="btn soft small">Hapus</button></Form></div>
     ]})}/>
@@ -331,9 +334,9 @@ export class MabaFormPage extends React.Component{
 
 export function Topic3Pages({app,d,ui}){
  const p=d.page,admin=['admin','kajur'].includes(d.u.role),student=d.u.role==='mahasiswa';
- if(admin&&p==='minat-bakat')return <Topic3KajurMinat app={app} d={d} ui={ui}/>;
+ if(admin&&p==='minat-bakat')return <><div className="v6-tabs v8-subtabs"><a className="btn primary" href="/minat-bakat">Data &amp; Tautan Minat</a><a className="btn soft" href="/minat-simulasi">Uji Pemetaan Minat</a></div><Topic3KajurMinat app={app} d={d} ui={ui}/></>;
  if(admin&&p==='prestasi-detail')return <Topic3KajurPrestasi app={app} d={d} ui={ui}/>;
- if(admin&&p==='minat-simulasi')return <Topic3Simulasi app={app} d={d} ui={ui}/>;
+ if(admin&&p==='minat-simulasi')return <><div className="v6-tabs v8-subtabs"><a className="btn soft" href="/minat-bakat">Data &amp; Tautan Minat</a><a className="btn primary" href="/minat-simulasi">Uji Pemetaan Minat</a></div><Topic3Simulasi app={app} d={d} ui={ui}/></>;
  if(student&&p==='minat-saya')return <Topic3StudentMinat app={app} d={d} ui={ui}/>;
  if(student&&p==='prestasi-saya')return <Topic3StudentPrestasi app={app} d={d} ui={ui}/>;
  return null;

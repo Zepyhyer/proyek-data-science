@@ -8,7 +8,7 @@ function T4Banner({ title, sub }) {
   return (
     <section className="banner v7-banner v7-subhero">
       <div className="v7-banner-copy">
-        <span className="eyebrow">TOPIK 4 · PEMETAAN &amp; KEMIRIPAN TA</span>
+        <span className="eyebrow">RISET &amp; KEMIRIPAN TUGAS AKHIR</span>
         <h1>{title}</h1>
         <p>{sub}</p>
       </div>
@@ -47,7 +47,7 @@ function T4Card({ title, sub, action, children }) {
 
 function T4Table({ head, rows }) {
   return (
-    <div className="table-scroll v71-table" tabIndex="0" role="region" aria-label="Tabel data Topik 4">
+    <div className="table-scroll v71-table" tabIndex="0" role="region" aria-label="Tabel data riset dan tugas akhir">
       <table>
         <thead>
           <tr>
@@ -142,10 +142,10 @@ function T4TrenPage() {
 
       <T4Card
         title={`Ringkasan Klaster Topik (${topics.length})`}
-        sub="Kata kunci utama, jumlah TA, nilai p-value, dan status tren tiap klaster."
+        sub="Kata kunci utama, jumlah TA, indeks tren, dan status tiap klaster."
       >
         <T4Table
-          head={['Kode', 'Nama Topik', 'Kata Kunci', 'TA', 'p-val', 'Status']}
+          head={['Kode', 'Nama Topik', 'Kata Kunci', 'TA', 'Indeks Tren', 'Status']}
           rows={topics.map((t) => [
             <b>{t.kode_topik}</b>,
             t.nama_topik,
@@ -284,7 +284,7 @@ function T4KemiripanPage({initialTitle="",csrf="",role=""}) {
               {role === 'mahasiswa' && (
                 <div style={{ marginTop: '10px' }}>
                   <a className="btn primary small" href={`/ta-pengajuan?judul=${encodeURIComponent(res.judul_input || judul)}`}>
-                    Gunakan Judul Ini untuk Ajukan TA (Topik 1) →
+                    Gunakan Judul Ini untuk Ajukan TA →
                   </a>
                 </div>
               )}
@@ -305,7 +305,7 @@ function T4KemiripanPage({initialTitle="",csrf="",role=""}) {
 
           <T4Card title={`Top ${res.hasil?.length || 0} Arsip TA Termirip`}>
             <T4Table
-              head={['#', 'Judul TA & Mahasiswa', 'Angk. / Lulus', 'TF-IDF', 'Objek', 'Metode', 'Status', 'Alasan']}
+              head={['#', 'Judul TA & Mahasiswa', 'Angk. / Lulus', 'Kemiripan Judul', 'Objek', 'Metode', 'Status', 'Alasan']}
               rows={(res.hasil || []).map((item, idx) => [
                 idx + 1,
                 <div>
@@ -522,7 +522,7 @@ function T4ArsipPage() {
       />
       <T4Error msg={err} />
       <T4Card
-        title={`Eksplorasi Dataset (${data.total || 0} baris)`}
+        title={`Eksplorasi Arsip & Data (${data.total || 0} baris)`}
         action={
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             {[['ta', 'Riwayat TA'], ['publikasi', 'Publikasi Dosen'], ['roadmap', 'Roadmap']].map(([k, l]) => (
@@ -595,10 +595,31 @@ export const TOPIC4_PAGES = ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap
 
 export function Topic4Pages({ d }) {
   const role = d.u?.role || '';
-  if (d.page === 'tren-topik') return <T4TrenPage />;
-  if (d.page === 'cek-kemiripan') return <T4KemiripanPage initialTitle={d.query?.judul||""} csrf={d.csrf} role={role}/>;
-  if (d.page === 'keselarasan-roadmap') return <T4RoadmapPage role={role}/>;
-  if (d.page === 'dosen-penguji') return <T4DosenPage />;
-  if (d.page === 'arsip-ta') return <T4ArsipPage />;
-  return null;
+  const tabs = [
+    ['cek-kemiripan', 'Cek Kemiripan Judul'],
+    ['tren-topik', 'Tren Topik TA'],
+    ['keselarasan-roadmap', 'Roadmap Penelitian'],
+    ...(role !== 'mahasiswa'
+      ? [
+          ['dosen-penguji', 'Dosen & Penguji'],
+          ['arsip-ta', 'Arsip Tugas Akhir'],
+        ]
+      : []),
+  ];
+  const bar = (
+    <div className="v6-tabs v8-subtabs">
+      {tabs.map(([k, lbl]) => (
+        <a key={k} className={'btn ' + (d.page === k ? 'primary' : 'soft')} href={'/' + k}>
+          {lbl}
+        </a>
+      ))}
+    </div>
+  );
+  const page =
+    d.page === 'tren-topik' ? <T4TrenPage /> :
+    d.page === 'cek-kemiripan' ? <T4KemiripanPage initialTitle={d.query?.judul||""} csrf={d.csrf} role={role}/> :
+    d.page === 'keselarasan-roadmap' ? <T4RoadmapPage role={role}/> :
+    d.page === 'dosen-penguji' ? <T4DosenPage /> :
+    d.page === 'arsip-ta' ? <T4ArsipPage /> : null;
+  return page ? <>{bar}{page}</> : null;
 }

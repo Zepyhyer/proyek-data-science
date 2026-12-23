@@ -299,13 +299,12 @@ export const T5_TABS = [
   ['perkuliahan', 'Perkuliahan & Ujian', 'clock'],
   ['matakuliah', 'Mata Kuliah & Kelas', 'book'],
   ['aspek', 'Aspek Q1–Q15', 'bars'],
-  ['topik', 'Topik Komentar', 'message'],
+  ['topik', 'Tema Komentar', 'message'],
   ['keluhan', 'Saran & Keluhan', 'alert'],
-  ['model', 'Evaluasi Model & File', 'database'],
-  ['laporan', 'Laporan AI', 'robot'],
+  ['laporan', 'Ringkasan Mutu', 'file'],
 ];
 
-const validT5Tab = (t) => (T5_TABS.some(([id]) => id === t) ? t : 'ringkasan');
+export const validT5Tab = (t) => (T5_TABS.some(([id]) => id === t) ? t : 'ringkasan');
 
 function StatusBadge({ status }) {
   const isOk = String(status || '').toLowerCase() === 'memadai';
@@ -314,7 +313,13 @@ function StatusBadge({ status }) {
 
 function PredikatBadge({ predikat }) {
   const p = String(predikat || '').toLowerCase();
-  const cls = p.includes('sangat baik') ? 'ok' : p.includes('baik') && !p.includes('cukup') ? 'info' : 'warn';
+  const cls = p.includes('sangat baik')
+    ? 'ok'
+    : p.includes('baik') && !p.includes('cukup')
+      ? 'info'
+      : p.includes('kurang')
+        ? 'high'
+        : 'warn';
   return <span className={'t5-badge ' + cls}>{predikat || '—'}</span>;
 }
 
@@ -657,7 +662,7 @@ function ActivityQualityScatter({ rows }) {
   );
 }
 
-function PerkuliahanUjianView({ edom }) {
+function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [metodeFilter, setMetodeFilter] = React.useState('all');
@@ -665,12 +670,17 @@ function PerkuliahanUjianView({ edom }) {
 
   const perk = edom.perkuliahan;
   if (!perk || !perk.available) {
+    const altPerk = (edom.available_semesters || []).find((s) => s.perkuliahan_available);
     return (
       <T5Card title="Perkuliahan & Ujian">
-        <p className="muted">
-          File <code>Evaluasi_Perkuliahan_UTS_UAS_PerKelas_Ganjil_2026_2027.xlsx</code> belum tersedia di folder{' '}
-          <code>data/</code>.
+        <p className="muted" style={{ marginBottom: altPerk ? 12 : 0 }}>
+          Data progres pertemuan tatap muka, UTS, dan UAS belum tersedia pada periode <b>{edom.semester_label || edom.semester}</b>.
         </p>
+        {altPerk && onSemesterChange && (
+          <button type="button" className="btn primary small" onClick={() => onSemesterChange(altPerk.code)}>
+            Lihat Data Perkuliahan ({altPerk.label}) →
+          </button>
+        )}
       </T5Card>
     );
   }
@@ -739,10 +749,10 @@ function PerkuliahanUjianView({ edom }) {
       <div className="t5-grid-2">
         <T5Card
           title="Progres Perkuliahan & Ujian"
-          sub={`Semester ${perk.semester || 'Ganjil 2026/2027'} · Sumber: ${perk.filename}`}
+          sub={`Periode ${edom.semester_label || perk.semester || ''} · Sumber: ${perk.filename}`}
           action={
             <a className="btn soft small" href={exportUrl('perkuliahan_xlsx', edom.semester)} download>
-              <T5Icon name="download" /> Excel
+              <T5Icon name="download" /> Unduh Rekap Excel
             </a>
           }
         >
@@ -1018,8 +1028,8 @@ function PerkuliahanUjianView({ edom }) {
 function DosenActivityView({ edom }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
-  const [sortBy, setSortBy] = React.useState('aktif');
-  const [chartMetric, setChartMetric] = React.useState('mk');
+  const [sortBy, setSortBy] = React.useState('skor');
+  const [chartMetric, setChartMetric] = React.useState('skor');
   const [expanded, setExpanded] = React.useState(null);
 
   const dosenAll = edom.dosen || [];
@@ -1030,7 +1040,7 @@ function DosenActivityView({ edom }) {
     return (
       <T5Card title="Evaluasi per Dosen">
         <p className="muted">
-          Data <code>hasil_per_dosen.csv</code> belum tersedia di folder <code>data/</code>.
+          Data rekap evaluasi per dosen belum tersedia untuk periode ini. Silakan unggah berkas rekap EDOM melalui panel Kelola Data.
         </p>
       </T5Card>
     );
@@ -1197,14 +1207,14 @@ function DosenActivityView({ edom }) {
 
       <T5Card
         title="Peringkat & Rincian Mata Kuliah per Dosen"
-        sub={`${dosenAll.length} baris dosen (${sum.jumlah_dosen_memadai || 0} Memadai, ${dosenAll.length - (sum.jumlah_dosen_memadai || 0)} Indikatif n<5). Klik tombol "Lihat MK" untuk membuka seluruh mata kuliah yang diampu.`}
+        sub={`${dosenAll.length} dosen (${sum.jumlah_dosen_memadai || 0} Memadai n≥5, ${dosenAll.length - (sum.jumlah_dosen_memadai || 0)} Indikatif n<5). Default diurutkan dari skor tertinggi dengan responden Memadai.`}
         action={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <a className="btn soft small" href={exportUrl('hasil_per_dosen', edom.semester)} download>
-              <T5Icon name="download" /> CSV Dosen
+              <T5Icon name="download" /> Unduh Rekap Dosen
             </a>
             <a className="btn soft small" href={exportUrl('hasil_per_kelas', edom.semester)} download>
-              <T5Icon name="download" /> CSV Kelas
+              <T5Icon name="download" /> Unduh Rekap Kelas
             </a>
           </div>
         }
@@ -1228,20 +1238,20 @@ function DosenActivityView({ edom }) {
             <option value="indikatif">Indikatif (n&lt;5)</option>
           </select>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
+            <option value="skor">Skor terbaik (Memadai n≥5 dulu)</option>
             <option value="aktif">Paling aktif (MK &amp; isian)</option>
             <option value="pertemuan">Total pertemuan terbanyak</option>
             <option value="isian">Total isian terbanyak</option>
-            <option value="skor">Skor tertinggi (Memadai)</option>
             <option value="noseragam">Skor tanpa isian seragam</option>
           </select>
-          {(search || statusFilter !== 'all' || sortBy !== 'aktif') && (
+          {(search || statusFilter !== 'all' || sortBy !== 'skor') && (
             <button
               type="button"
               className="btn soft"
               onClick={() => {
                 setSearch('');
                 setStatusFilter('all');
-                setSortBy('aktif');
+                setSortBy('skor');
               }}
             >
               Reset
@@ -1274,7 +1284,7 @@ function DosenActivityView({ edom }) {
                   <React.Fragment key={d.dosen}>
                     <tr className={isOpen ? 't5-row-active' : ''}>
                       <td>
-                        <RankBadge rank={d.peringkat_aktif} />
+                        <RankBadge rank={sortBy === 'skor' ? (d.peringkat_skor || d.peringkat_aktif) : d.peringkat_aktif} />
                       </td>
                       <td style={{ minWidth: 220 }}>
                         <b>{d.dosen}</b>
@@ -1436,8 +1446,8 @@ function MataKuliahKelasView({ edom }) {
       title={mode === 'mk' ? 'Evaluasi per Mata Kuliah' : 'Evaluasi per Kelas (Mata Kuliah × Dosen)'}
       sub={
         mode === 'mk'
-          ? `Sumber: data/hasil_per_mata_kuliah.csv (${mkRows.length} mata kuliah)`
-          : `Sumber: data/hasil_per_kelas.csv (${kelasRows.length} pasangan mata kuliah & dosen)`
+          ? `Rekapitulasi evaluasi ${mkRows.length} mata kuliah pada periode terpilih`
+          : `Rekapitulasi evaluasi ${kelasRows.length} kelas (pasangan mata kuliah dan dosen pengampu)`
       }
       action={
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1460,7 +1470,7 @@ function MataKuliahKelasView({ edom }) {
             href={exportUrl(mode === 'mk' ? 'hasil_per_mata_kuliah' : 'hasil_per_kelas', edom.semester)}
             download
           >
-            <T5Icon name="download" /> CSV
+            <T5Icon name="download" /> Unduh Rekap (.csv)
           </a>
         </div>
       }
@@ -1634,7 +1644,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
   const activeMeta = T5_TABS.find(([id]) => id === tab) || T5_TABS[0];
 
   const [aspectQ, setAspectQ] = React.useState('');
-  const [aspectSort, setAspectSort] = React.useState('rank');
+  const [aspectSort, setAspectSort] = React.useState('code');
   const [selectedCluster, setSelectedCluster] = React.useState(null);
   const [commentQ, setCommentQ] = React.useState('');
   const [themeFilter, setThemeFilter] = React.useState('all');
@@ -1662,10 +1672,13 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
       );
     })
     .sort((a, b) => {
+      const qa = Number((String(a.pertanyaan || '').match(/\d+/) || [999])[0]);
+      const qb = Number((String(b.pertanyaan || '').match(/\d+/) || [999])[0]);
+      if (aspectSort === 'rank') return (a.peringkat_aspek || 999) - (b.peringkat_aspek || 999);
       if (aspectSort === 'high') return (b.rata_rata || 0) - (a.rata_rata || 0);
       if (aspectSort === 'low') return (a.rata_rata || 0) - (b.rata_rata || 0);
       if (aspectSort === 'lowpct') return (b.persen_nilai_1_3 || 0) - (a.persen_nilai_1_3 || 0);
-      return (a.peringkat_aspek || 999) - (b.peringkat_aspek || 999);
+      return qa - qb;
     });
 
   const filteredTopik = topik.filter((t) => {
@@ -1689,11 +1702,11 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
     <>
       <section className="banner v7-banner v7-hero">
         <div className="v7-banner-copy">
-          <span className="eyebrow">TOPIK 5 · ANALISIS EDOM · {semLabel.toUpperCase()}</span>
+          <span className="eyebrow">EVALUASI DOSEN OLEH MAHASISWA · {semLabel.toUpperCase()}</span>
           <h1>Evaluasi Dosen oleh Mahasiswa</h1>
           <p>
-            Ringkasan kuantitatif {sum.jumlah_aspek || 15} aspek ({sum.n_responden || 0} jawaban) dan pemetaan topik{' '}
-            {sum.jumlah_komentar || 0} komentar mahasiswa menggunakan {modelInfo.algoritma || 'KMeans'}.
+            Rekapitulasi kuantitatif {sum.jumlah_aspek || 15} aspek pembelajaran ({sum.n_responden || 0} jawaban) dan pengelompokan tema{' '}
+            {sum.jumlah_komentar || 0} masukan mahasiswa untuk peningkatan mutu perkuliahan.
           </p>
           <div className="t5-hero-actions">
             {edom.xlsx_available && (
@@ -1704,9 +1717,9 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
             <button
               type="button"
               className="btn t5-hero-btn-ghost"
-              onClick={() => setTab('model')}
+              onClick={() => setTab('laporan')}
             >
-              <T5Icon name="database" /> Dataset CSV ({(edom.files || []).filter((f) => f.exists).length}/{(edom.files || []).length})
+              <T5Icon name="file" /> Lihat Ringkasan Mutu
             </button>
           </div>
         </div>
@@ -1727,11 +1740,16 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
             value={sem}
             onChange={(e) => onSemesterChange && onSemesterChange(e.target.value)}
           >
-            {semList.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.label} ({item.csv_count ?? '—'}/{item.csv_total ?? 12} CSV)
-              </option>
-            ))}
+            {semList.map((item) => {
+              const parts = [];
+              if (item.csv_count > 0) parts.push(`${item.csv_count}/${item.csv_total ?? 12} Rekap EDOM`);
+              if (item.perkuliahan_available) parts.push('Perkuliahan & UTS/UAS');
+              return (
+                <option key={item.code} value={item.code}>
+                  {item.label} ({parts.length ? parts.join(' · ') : 'Belum ada data'})
+                </option>
+              );
+            })}
           </select>
           <span className="t5-badge info">Aktif: {sem}</span>
         </div>
@@ -1758,20 +1776,29 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
         <div className="t5-notice warn" role="status">
           <T5Icon name="info" />
           <div>
-            <b>Mode Topik 5 aktif langsung.</b> Data EDOM dari <code>data/</code> sudah tampil penuh tanpa menunggu dataset
-            mahasiswa V6 (<code>data_ds_terisi_18-22_v3.csv</code> &amp; <code>data_ds_terisi_23-26_v3.csv</code>).
+            <b>Data EDOM tersedia.</b> Rekap evaluasi perkuliahan semester aktif siap ditinjau.
           </div>
         </div>
       )}
 
-      {edom.missing_files && edom.missing_files.length > 0 && (
-        <div className="t5-notice warn" role="alert">
-          <T5Icon name="alert" />
-          <div>
-            File CSV belum ditemukan di <code>data/</code>: {edom.missing_files.join(', ')}.
+      {edom.missing_files && edom.missing_files.length > 0 && (() => {
+        const altCsv = semList.find((s) => (s.csv_count || 0) > 0 && s.code !== sem);
+        return (
+          <div className="t5-notice warn" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <T5Icon name="alert" />
+              <div>
+                Data kuesioner EDOM belum lengkap pada periode <b>{semLabel}</b> ({edom.missing_files.length} dari 12 berkas rekap belum tersedia; periode ini hanya memuat {edom.perkuliahan?.available ? 'progres perkuliahan & UTS/UAS' : 'data parsial'}).
+              </div>
+            </div>
+            {altCsv && onSemesterChange && (
+              <button type="button" className="btn soft small" onClick={() => onSemesterChange(altCsv.code)}>
+                Buka Rekap EDOM ({altCsv.label}) →
+              </button>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <div className="stats">
         <T5Stat
@@ -1804,13 +1831,19 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
         />
       </div>
 
-      <div className="t5-section-bar" role="status">
-        <b>
-          <T5Icon name={activeMeta[2]} />
-          Sub-menu aktif: {activeMeta[1]}
-        </b>
-        <small>Pilih bagian lain melalui dropdown Evaluasi EDOM di menu samping.</small>
-      </div>
+      <nav className="v6-tabs v8-subtabs t5-no-print" aria-label="Bagian Rekap Mutu EDOM" style={{ marginTop: 6, marginBottom: 16 }}>
+        {T5_TABS.map(([id, lbl, ic]) => (
+          <button
+            key={id}
+            type="button"
+            className={'btn ' + (tab === id ? 'primary' : 'soft')}
+            aria-current={tab === id ? 'page' : undefined}
+            onClick={() => setTab(id)}
+          >
+            <T5Icon name={ic} /> {lbl}
+          </button>
+        ))}
+      </nav>
 
       {tab === 'ringkasan' && (
         <>
@@ -1857,8 +1890,8 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
 
           {edom.perkuliahan?.available && (
             <T5Card
-              title="Progres Perkuliahan, UTS & UAS (Ganjil 2026/2027)"
-              sub={`${edom.perkuliahan.summary.total_pertemuan} pertemuan tatap muka di ${edom.perkuliahan.summary.total_kelas} kelas (${edom.perkuliahan.summary.total_mk} mata kuliah)`}
+              title="Progres Perkuliahan & Ujian"
+              sub={`Periode ${semLabel} · ${edom.perkuliahan.summary.total_pertemuan} pertemuan tatap muka di ${edom.perkuliahan.summary.total_kelas} kelas (${edom.perkuliahan.summary.total_mk} mata kuliah)`}
               action={
                 <button type="button" className="btn soft small" onClick={() => setTab('perkuliahan')}>
                   Buka Perkuliahan &amp; Ujian →
@@ -1893,8 +1926,8 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
           )}
 
           <T5Card
-            title="Top 5 Dosen Paling Aktif"
-            sub="Berdasarkan jumlah mata kuliah yang diampu (hasil_per_kelas.csv) dan total isian EDOM"
+            title="Top 5 Dosen (Skor Terbaik · Memadai n≥5)"
+            sub="Prioritas dosen dengan responden Memadai (n≥5) dan rata-rata skor tertinggi"
             action={
               <button type="button" className="btn soft small" onClick={() => setTab('dosen')}>
                 Lihat semua dosen →
@@ -1902,9 +1935,8 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
             }
           >
             <div className="t5-hbar-list">
-              {(edom.dosen || []).slice(0, 5).map((d, idx) => {
-                const maxMk = Math.max(1, ...((edom.dosen || []).map((x) => x.jumlah_mk || 0)));
-                const w = ((d.jumlah_mk || 0) / maxMk) * 100;
+              {(edom.dosen || []).filter((d) => d.status_data === 'Memadai').slice(0, 5).map((d, idx) => {
+                const w = Math.max(0, Math.min(100, ((d.rata_rata || 0) / 5) * 100));
                 return (
                   <div className="t5-hbar-item" key={d.dosen}>
                     <div className="t5-hbar-head">
@@ -1912,14 +1944,14 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                         <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
                       </b>
                       <span>
-                        {d.jumlah_mk} MK · {d.n_isian} isian
+                        {fNum(d.rata_rata, 2)} / 5 · {d.n_isian} isian
                       </span>
                     </div>
                     <div className="t5-hbar-track">
                       <div className="t5-hbar-fill purple" style={{ width: `${w}%` }} />
                     </div>
                     <div className="t5-hbar-sub">
-                      {d.n_mahasiswa} mahasiswa unik · Skor rata-rata {fNum(d.rata_rata, 2)} ({d.predikat}) ·{' '}
+                      {d.jumlah_mk} MK · {d.n_mahasiswa} mahasiswa unik · Predikat {d.predikat} ·{' '}
                       {d.status_data}
                     </div>
                   </div>
@@ -2010,17 +2042,17 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
 
       {tab === 'dosen' && <DosenActivityView edom={edom} />}
 
-      {tab === 'perkuliahan' && <PerkuliahanUjianView edom={edom} />}
+      {tab === 'perkuliahan' && <PerkuliahanUjianView edom={edom} onSemesterChange={onSemesterChange} />}
 
       {tab === 'matakuliah' && <MataKuliahKelasView edom={edom} />}
 
       {tab === 'aspek' && (
         <T5Card
           title="Hasil Evaluasi per Aspek (Q1–Q15)"
-          sub="Sumber: data/hasil_per_aspek.csv"
+          sub="Rekapitulasi kuantitatif 15 butir instrumen evaluasi pembelajaran"
           action={
             <a className="btn soft small" href={exportUrl('hasil_per_aspek', sem)} download>
-              <T5Icon name="download" /> CSV
+              <T5Icon name="download" /> Unduh Rekap (.csv)
             </a>
           }
         >
@@ -2038,18 +2070,19 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
               </div>
             </label>
             <select value={aspectSort} onChange={(e) => setAspectSort(e.target.value)} aria-label="Urutkan aspek">
-              <option value="rank">Urut peringkat</option>
+              <option value="code">Urut butir Q1–Q15</option>
+              <option value="rank">Urut peringkat skor</option>
               <option value="high">Skor tertinggi</option>
               <option value="low">Skor terendah</option>
               <option value="lowpct">% Nilai 1–3 terbesar</option>
             </select>
-            {(aspectQ || aspectSort !== 'rank') && (
+            {(aspectQ || aspectSort !== 'code') && (
               <button
                 type="button"
                 className="btn soft"
                 onClick={() => {
                   setAspectQ('');
-                  setAspectSort('rank');
+                  setAspectSort('code');
                 }}
               >
                 Reset
@@ -2103,7 +2136,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                       </span>
                     </td>
                     <td>
-                      <span className="t5-badge ok">{a.predikat}</span>
+                      <PredikatBadge predikat={a.predikat} />
                     </td>
                   </tr>
                 ))}
@@ -2124,10 +2157,10 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
         <>
           <T5Card
             title="Filter Topik & Komentar"
-            sub="Sumber: data/topik_profil.csv & data/topik_komentar_representatif.csv"
+            sub="Pengelompokan tema komentar terbuka beserta contoh masukan mahasiswa"
             action={
               <a className="btn soft small" href={exportUrl('topik_profil', sem)} download>
-                <T5Icon name="download" /> CSV Profil
+                <T5Icon name="download" /> Unduh Rekap Topik (.csv)
               </a>
             }
           >
@@ -2246,10 +2279,10 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
       {tab === 'keluhan' && (
         <T5Card
           title="Tema Saran & Keluhan Mahasiswa"
-          sub="Sumber: data/saran_keluhan_tema.csv"
+          sub="Klasifikasi saran dan keluhan berdasarkan tingkat prioritas tindak lanjut"
           action={
             <a className="btn soft small" href={exportUrl('saran_keluhan_tema', sem)} download>
-              <T5Icon name="download" /> CSV
+              <T5Icon name="download" /> Unduh Rekap Tema (.csv)
             </a>
           }
         >
@@ -2317,124 +2350,128 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
         </T5Card>
       )}
 
-      {tab === 'model' && (
-        <>
-          <T5Card
-            title="Ringkasan Model Clustering Teks"
-            sub="Sumber: data/evaluasi_model.csv"
-            action={
-              <a className="btn soft small" href={exportUrl('evaluasi_model', sem)} download>
-                <T5Icon name="download" /> CSV
-              </a>
-            }
-          >
-            <div className="t5-model-kv">
-              <div className="t5-kv">
-                <small>Model Embedding</small>
-                <b>{modelInfo.model_embedding || '—'}</b>
-              </div>
-              <div className="t5-kv">
-                <small>Algoritma</small>
-                <b>
-                  {modelInfo.algoritma || '—'} (K = {modelInfo.k ?? '—'}, seed = {modelInfo.seed ?? '—'})
-                </b>
-              </div>
-              <div className="t5-kv">
-                <small>Jumlah Komentar</small>
-                <b>{modelInfo.jumlah_komentar ?? '—'}</b>
-              </div>
-              <div className="t5-kv">
-                <small>Silhouette (Cosine)</small>
-                <b>{fNum(modelInfo.silhouette_cosine, 4)}</b>
-              </div>
-              <div className="t5-kv">
-                <small>Rata-rata ARI Antar Seed</small>
-                <b>{fNum(modelInfo.ari_rata_rata_antar_seed, 4)}</b>
-              </div>
-              <div className="t5-kv">
-                <small>Status Stabilitas</small>
-                <b>{(modelInfo.ari_rata_rata_antar_seed || 0) >= 0.85 ? 'Sangat Stabil' : 'Cukup Stabil'}</b>
-              </div>
-            </div>
-          </T5Card>
+      {tab === 'laporan' && <LaporanAiView edom={edom} onJump={setTab} />}
+    </>
+  );
+}
 
-          <div className="t5-grid-2">
-            <T5Card
-              title="Sensitivitas Jumlah Klaster (K = 2–8)"
-              sub="Perbandingan skor Silhouette cosine; K=4 dipilih sebagai model final"
-            >
-              <SensitivityChart rows={edom.sensitivitas_k || []} />
-            </T5Card>
-
-            <T5Card
-              title="Stabilitas Klaster Antar Seed (ARI)"
-              sub="Uji konsistensi terhadap model final pada 5 random seed berbeda"
-            >
-              <SeedStabilityChart rows={edom.stabilitas_seed || []} />
-            </T5Card>
+export function EdomModelAuditView({ edom, csrf, onEdomUpdate }) {
+  const modelInfo = edom?.model || {};
+  const sem = edom?.semester || '2025.2';
+  return (
+    <>
+      <T5Card
+        title="Ringkasan Model Pengelompokan Komentar EDOM"
+        sub="Sumber: evaluasi internal klasterisasi masukan mahasiswa"
+        action={
+          <a className="btn soft small" href={exportUrl('evaluasi_model', sem)} download>
+            <T5Icon name="download" /> CSV
+          </a>
+        }
+      >
+        <div className="t5-model-kv">
+          <div className="t5-kv">
+            <small>Model Embedding</small>
+            <b>{modelInfo.model_embedding || '—'}</b>
           </div>
+          <div className="t5-kv">
+            <small>Algoritma</small>
+            <b>
+              {modelInfo.algoritma || '—'} (K = {modelInfo.k ?? '—'}, seed = {modelInfo.seed ?? '—'})
+            </b>
+          </div>
+          <div className="t5-kv">
+            <small>Jumlah Komentar</small>
+            <b>{modelInfo.jumlah_komentar ?? '—'}</b>
+          </div>
+          <div className="t5-kv">
+            <small>Silhouette (Cosine)</small>
+            <b>{fNum(modelInfo.silhouette_cosine, 4)}</b>
+          </div>
+          <div className="t5-kv">
+            <small>Rata-rata ARI Antar Seed</small>
+            <b>{fNum(modelInfo.ari_rata_rata_antar_seed, 4)}</b>
+          </div>
+          <div className="t5-kv">
+            <small>Status Stabilitas</small>
+            <b>{(modelInfo.ari_rata_rata_antar_seed || 0) >= 0.85 ? 'Sangat Stabil' : 'Cukup Stabil'}</b>
+          </div>
+        </div>
+      </T5Card>
 
-          <T5Card
-            title="Daftar File Dataset Topik 5 (data/)"
-            sub="Semua file CSV yang terbaca langsung oleh dashboard ini"
-          >
-            <div className="t5-file-grid">
-              {(edom.files || []).map((f) => (
-                <div className="t5-file-item" key={f.key}>
-                  <div>
-                    <b>{f.filename}</b>
-                    <small>{f.exists ? 'Tersedia & terbaca' : 'Belum ditemukan di folder data/'}</small>
-                  </div>
-                  {f.exists ? (
-                    <a className="btn soft small" href={exportUrl(f.key, sem)} download>
-                      <T5Icon name="download" /> Unduh
-                    </a>
-                  ) : (
-                    <span className="t5-badge high">Hilang</span>
-                  )}
-                </div>
-              ))}
-              <div className="t5-file-item">
-                <div>
-                  <b>{edom.xlsx_filename || 'ringkasan_EDOM_agregat.xlsx'}</b>
-                  <small>{edom.xlsx_available ? 'File Excel tersedia' : 'Belum ditemukan'}</small>
-                </div>
-                {edom.xlsx_available ? (
-                  <a className="btn soft small" href={exportUrl('xlsx', sem)} download>
-                    <T5Icon name="download" /> Unduh
-                  </a>
-                ) : (
-                  <span className="t5-badge warn">Opsional</span>
-                )}
+      <div className="t5-grid-2">
+        <T5Card
+          title="Sensitivitas Jumlah Klaster (K = 2–8)"
+          sub="Perbandingan skor Silhouette cosine; K=4 dipilih sebagai konfigurasi final"
+        >
+          <SensitivityChart rows={edom.sensitivitas_k || []} />
+        </T5Card>
+
+        <T5Card
+          title="Stabilitas Klaster Antar Seed (ARI)"
+          sub="Uji konsistensi terhadap konfigurasi final pada 5 random seed berbeda"
+        >
+          <SeedStabilityChart rows={edom.stabilitas_seed || []} />
+        </T5Card>
+      </div>
+
+      <T5Card
+        title="Daftar Berkas Data EDOM"
+        sub="Berkas CSV dan Excel yang terbaca oleh sistem evaluasi perkuliahan"
+      >
+        <div className="t5-file-grid">
+          {(edom.files || []).map((f) => (
+            <div className="t5-file-item" key={f.key}>
+              <div>
+                <b>{f.filename}</b>
+                <small>{f.exists ? 'Tersedia & terbaca' : 'Belum ditemukan'}</small>
               </div>
-              {edom.perkuliahan?.filename && (
-                <div className="t5-file-item">
-                  <div>
-                    <b>{edom.perkuliahan.filename}</b>
-                    <small>{edom.perkuliahan.available ? 'File Excel perkuliahan terbaca' : 'Belum ditemukan'}</small>
-                  </div>
-                  {edom.perkuliahan.available ? (
-                    <a className="btn soft small" href={exportUrl('perkuliahan_xlsx', sem)} download>
-                      <T5Icon name="download" /> Unduh
-                    </a>
-                  ) : (
-                    <span className="t5-badge warn">Opsional</span>
-                  )}
-                </div>
+              {f.exists ? (
+                <a className="btn soft small" href={exportUrl(f.key, sem)} download>
+                  <T5Icon name="download" /> Unduh
+                </a>
+              ) : (
+                <span className="t5-badge high">Hilang</span>
               )}
             </div>
-          </T5Card>
+          ))}
+          <div className="t5-file-item">
+            <div>
+              <b>{edom.xlsx_filename || 'ringkasan_EDOM_agregat.xlsx'}</b>
+              <small>{edom.xlsx_available ? 'File Excel tersedia' : 'Belum ditemukan'}</small>
+            </div>
+            {edom.xlsx_available ? (
+              <a className="btn soft small" href={exportUrl('xlsx', sem)} download>
+                <T5Icon name="download" /> Unduh
+              </a>
+            ) : (
+              <span className="t5-badge warn">Opsional</span>
+            )}
+          </div>
+          {edom.perkuliahan?.filename && (
+            <div className="t5-file-item">
+              <div>
+                <b>{edom.perkuliahan.filename}</b>
+                <small>{edom.perkuliahan.available ? 'File Excel perkuliahan terbaca' : 'Belum ditemukan'}</small>
+              </div>
+              {edom.perkuliahan.available ? (
+                <a className="btn soft small" href={exportUrl('perkuliahan_xlsx', sem)} download>
+                  <T5Icon name="download" /> Unduh
+                </a>
+              ) : (
+                <span className="t5-badge warn">Opsional</span>
+              )}
+            </div>
+          )}
+        </div>
+      </T5Card>
 
-          <SemesterUploadPanel csrf={csrf}
-            currentSemester={sem}
-            onSuccess={(newEdom) => {
-              if (onEdomUpdate) onEdomUpdate(newEdom);
-            }}
-          />
-        </>
-      )}
-
-      {tab === 'laporan' && <LaporanAiView edom={edom} onJump={setTab} />}
+      <SemesterUploadPanel csrf={csrf}
+        currentSemester={sem}
+        onSuccess={(newEdom) => {
+          if (onEdomUpdate) onEdomUpdate(newEdom);
+        }}
+      />
     </>
   );
 }
@@ -2447,7 +2484,7 @@ function LaporanAiView({ edom, onJump }) {
   const lap = edom.laporan_ai;
   if (!lap) {
     return (
-      <T5Card title="Laporan AI">
+      <T5Card title="Ringkasan Mutu Perkuliahan">
         <p className="muted">Ringkasan laporan belum tersedia.</p>
       </T5Card>
     );
@@ -2471,21 +2508,20 @@ function LaporanAiView({ edom, onJump }) {
     kuantitatif: ['aspek', 'Buka Aspek Q1–Q15 →'],
     dosen: ['dosen', 'Buka Evaluasi Dosen →'],
     perkuliahan: ['perkuliahan', 'Buka Perkuliahan & Ujian →'],
-    kualitatif: ['topik', 'Buka Topik Komentar →'],
-    model: ['model', 'Buka Evaluasi Model →'],
+    kualitatif: ['topik', 'Buka Tema Komentar →'],
   };
 
   return (
     <>
       <T5Card
-        title="Laporan AI — Rekapitulasi Menyeluruh EDOM"
-        sub="Sintesis otomatis dari seluruh data EDOM, komentar mahasiswa, clustering topik, dan realisasi perkuliahan"
+        title="Ringkasan Mutu — Rekapitulasi Menyeluruh EDOM"
+        sub="Ringkasan terstruktur dari capaian aspek pembelajaran, komentar mahasiswa, dan realisasi perkuliahan"
         action={
           <div className="t5-no-print" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="btn soft small" onClick={copyMarkdown}>
               <T5Icon name="file" /> {copied ? 'Tersalin!' : 'Salin Laporan'}
             </button>
-            <a className="btn soft small" href={exportUrl('laporan_ai', edom.semester)} download={`laporan_ai_edom_${edom.semester || '2025.2'}.md`}>
+            <a className="btn soft small" href={exportUrl('laporan_ai', edom.semester)} download={`ringkasan_mutu_edom_${edom.semester || '2025.2'}.md`}>
               <T5Icon name="download" /> Unduh (.md)
             </a>
             <button type="button" className="btn primary small" onClick={() => window.print()}>
@@ -2497,7 +2533,7 @@ function LaporanAiView({ edom, onJump }) {
         <div className="t5-ai-hero">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="t5-badge info">Ringkasan Eksekutif</span>
-            <small className="muted">Disusun langsung dari 12 CSV EDOM &amp; Excel Perkuliahan (lokal, tanpa API eksternal)</small>
+            <small className="muted">Disusun langsung dari rekap resmi EDOM &amp; Perkuliahan Jurusan TI UHO</small>
           </div>
           {execSummary.map((line, i) => (
             <p key={i}>{line}</p>
@@ -2719,7 +2755,7 @@ export function EdomStandaloneShell({ app, d, activeTab, onSelectTab, onSemester
               onEdomUpdate={onEdomUpdate}
             />
             <footer className="page-footer">
-              Sistem Monitoring Mahasiswa Teknik Informatika UHO · Topik 5 (EDOM)
+              Sistem Informasi Akademik Terpadu · Jurusan Teknik Informatika FT UHO
             </footer>
           </main>
         </div>

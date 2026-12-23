@@ -34,21 +34,22 @@ async def lifespan(app):
     from integration import init_integration
     init_integration()
     yield
-app=FastAPI(title='Sistem Cerdas Akademik TI UHO · 5 Topik',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+app=FastAPI(title='Sistem Informasi Akademik Terpadu TI UHO',lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 app.mount('/assets',StaticFiles(directory=ROOT/'frontend/dist/assets'),name='frontend-assets')
 env=Environment(loader=FileSystemLoader(ROOT/'templates'),autoescape=select_autoescape(['html']))
 ROLES={'admin':'Administrator','dosen':'Dosen PA','mahasiswa':'Mahasiswa','kajur':'Ketua Jurusan · Super Admin'}
 COMMON=[('pengaturan','Pengaturan','settings'),('panduan','Panduan','info')]
 NAV={
-'admin':[('dashboard','Dashboard Admin','dashboard'),('dosen','Dosen PA','users'),('mahasiswa','Seluruh Mahasiswa','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Pemantauan Bimbingan','message'),('prestasi','Kegiatan & Prestasi','book'),('konfirmasi','Konfirmasi Kajur','file'),('laporan','Laporan','file'),('pengguna','Manajemen Pengguna','users')]+COMMON,
-'dosen':[('dashboard','Dashboard','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Monitoring Akademik','chart'),('prediksi','Prediksi Kelulusan','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('prestasi','Verifikasi Prestasi','book'),('konfirmasi','Konfirmasi Kajur','file'),('laporan','Laporan','file')]+COMMON,
-'mahasiswa':[('dashboard','Dashboard','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Akademik','chart'),('prediksi','Prediksi Saya','cap'),('peringatan','Peringatan Dini','bell'),('bimbingan','Bimbingan Akademik','message'),('prestasi','Kegiatan & Prestasi','book'),('konfirmasi','Konfirmasi & PDF','file')]+COMMON,
+'admin':[('dashboard','Beranda Admin','dashboard'),('dosen','Rekap Dosen PA','users'),('mahasiswa','Data Mahasiswa','users'),('monitoring','Perkembangan Studi','chart'),('prediksi','Estimasi Kelulusan','cap'),('peringatan','Pusat Peringatan','bell'),('bimbingan','Pemantauan Bimbingan','message'),('prestasi','Kegiatan & Prestasi','book'),('konfirmasi','Pantau Kartu Bimbingan','file'),('laporan','Laporan Prodi','file'),('pengguna','Manajemen Pengguna','users')]+COMMON,
+'dosen':[('dashboard','Beranda','dashboard'),('mahasiswa','Mahasiswa Bimbingan','users'),('monitoring','Perkembangan Studi','chart'),('prediksi','Estimasi Kelulusan','cap'),('peringatan','Peringatan Mahasiswa','bell'),('bimbingan','Bimbingan Akademik','message'),('prestasi','Prestasi Mahasiswa PA','book'),('konfirmasi','Status Kartu 4 Sesi','file'),('laporan','Laporan','file')]+COMMON,
+'mahasiswa':[('dashboard','Beranda','dashboard'),('profil','Profil Saya','user'),('monitoring','Perkembangan Studi','chart'),('prediksi','Estimasi Studi Saya','cap'),('peringatan','Peringatan Saya','bell'),('bimbingan','Bimbingan Akademik','message'),('prestasi','Kegiatan & Prestasi','book'),('konfirmasi','Kartu Bimbingan','file')]+COMMON,
 'kajur':[]}
-for role in ('admin','dosen','mahasiswa'):
-    NAV[role].insert(2,('pa','Pengajuan PA','users'))
+NAV['admin'].insert(2,('pa','Pengajuan PA','users'))
+NAV['dosen'].insert(2,('pa','Persetujuan PA','users'))
+NAV['mahasiswa'].insert(2,('pa','Penasihat Akademik','users'))
 
-NAV['kajur']=[('dashboard','Dashboard Super Admin','dashboard')]+[(p,'Penetapan & Pengajuan PA' if p=='pa' else label,ic) for p,label,ic in NAV['admin'] if p not in ('dashboard','pengaturan','panduan')]+[('audit','Riwayat Perubahan','file')]+COMMON
+NAV['kajur']=[('dashboard','Beranda Kajur','dashboard')]+[(p,'Penetapan & Pengajuan PA' if p=='pa' else label,ic) for p,label,ic in NAV['admin'] if p not in ('dashboard','pengaturan','panduan')]+[('audit','Riwayat Audit Sistem','file'),('audit-model','Audit Metodologi & Model','database')]+COMMON
 
 from integration import NAV as INTEGRATED_NAV,PAGES as INTEGRATED_PAGES,payload as integrated_payload
 for role,items in INTEGRATED_NAV.items():NAV[role]+=items
@@ -470,7 +471,7 @@ async def add_achievement(req:Request):
         id=secrets.token_hex(12);c.execute('INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,evidence,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(id,u['ref'],'lokal-'+id,kind,category,level,result,semester,0,'Menunggu verifikasi','lokal',title,evidence,stamp()))
         if period:c.execute('INSERT INTO achievement_details(id,period) VALUES(?,?)',(id,period))
         audit(c,u,'Ajukan prestasi/kegiatan',id,None,{'jenis':kind,'status':'Menunggu verifikasi'})
-    flash(req,'Catatan dikirim. Hanya prestasi terverifikasi sampai semester 4 yang dapat menjadi fitur model.');return redirect('/prestasi')
+    flash(req,'Catatan dikirim. Prestasi kuliah terverifikasi hingga semester 4 otomatis diperhitungkan dalam estimasi kelulusan.');return redirect('/prestasi')
 @app.post('/prestasi/{aid}/detail')
 async def achievement_detail(req:Request,aid:str):
     u=need(req,'mahasiswa');f=await form(req)
@@ -600,6 +601,23 @@ async def submit_pa(req:Request):
     flash(req,'Pengajuan PA dikirim. PA tetap kosong sampai pihak tujuan menyetujui.')
     return redirect('/pa')
 
+@app.post('/pa/change-request')
+async def submit_pa_change(req:Request):
+    u=need(req,'mahasiswa');f=await form(req);advisor=text_field(f,'advisor',160);reason=text_field(f,'reason',450)
+    nim=u['ref']
+    with connect() as c:
+        lock_student(c,nim)
+        s=owned(c,u,nim)
+        if s['status_mahasiswa']!='aktif' or not s['pembimbing_akademik']:raise HTTPException(409,'Permohonan pindah PA hanya untuk mahasiswa aktif yang sudah memiliki PA.')
+        if s['pembimbing_akademik']==advisor:raise HTTPException(400,'Pilih dosen PA tujuan yang berbeda dari PA saat ini.')
+        if not c.execute("SELECT 1 FROM advisor_catalog WHERE name=?",(advisor,)).fetchone() or not c.execute("SELECT 1 FROM users WHERE role='dosen' AND ref=?",(advisor,)).fetchone():raise HTTPException(400,'Dosen tujuan tidak tersedia dengan akun aktif.')
+        if c.execute("SELECT 1 FROM pa_requests WHERE nim=? AND state='Menunggu'",(nim,)).fetchone():raise HTTPException(409,'Sudah ada permohonan PA yang menunggu keputusan.')
+        rid=secrets.token_hex(12)
+        c.execute("INSERT INTO pa_requests(id,nim,advisor,initiator,creator,state,reason,created) VALUES(?,?,?,?,?,'Menunggu',?,?)",(rid,nim,advisor,'mahasiswa',u['login'],'[Permohonan Pindah PA] '+reason,stamp()))
+        audit(c,u,'Ajukan pindah PA',rid,s['pembimbing_akademik'],{'pa_tujuan':advisor,'status':'Menunggu'},reason)
+    flash(req,'Permohonan pindah PA dikirim untuk ditinjau Ketua Jurusan.')
+    return redirect('/pa')
+
 @app.post('/pa/{rid}/decision')
 async def decide_pa(req:Request,rid:str):
     u=need(req,'mahasiswa','dosen','kajur');f=await form(req);action=str(f.get('action',''));note=text_field(f,'note',500,False)
@@ -608,15 +626,17 @@ async def decide_pa(req:Request,rid:str):
         r=c.execute('SELECT * FROM pa_requests WHERE id=?',(rid,)).fetchone()
         if not r:raise HTTPException(404)
         lock_student(c,r['nim']);r=c.execute('SELECT * FROM pa_requests WHERE id=?',(rid,)).fetchone()
+        is_transfer=str(r['reason'] or '').startswith('[Permohonan Pindah PA]')
         participant=(u['role']=='mahasiswa' and u['ref']==r['nim']) or (u['role']=='dosen' and u['ref']==r['advisor'])
         if not participant and u['role']!='kajur':raise HTTPException(404)
+        if is_transfer and u['role']!='kajur' and not (u['role']=='mahasiswa' and action=='cancel'):raise HTTPException(403,'Permohonan pindah PA hanya dapat disetujui atau ditolak oleh Ketua Jurusan.')
         if u['role']!='kajur':
             sender=u['role']==r['initiator']
             if (action=='cancel' and not sender) or (action!='cancel' and sender):raise HTTPException(403,'Hanya pihak penerima dapat menyetujui/menolak; pengirim dapat membatalkan.')
         if r['state']!='Menunggu':raise HTTPException(409,'Pengajuan sudah diputuskan.')
         s=student_rows(c,'WHERE nim=?',(r['nim'],))[0]
         if action=='approve':
-            if s['status_mahasiswa']!='aktif' or s['pembimbing_akademik']:raise HTTPException(409,'Mahasiswa bukan lagi aktif tanpa PA.')
+            if s['status_mahasiswa']!='aktif' or (s['pembimbing_akademik'] and not is_transfer):raise HTTPException(409,'Mahasiswa bukan lagi aktif tanpa PA.')
             source='Penetapan Kajur' if u['role']=='kajur' else 'Pengajuan disetujui'
             change_pa(c,u,s,r['advisor'],source,note or 'Persetujuan pihak tujuan',rid)
         state={'approve':'Disetujui','reject':'Ditolak','cancel':'Dibatalkan'}[action]
@@ -677,12 +697,13 @@ async def update_alert(req:Request,key:str):
 
 @app.post('/read-notifications')
 async def read_notifications(req:Request):
-    u=need(req);await form(req)
+    u=need(req);f=await form(req)
+    nxt=safe_next(f.get('next'))
     from react_contract import alerts_for
     with connect() as c:
         for a in alerts_for(c,u,scope(c,u),reminders):
             c.execute('INSERT INTO notification_reads(uid,alert_key,read_at) VALUES(?,?,?) ON CONFLICT(uid,alert_key) DO UPDATE SET read_at=excluded.read_at',(u['id'],a['id'],stamp()))
-    flash(req,'Peringatan yang tersedia telah ditandai dibaca.');return redirect('/notifikasi')
+    flash(req,'Peringatan yang tersedia telah ditandai dibaca.');return redirect(nxt or '/notifikasi')
 
 from topik1.router import create_topik1_router
 from topik4.router import router as topik4_router

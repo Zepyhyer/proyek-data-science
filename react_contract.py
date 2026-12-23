@@ -118,10 +118,24 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p=='prediksi':
         # Only scoped, active records and the model's inputs; never include private profile or notes.
         d['prediction_candidates']=[{k:x.get(k) for k in ('NIM','Nama_Mahasiswa','Angkatan','ipk_sem4','sks','Jml_MK_Mengulang','n_cuti','jumlah_prestasi')} for x in all_views if x['status_mahasiswa']=='aktif']
-    if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
-    elif u['role']=='mahasiswa' and raw:
+    if p in ('detail','profil') and (p=='detail' or raw):
+        nim_d=ctx['s']['nim'] if p=='detail' else raw[0]['nim']
+        if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
+        from topics_ui import ensure_topic_tables
+        ensure_topic_tables(c)
+        m3=c.execute("SELECT keyword_minat,kategori_utama,skor_kecocokan,top_keywords_json,sumber_input FROM topic3_minat WHERE nim=?",(nim_d,)).fetchone()
+        p3=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(nim_d,))]
+        from topik1.service import store
+        ta_st=store();ta_mon=[r for r in ta_st.scoped_monitor('admin','') if r['nim']==nim_d];ta_sub=ta_st.list_pengajuan('mahasiswa',nim_d)
+        d['detail_360']={
+            'minat':({**dict(m3),'top_keywords':json.loads(m3['top_keywords_json'] or '[]')} if m3 else None),
+            'prestasi_berkas':p3,
+            'ta_monitor':ta_mon[0] if ta_mon else None,
+            'ta_pengajuan':ta_sub[0] if ta_sub else None,
+        }
+    if u['role']=='mahasiswa' and raw:
         d['s']=all_views[0];d['chart']=chart(all_views);d['reminder']=reminder_fn(c,raw)[raw[0]['nim']]
-    if u['role'] in ('admin','kajur') and p in ('dashboard','prediksi','dosen','bimbingan'):
+    if u['role'] in ('admin','kajur') and p in ('dashboard','prediksi','dosen','bimbingan','laporan'):
         ranks=advisor_rank(all_views);q=req.query_params.get('advisor_q','').casefold()
         d['ranking']=[r for r in ranks if q in r['name'].casefold()]
         d['overall']=summary(all_views);d['cohort_summary']=[{'year':y,**summary([s for s in all_views if s['Angkatan']==y])} for y in sorted({s['Angkatan'] for s in all_views})]
@@ -135,13 +149,33 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
                 g=[s for s in all_views if s['Dosen_PA']==pa];a=[a for a in all_alerts if a['advisor']==pa and a.get('kind')=='akademik']
                 d['directory'].append({'name':pa,**summary(g),'open':sum(a1['status']!='Sudah ditindaklanjuti' for a1 in a),'done':sum(a1['status']=='Sudah ditindaklanjuti' for a1 in a),'notes':note_counts.get(pa,0),'accounts':int(pa in accounts)})
     alerts=alerts_for(c,u,raw,reminder_fn)
-    d['unread']=sum(a['unread'] for a in alerts)
+    d['unread']=sum(a['unread'] and a.get('urgent',True) for a in alerts)
+    d['urgent_total']=sum(a.get('urgent',True) for a in alerts)
+    d['info_total']=sum(not a.get('urgent',True) for a in alerts)
+    d['urgent_unread']=sum(a['unread'] and a.get('urgent',True) for a in alerts)
     from portal_services import cards
     if p in ('dashboard','profil','detail','peringatan','notifikasi'):d['topic_cards']=cards(u,alerts,c,raw)
+    if p=='dashboard':
+        from topics_ui import ensure_topic_tables
+        ensure_topic_tables(c)
+        from topik1.service import store
+        ta_store=store()
+        if u['role']=='mahasiswa':
+            has_minat=bool(c.execute("SELECT 1 FROM topic3_minat WHERE nim=? AND trim(keyword_minat)<>''",(u['ref'],)).fetchone())
+            edom_todo=c.execute("SELECT COUNT(*) FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE a.nim=? AND p.is_open=1 AND a.submitted=0",(u['ref'],)).fetchone()[0]
+            ta_rows=ta_store.scoped_monitor('mahasiswa',u['ref'])
+            ta_subs=ta_store.list_pengajuan('mahasiswa',u['ref'])
+            d['action_summary']={'minat_filled':has_minat,'edom_pending':edom_todo,'ta_stage':ta_rows[0]['tahap'] if ta_rows else None,'ta_submitted':bool(ta_subs)}
+        else:
+            t3_pending=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0] if u['role'] in ('admin','kajur') else c.execute("SELECT COUNT(*) FROM topic3_prestasi p JOIN students s ON s.nim=p.nim WHERE s.advisor=? AND p.status_verifikasi LIKE 'Menunggu%'",(u['ref'],)).fetchone()[0]
+            t2_pending=c.execute("SELECT COUNT(*) FROM achievements WHERE state='Menunggu verifikasi'").fetchone()[0] if u['role'] in ('admin','kajur') else c.execute("SELECT COUNT(*) FROM achievements a JOIN students s ON s.nim=a.nim WHERE s.advisor=? AND a.state='Menunggu verifikasi'",(u['ref'],)).fetchone()[0]
+            ta_pending=sum(1 for x in ta_store.list_pengajuan('admin' if u['role'] in ('admin','kajur') else u['role'],u['ref']) if str(x.get('status','')).lower() in ('menunggu','otomatis','diajukan'))
+            edom_open=c.execute("SELECT COUNT(*) FROM edom_periods WHERE is_open=1").fetchone()[0]
+            d['action_summary']={'prestasi_t3_pending':t3_pending,'prestasi_t2_pending':t2_pending,'ta_pending':ta_pending,'edom_open':edom_open}
     if p in ('dashboard','peringatan','notifikasi'):
-        q=req.query_params.get('q','').casefold();state=req.query_params.get('state','');topic=req.query_params.get('topic','');cohort=req.query_params.get('cohort','');priority=req.query_params.get('priority','');typ=req.query_params.get('type','')
+        q=req.query_params.get('q','').casefold();state=req.query_params.get('state','');topic=req.query_params.get('topic','');cohort=req.query_params.get('cohort','');priority=req.query_params.get('priority','');typ=req.query_params.get('type','');scope_kind=req.query_params.get('scope','');only_unread=req.query_params.get('unread','')=='1'
         d['alert_types']=sorted({a['type'] for a in alerts})
-        a=[a for a in alerts if (not q or q in (a['nim']+' '+a['name']).casefold()) and (not state or a['status']==state) and (not topic or str(a['topic'])==topic) and (not cohort or str(a.get('cohort'))==cohort) and (not priority or a['priority']==priority) and (not typ or a['type']==typ)]
+        a=[a for a in alerts if (not q or q in (a['nim']+' '+a['name']).casefold()) and (not state or a['status']==state) and (not topic or str(a['topic'])==topic) and (not cohort or str(a.get('cohort'))==cohort) and (not priority or a['priority']==priority) and (not typ or a['type']==typ) and (not scope_kind or (scope_kind=='info' and not a.get('urgent',True)) or (scope_kind=='action' and a.get('urgent',True))) and (not only_unread or a['unread'])]
         try:pg=max(1,int(req.query_params.get('p',1)))
         except ValueError:pg=1
         pages=max(1,math.ceil(len(a)/18));pg=min(pg,pages);d['alerts']=a[:5] if p=='dashboard' else a[(pg-1)*18:pg*18];d['alert_pages']=1 if p=='dashboard' else pages;d['ap']=pg
@@ -153,7 +187,18 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         d['history']=notes_for(u,c,ctx['s']['nim'] if p=='detail' else None)
     if p=='bimbingan' and u['role']=='dosen':d['allrows']=[{'NIM':s['NIM'],'Nama_Mahasiswa':s['Nama_Mahasiswa']} for s in all_views]
     if p=='profil' and u['role']=='mahasiswa':d['profile_achievements']=[{k:a.get(k) for k in ('id','kind','category','level','title','detail_title','detail_state','illustrative_title','result','semester','period','state')} for a in ctx.get('profile_achievements',[])]
-    if p=='prestasi':d['achievements']=strip_records(ctx.get('achievements',[]))
+    if p=='prestasi':
+        d['achievements']=strip_records(ctx.get('achievements',[]))
+        from topics_ui import ensure_topic_tables
+        ensure_topic_tables(c)
+        if u['role']=='mahasiswa':
+            from topics_ui import build_topic3_student_context
+            d['topic3']=build_topic3_student_context(c,u['ref'])
+            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(u['ref'],))]
+        elif u['role']=='dosen':
+            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p JOIN students s ON s.nim=p.nim LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE s.advisor=? ORDER BY p.id DESC",(u['ref'],))]
+        else:
+            d['topic3_prestasi_pending']=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
     if p=='pa':d['pa_requests']=strip_records(ctx.get('pa_requests',[]))
     if p=='pengguna' and ctx.get('accounts'):d['accounts']=[{**a,'name':next((s['Nama_Mahasiswa'] for s in all_views if s['NIM']==a['ref']),a['ref'])} for a in ctx['accounts']]
     return d

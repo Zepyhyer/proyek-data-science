@@ -104,4 +104,80 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
     assert row['semester'] == 3
     admin_row = next(x for x in admin.get('/api/prestasi-detail').json()['topic3_prestasi']['rows'] if x['nama_kegiatan'] == 'GEMASTIK UX Test')
     assert admin_row['semester'] == 3
-    print('PASS Topik 3 semester field exposed for student & admin/kajur')
+    st_p2 = st.get('/api/prestasi').json()
+    assert any(x['nama_kegiatan'] == 'GEMASTIK UX Test' for x in st_p2.get('topic3_prestasi_items', []))
+    ad_p2 = admin.get('/api/prestasi').json()
+    assert ad_p2.get('topic3_prestasi_pending', 0) >= 1
+    rd = st.post('/api/read-notifications', data={'csrf': sc, 'next': '/peringatan'}, follow_redirects=True)
+    assert rd.status_code == 200 and rd.json()['page'] == 'peringatan'
+    print('PASS Topik 3 semester field & unified prestasi / notification flow')
+
+    # 7. Kajur-only /audit-model, 360 student detail, and urgent vs info alerts split
+    with TestClient(app.app, base_url='http://localhost') as kajur:
+        login(kajur, 'kajur', creds['kajur'][0])
+        assert kajur.get('/api/audit-model').status_code == 200
+        assert admin.get('/api/audit-model').status_code in (403, 404)
+        assert dosen.get('/api/audit-model').status_code in (403, 404)
+        assert st.get('/api/audit-model').status_code in (403, 404)
+        d360 = kajur.get('/api/detail/E1E124001').json().get('detail_360') or {}
+        assert 'minat' in d360 and 'prestasi_berkas' in d360 and d360['minat'] is not None
+        p_all = admin.get('/api/peringatan').json()
+        p_action = admin.get('/api/peringatan?scope=action').json()
+        p_info = admin.get('/api/peringatan?scope=info').json()
+        assert p_all['unread'] == p_all['urgent_unread']
+        assert all(x['urgent'] for x in p_action['alerts'])
+        assert all(not x['urgent'] for x in p_info['alerts'])
+        assert p_all['urgent_total'] < (p_all['urgent_total'] + p_all['info_total'])
+        print('PASS Kajur-only audit-model, 360 detail, and urgent vs info notification split')
+
+        # 8. University academic workflows: TA pending isolation, similarity metadata, duplicate guard, stage transition, semester limit, PA transfer
+        # 8a. Future semester rejected for cohort 2024 on prestasi-bukti/lapor
+        r_fut = st.post('/api/prestasi-bukti/lapor', data={
+            'csrf': sc, 'semester': '18', 'no_hp': '085241001001',
+            'jenjang_prestasi': 'Saat Kuliah', 'jenis_prestasi': 'Akademik', 'tingkat': 'Nasional',
+            'nama_kegiatan': 'Future Sem Test', 'tempat_pelaksanaan': 'Kendari',
+            'waktu_kegiatan': '2026-10-01', 'prestasi_diraih': 'Juara 1', 'nama_pembimbing': lect_name,
+        })
+        assert r_fut.status_code == 400
+        # 8b. Admin prestasi-bukti verify marks 'Terverifikasi Admin Prodi' instead of Kajur
+        r_ver_adm = admin.post(f"/api/prestasi-bukti/{row['id']}/verify", data={'csrf': ac, 'status': 'Terverifikasi Kajur', 'catatan': 'Berkas lengkap'}, follow_redirects=True)
+        assert r_ver_adm.status_code == 200
+        chk_row = next(x for x in admin.get('/api/prestasi-detail').json()['topic3_prestasi']['rows'] if x['id'] == row['id'])
+        assert chk_row['status_verifikasi'] == 'Terverifikasi Admin Prodi'
+
+        # 8c. TA submission: pending Otomatis doesn't inflate exam_candidates, duplicate rejected, similarity recorded, Admin sets Ditetapkan -> enters exam_candidates & Dosen ACC works
+        r_ta = st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Sistem Deteksi Penyakit Daun Kakao Berbasis Deep Learning', 'abstrak': 'CNN untuk klasifikasi', 'kbk': 'KCV'})
+        assert r_ta.status_code == 200
+        ta_item = r_ta.json()['item']
+        assert ta_item['status'] == 'Otomatis' and ta_item.get('kemiripan_skor') is not None
+        assert st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Judul Kedua Saat Masih Aktif', 'abstrak': '', 'kbk': 'KCV'}).status_code == 400
+        cands_before = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
+        assert 'E1E124001' not in cands_before
+        r_tetap = admin.post(f"/api/topik1/pengajuan/{ta_item['id']}/tetapkan", headers={'x-csrf-token': ac}, json={'p1': ta_item['p1_key'], 'p2': ta_item['p2_key'], 'catatan': 'Disahkan Prodi'})
+        assert r_tetap.status_code == 200 and r_tetap.json()['item']['status'] == 'Ditetapkan'
+        cands_after = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
+        assert 'E1E124001' in cands_after
+        kc = kajur.get('/api/dashboard').json()['csrf']
+        r_acc = kajur.post(f"/api/topik1/pengajuan/{ta_item['id']}/acc-pembimbing", headers={'x-csrf-token': kc}, json={})
+        assert r_acc.status_code == 200 and r_acc.json()['item']['acc_pembimbing'] is True
+
+        # 8d. Monitoring stage transition (Proposal -> Hasil -> Skripsi)
+        mon_row = next(r for r in admin.get('/api/topik1/monitoring').json()['rows'] if r['tahap'] != 'Wisuda')
+        r_stg = admin.post(f"/api/topik1/monitoring/{mon_row['nim']}/tahap", headers={'x-csrf-token': ac}, json={'tahap': 'Hasil'})
+        assert r_stg.status_code == 200 and r_stg.json()['result']['tahap'] == 'Hasil'
+
+        # 8e. PA change request (student with PA -> Kajur approves transfer)
+        pa_cur = st.get('/api/pa').json()['current']
+        if pa_cur and pa_cur.get('pembimbing_akademik'):
+            other_pa = next(x['name'] for x in st.get('/api/pa').json()['available'] if x['name'] != pa_cur['pembimbing_akademik'])
+            r_tr = st.post('/api/pa/change-request', data={'csrf': sc, 'advisor': other_pa, 'reason': 'Pindah bidang riset'}, follow_redirects=True)
+            assert r_tr.status_code == 200
+            tr_id = st.get('/api/pa').json()['pa_requests'][0]['id']
+            assert dosen.post(f'/api/pa/{tr_id}/decision', data={'csrf': dc, 'action': 'approve'}).status_code in (403, 404)
+            assert kajur.post(f'/api/pa/{tr_id}/decision', data={'csrf': kc, 'action': 'approve', 'note': 'Disetujui Kajur'}, follow_redirects=True).status_code == 200
+            assert st.get('/api/pa').json()['current']['pembimbing_akademik'] == other_pa
+
+        # 8f. EDOM /edom/data includes live portal_aggregates / portal_periods
+        ed_json = admin.get('/api/edom/data').json()
+        assert 'portal_aggregates' in ed_json and 'portal_periods' in ed_json
+        print('PASS university academic workflow rules (TA pending/ACC/stages, semester guard, PA transfer, live EDOM)')

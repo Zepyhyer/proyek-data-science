@@ -5,6 +5,7 @@ Membaca 8 file CSV hasil analisis EDOM dari folder data/ tanpa mengubah file asl
 from __future__ import annotations
 
 import csv
+from functools import lru_cache
 import re
 import xml.etree.ElementTree as ET
 import zipfile
@@ -93,6 +94,7 @@ def list_semesters() -> list[dict]:
             "is_default": code == DEFAULT_SEMESTER,
             "csv_count": csv_count,
             "csv_total": len(CSV_FILES),
+            "perkuliahan_available": resolve_data_file(PERKULIAHAN_XLSX, code).is_file(),
         })
     return items
 
@@ -368,7 +370,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
     return {
         "available": True,
         "filename": PERKULIAHAN_XLSX,
-        "semester": "Ganjil 2026/2027",
+        "semester": format_semester_label(semester),
         "summary": {
             "total_mk": len(unique_mk),
             "total_kelas": n_kelas,
@@ -401,9 +403,14 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
     }
 
 
-def load_edom_data(semester: str | None = None) -> dict:
-    """Load all Topik 5 EDOM CSV datasets for a given semester (YYYY.1 / YYYY.2) and compute summaries."""
-    sem_code = validate_semester_code(semester)
+def clear_edom_cache() -> None:
+    """Reset in-memory cache of loaded EDOM semester datasets after upload/update."""
+    _load_edom_data_cached.cache_clear()
+
+
+@lru_cache(maxsize=8)
+def _load_edom_data_cached(sem_code: str) -> dict:
+    """Load all Topik 5 EDOM CSV datasets for a validated semester (YYYY.1 / YYYY.2) and compute summaries."""
     file_status = [
         {"key": k, "filename": fn, "exists": resolve_data_file(fn, sem_code).is_file()}
         for k, fn in CSV_FILES.items()
@@ -426,11 +433,12 @@ def load_edom_data(semester: str | None = None) -> dict:
 
     aspek = []
     for r in _read_csv(CSV_FILES["hasil_per_aspek"], sem_code):
+        rata = _to_float(r.get("rata_rata"))
         aspek.append({
             "pertanyaan": r.get("pertanyaan", ""),
             "teks_pertanyaan": r.get("teks_pertanyaan", ""),
             "n_jawaban": _to_int(r.get("n_jawaban")),
-            "rata_rata": _to_float(r.get("rata_rata")),
+            "rata_rata": rata,
             "ci_bawah": _to_float(r.get("ci_bawah")),
             "ci_atas": _to_float(r.get("ci_atas")),
             "median": _to_float(r.get("median")),
@@ -438,10 +446,13 @@ def load_edom_data(semester: str | None = None) -> dict:
             "persen_nilai_5": _to_float(r.get("persen_nilai_5")),
             "persen_nilai_4_5": _to_float(r.get("persen_nilai_4_5")),
             "persen_nilai_1_3": _to_float(r.get("persen_nilai_1_3")),
-            "predikat": r.get("predikat", ""),
+            "predikat": (r.get("predikat") or "").strip() or _predikat(rata),
             "peringkat_aspek": _to_int(r.get("peringkat_aspek")),
         })
-    aspek.sort(key=lambda x: x["peringkat_aspek"] if x["peringkat_aspek"] is not None else 999)
+    def _q_order(item):
+        m = re.search(r"(\d+)", str(item.get("pertanyaan") or ""))
+        return (int(m.group(1)) if m else 999, item.get("peringkat_aspek") or 999)
+    aspek.sort(key=_q_order)
 
     dimensi = []
     for r in _read_csv(CSV_FILES["hasil_per_dimensi"], sem_code):
@@ -577,14 +588,20 @@ def load_edom_data(semester: str | None = None) -> dict:
             "status_data": r.get("status_data", ""),
         })
 
-    # Rank activity: courses taught (jumlah_mk), then total evaluations (n_isian), then unique students, then rating
+    # Rank activity (courses & responses) AND quality score (Memadai n>=5 first, then mean score)
     dosen_by_activity = sorted(
         dosen,
         key=lambda x: (-(x["jumlah_mk"] or 0), -(x["n_isian"] or 0), -(x["n_mahasiswa"] or 0), -(x["rata_rata"] or 0)),
     )
     for idx, d in enumerate(dosen_by_activity, 1):
         d["peringkat_aktif"] = idx
-    dosen = dosen_by_activity
+    dosen_by_score = sorted(
+        dosen,
+        key=lambda x: (0 if x.get("status_data") == "Memadai" else 1, -(x["rata_rata"] or 0), -(x["n_isian"] or 0), (x["dosen"] or "").lower()),
+    )
+    for idx, d in enumerate(dosen_by_score, 1):
+        d["peringkat_skor"] = idx
+    dosen = dosen_by_score
 
     # --- Per Mata Kuliah ---
     mata_kuliah = []
@@ -645,7 +662,7 @@ def load_edom_data(semester: str | None = None) -> dict:
 
     # Highlights for lecturers
     dosen_memadai = [d for d in dosen if d.get("status_data") == "Memadai"]
-    dosen_paling_aktif = dosen[0] if dosen else None
+    dosen_paling_aktif = dosen_by_activity[0] if dosen_by_activity else None
     dosen_isian_terbanyak = max(dosen, key=lambda x: x["n_isian"] or 0) if dosen else None
     dosen_skor_tertinggi = max(dosen_memadai, key=lambda x: x["rata_rata"] or 0) if dosen_memadai else None
 
@@ -657,11 +674,11 @@ def load_edom_data(semester: str | None = None) -> dict:
         else None
     )
     n_responden = max((a["n_jawaban"] or 0 for a in aspek), default=0)
-    aspek_tertinggi = aspek[0] if aspek else None
-    aspek_terendah = aspek[-1] if aspek else None
+    aspek_tertinggi = min(aspek, key=lambda x: (x["peringkat_aspek"] if x["peringkat_aspek"] is not None else 999, -(x["rata_rata"] or 0))) if aspek else None
+    aspek_terendah = max(aspek, key=lambda x: (x["peringkat_aspek"] if x["peringkat_aspek"] is not None else -1, -(x["rata_rata"] or 0))) if aspek else None
 
-    dimensi_tertinggi = dimensi[0] if dimensi else None
-    dimensi_terendah = dimensi[-1] if dimensi else None
+    dimensi_tertinggi = max(dimensi, key=lambda x: x["rata_rata"] or 0) if dimensi else None
+    dimensi_terendah = min(dimensi, key=lambda x: x["rata_rata"] or 99) if dimensi else None
 
     total_tema_komentar = sum(t["jumlah_komentar"] or 0 for t in tema_keluhan)
     total_prioritas_tinggi = sum(t["prioritas_tinggi"] or 0 for t in tema_keluhan)
@@ -740,6 +757,12 @@ def load_edom_data(semester: str | None = None) -> dict:
     return payload
 
 
+def load_edom_data(semester: str | None = None) -> dict:
+    """Load all Topik 5 EDOM CSV datasets for a given semester (with safe top-level copy of cached dict)."""
+    sem_code = validate_semester_code(semester)
+    return dict(_load_edom_data_cached(sem_code))
+
+
 def _fmt_id(val, dec: int = 2) -> str:
     if val is None:
         return "—"
@@ -784,7 +807,7 @@ def build_laporan_ai(data: dict) -> dict:
     ]
     if perk.get("available"):
         exec_lines.append(
-            f"Dari sisi realisasi perkuliahan ({perk.get('semester', 'Ganjil 2026/2027')}), tercatat {perk_sum.get('total_pertemuan', 0)} pertemuan tatap muka ({perk_sum.get('total_offline', 0)} Offline / {_fmt_id(perk_sum.get('persen_offline'), 1)}% dan {perk_sum.get('total_online', 0)} Online / {_fmt_id(perk_sum.get('persen_online'), 1)}%) pada {perk_sum.get('total_kelas', 0)} kelas ({perk_sum.get('total_mk', 0)} mata kuliah), dengan capaian UTS {_fmt_id(perk_sum.get('persen_uts'), 1)}% dan UAS {_fmt_id(perk_sum.get('persen_uas'), 1)}%."
+            f"Dari sisi realisasi perkuliahan ({perk.get('semester') or sem_label}), tercatat {perk_sum.get('total_pertemuan', 0)} pertemuan tatap muka ({perk_sum.get('total_offline', 0)} Offline / {_fmt_id(perk_sum.get('persen_offline'), 1)}% dan {perk_sum.get('total_online', 0)} Online / {_fmt_id(perk_sum.get('persen_online'), 1)}%) pada {perk_sum.get('total_kelas', 0)} kelas ({perk_sum.get('total_mk', 0)} mata kuliah), dengan capaian UTS {_fmt_id(perk_sum.get('persen_uts'), 1)}% dan UAS {_fmt_id(perk_sum.get('persen_uas'), 1)}%."
         )
 
     sections = []
@@ -886,18 +909,6 @@ def build_laporan_ai(data: dict) -> dict:
         "title": "4. Topik Komentar & Tema Saran/Keluhan",
         "badge": f"{sum_d.get('jumlah_komentar', 0)} Komentar · {sum_d.get('total_prioritas_tinggi', 0)} Prioritas Tinggi",
         "bullets": kualitatif_bullets,
-    })
-
-    # 5. Validitas Model
-    model_bullets = [
-        f"Model clustering menggunakan embedding {model.get('model_embedding', '—')} dan algoritma {model.get('algoritma', 'KMeans')} (K={model.get('k', '—')}, seed={model.get('seed', '—')}).",
-        f"Skor Silhouette Cosine sebesar {_fmt_id(model.get('silhouette_cosine'), 4)} dengan rata-rata Adjusted Rand Index (ARI) antar seed sebesar {_fmt_id(model.get('ari_rata_rata_antar_seed'), 4)} — menunjukkan pengelompokan topik sangat konsisten dan stabil.",
-    ]
-    sections.append({
-        "id": "model",
-        "title": "5. Keandalan Model Analisis Teks",
-        "badge": f"ARI {_fmt_id(model.get('ari_rata_rata_antar_seed'), 3)}",
-        "bullets": model_bullets,
     })
 
     # Rekomendasi Tindak Lanjut

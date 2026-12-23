@@ -158,6 +158,24 @@ def ensure_pengajuan_table(c):
     c.execute(_HISTORY_SQL)
     c.execute(_KELULUSAN_SQL)
     c.execute(_JADWAL_SQL)
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_pengajuan_meta (
+            pengajuan_id INTEGER PRIMARY KEY,
+            kemiripan_skor REAL,
+            kemiripan_status TEXT NOT NULL DEFAULT '',
+            acc_pembimbing INTEGER NOT NULL DEFAULT 0,
+            acc_oleh TEXT NOT NULL DEFAULT '',
+            acc_at TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_tahap_override (
+            nim TEXT PRIMARY KEY,
+            tahap TEXT NOT NULL,
+            updated_by TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )"""
+    )
     cols_p = _table_columns(c, "topik1_pengajuan")
     for col in ("penguji_keys", "penguji_nama"):
         if col not in cols_p:
@@ -474,9 +492,9 @@ class Store:
                 if p2k != p1k:
                     delta_lulus[p2k] += 1
 
-        # 2. Tambah beban dari pengajuan baru yang aktif (bukan Ditolak & belum lulus)
+        # 2. Tambah beban dari pengajuan judul yang SUDAH ditetapkan resmi oleh Prodi (belum lulus)
         for item in subs:
-            if item.get("status") == "Ditolak":
+            if item.get("status") != "Ditetapkan":
                 continue
             nim_std = norm_nim(item.get("nim"))
             if nim_std in grad:
@@ -607,7 +625,18 @@ class Store:
         by_pid = {}
         for r in c.execute("SELECT * FROM topik1_riwayat ORDER BY id DESC").fetchall():
             by_pid.setdefault(r["pengajuan_id"], []).append(dict(r))
-        return [self._format_item(item, by_pid.get(item["id"], [])) for item in items]
+        metas = {r["pengajuan_id"]: dict(r) for r in c.execute("SELECT * FROM topik1_pengajuan_meta").fetchall()}
+        for item in items:
+            m = metas.get(item["id"], {})
+            item.update({
+                "kemiripan_skor": m.get("kemiripan_skor"),
+                "kemiripan_status": m.get("kemiripan_status") or "",
+                "acc_pembimbing": bool(m.get("acc_pembimbing")),
+                "acc_oleh": m.get("acc_oleh") or "",
+                "acc_at": m.get("acc_at") or "",
+            })
+            self._format_item(item, by_pid.get(item["id"], []))
+        return items
 
     def list_pengajuan(self, role, ref):
         with connect() as c:
@@ -649,9 +678,36 @@ class Store:
         if kbk and kbk not in set(self.engine.groups):
             raise ValueError("Bidang keahlian (KBK) tidak dikenal.")
 
-        if norm_nim(nim) in self.graduated_map():raise ValueError("Mahasiswa telah lulus.")
-        picked = self._auto_pick(judul, abstrak, kbk)
+        if norm_nim(nim) in self.graduated_map():
+            raise ValueError("Mahasiswa telah lulus dan tidak dapat mengajukan judul TA.")
         nim_std, nama, angkatan, pa = self._student_meta(nim)
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            st_row = c.execute("SELECT data FROM students WHERE nim=?", (norm_nim(nim_std),)).fetchone()
+            if st_row:
+                st_data = json.loads(st_row["data"])
+                if str(st_data.get("status_mahasiswa", "aktif")).lower() != "aktif":
+                    raise ValueError("Hanya mahasiswa berstatus aktif yang dapat mengajukan judul Tugas Akhir.")
+            active_sub = c.execute(
+                "SELECT id, status FROM topik1_pengajuan WHERE nim=? AND status IN ('Otomatis','Menunggu','Ditetapkan')",
+                (norm_nim(nim_std),),
+            ).fetchone()
+            if active_sub:
+                raise ValueError(
+                    "Anda masih memiliki pengajuan judul aktif. Batalkan pengajuan menunggu atau selesaikan pengajuan yang sudah ditetapkan."
+                )
+        picked = self._auto_pick(judul, abstrak, kbk)
+        sim_skor = None
+        sim_status = ""
+        try:
+            from topik4.router import _get_services
+            _, sim_svc = _get_services()
+            sim_res = sim_svc.check_similarity(judul=judul, abstrak=abstrak, top_k=1)
+            top_hit = (sim_res.get("hasil") or [{}])[0]
+            sim_skor = round(float(top_hit.get("skor_utama") or 0.0), 1) if top_hit else 0.0
+            sim_status = str(sim_res.get("status_keseluruhan") or "")
+        except Exception:
+            pass
         ts = now_iso()
         with connect() as c:
             ensure_pengajuan_table(c)
@@ -689,6 +745,11 @@ class Store:
                     (norm_nim(nim_std),),
                 ).fetchone()
             )
+            if sim_skor is not None or sim_status:
+                c.execute(
+                    "INSERT INTO topik1_pengajuan_meta(pengajuan_id, kemiripan_skor, kemiripan_status) VALUES(?,?,?) ON CONFLICT(pengajuan_id) DO UPDATE SET kemiripan_skor=excluded.kemiripan_skor, kemiripan_status=excluded.kemiripan_status",
+                    (row["id"], sim_skor, sim_status),
+                )
             c.execute(
                 """INSERT INTO topik1_riwayat
                 (pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at)
@@ -887,10 +948,64 @@ class Store:
             self._attach_history(c, [updated])
         return updated
 
+    def acc_pembimbing_pengajuan(self, pid, dosen_ref, role="dosen"):
+        ts = now_iso()
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            row = c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone()
+            if not row:
+                raise ValueError("Pengajuan judul tidak ditemukan.")
+            if row["status"] != "Ditetapkan":
+                raise ValueError("Persetujuan ujian hanya untuk judul TA yang sudah disahkan Prodi.")
+            if role != "kajur":
+                dk = self.dosen_key(dosen_ref)
+                is_p1 = bool(dk and row["p1_key"] == dk) or self.is_person(row["p1_nama"], dk, tokens(dosen_ref))
+                is_p2 = bool(dk and row["p2_key"] == dk) or self.is_person(row["p2_nama"], dk, tokens(dosen_ref))
+                if not (is_p1 or is_p2):
+                    raise PermissionError("Hanya Pembimbing 1 atau Pembimbing 2 yang berhak memberi ACC kelayakan ujian.")
+            c.execute(
+                "INSERT INTO topik1_pengajuan_meta(pengajuan_id, acc_pembimbing, acc_oleh, acc_at) VALUES(?,1,?,?) "
+                "ON CONFLICT(pengajuan_id) DO UPDATE SET acc_pembimbing=1, acc_oleh=excluded.acc_oleh, acc_at=excluded.acc_at",
+                (pid, dosen_ref, ts),
+            )
+            c.execute(
+                "INSERT INTO topik1_riwayat(pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (pid, "ACC Ujian", row["p1_nama"], row["p2_nama"], row["penguji_nama"], row["p1_nama"], row["p2_nama"], row["penguji_nama"], "Pembimbing menyetujui kelayakan ujian Proposal.", dosen_ref, ts),
+            )
+            updated = dict(c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone())
+            self._attach_history(c, [updated])
+        return updated
+
+    def set_tahap(self, nim, tahap, actor):
+        allowed = ("Belum Proposal", "Proposal", "Hasil", "Skripsi")
+        if tahap not in allowed:
+            raise ValueError(f"Tahap harus salah satu dari: {', '.join(allowed)}.")
+        nim_std = norm_nim(nim)
+        row = self.monitor_by_nim.get(nim_std)
+        if not row:
+            sub = next((s for s in self.list_pengajuan("admin", "") if norm_nim(s.get("nim")) == nim_std and s.get("status") == "Ditetapkan"), None)
+            if not sub:
+                raise ValueError("Data mahasiswa pada Monitoring TA tidak ditemukan.")
+            row = {"nama": sub.get("nama") or nim_std}
+        ts = now_iso()
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            c.execute(
+                "INSERT INTO topik1_tahap_override(nim, tahap, updated_by, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(nim) DO UPDATE SET tahap=excluded.tahap, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                (nim_std, tahap, actor, ts),
+            )
+        return dict(nim=nim_std, nama=row["nama"], tahap=tahap, updated_at=ts)
+
     # ------------------------------------------------------------------ data
-    def student_view(self, row, grad=None):
+    def student_view(self, row, grad=None, stage_overrides=None):
         out = dict(row)
         nim_std = norm_nim(row.get("nim"))
+        if stage_overrides and nim_std in stage_overrides and out.get("tahap") not in ("Wisuda", "DO"):
+            out["tahap"] = stage_overrides[nim_std]
+            if out.get("kategori") in ("Belum Proposal", "Lulus"):
+                out["kategori"] = "Dalam Batas Wajar"
         ginfo = (grad or {}).get(nim_std)
         if ginfo and out.get("tahap") not in ("Wisuda","DO"):
             out["tahap"] = "Wisuda"
@@ -916,27 +1031,59 @@ class Store:
     def scoped_monitor(self, role, ref):
         """Baris monitoring sesuai role. Admin: semua, dosen: PA/P1/P2, mahasiswa: diri sendiri."""
         with connect() as c:
+            ensure_pengajuan_table(c)
             shared={norm_nim(r["nim"]):dict(r) for r in c.execute("SELECT nim,cohort,advisor,data FROM students")}
+            stage_overrides={norm_nim(r["nim"]):r["tahap"] for r in c.execute("SELECT nim,tahap FROM topik1_tahap_override").fetchall()}
         rows=[]
+        seen_nims=set()
         for original in self.d["monitor"]:
-            r=dict(original); ident=shared.get(norm_nim(r["nim"]))
+            r=dict(original); nim_std=norm_nim(r["nim"]); seen_nims.add(nim_std); ident=shared.get(nim_std)
             if ident:
                 raw=json.loads(ident['data'])
                 r.update(nama=raw["nama_mahasiswa"],angkatan=str(ident["cohort"]),pa=ident["advisor"] or "")
                 if raw.get('status_mahasiswa')=='do':r.update(tahap='DO',kategori='DO')
             rows.append(r)
+        for s in self.list_pengajuan("admin", ""):
+            if s.get("status") != "Ditetapkan":
+                continue
+            nim_std = norm_nim(s.get("nim"))
+            if not nim_std or nim_std in seen_nims:
+                continue
+            seen_nims.add(nim_std)
+            ident = shared.get(nim_std)
+            raw = json.loads(ident["data"]) if ident else {}
+            st_mhs = raw.get("status_mahasiswa")
+            hari_val = 0
+            try:
+                ts_ref = str(s.get("updated_at") or s.get("created_at") or "")[:19]
+                if ts_ref:
+                    hari_val = max(0, (datetime.now() - datetime.fromisoformat(ts_ref)).days)
+            except Exception:
+                hari_val = 0
+            rows.append(dict(
+                nim=nim_std,
+                nama=raw.get("nama_mahasiswa") or s.get("nama") or nim_std,
+                hp=raw.get("no_hp") or "",
+                angkatan=str(ident["cohort"]) if ident else str(s.get("angkatan") or ""),
+                pa=(ident["advisor"] or "") if ident else "",
+                tahap="DO" if st_mhs == "do" else "Proposal",
+                hari=hari_val,
+                kategori="DO" if st_mhs == "do" else "Dalam Batas Wajar",
+                P1=s.get("p1_nama") or "",
+                P2=s.get("p2_nama") or "",
+            ))
         grad = self.graduated_map()
         if role == "admin":
-            return [self.student_view(r, grad) | {"peran": []} for r in rows]
+            return [self.student_view(r, grad, stage_overrides) | {"peran": []} for r in rows]
         if role == "mahasiswa":
             r = next((x for x in rows if norm_nim(x["nim"])==norm_nim(ref)),None)
-            return [self.student_view(r, grad) | {"peran": []}] if r else []
+            return [self.student_view(r, grad, stage_overrides) | {"peran": []}] if r else []
         key, t = self.dosen_key(ref), tokens(ref)
         out = []
         for r in rows:
             peran = self.monitor_roles(r, key, t)
             if peran:
-                out.append(self.student_view(r, grad) | {"peran": peran})
+                out.append(self.student_view(r, grad, stage_overrides) | {"peran": peran})
         return out
 
     # ------------------------------------------------------------ jadwal admin
@@ -1000,9 +1147,9 @@ class Store:
         out = []
         seen_ids = set()
 
-        # 1. Pengajuan baru yang aktif (bukan Ditolak & belum lulus) dan sudah punya P1/P2/Penguji
+        # 1. Pengajuan baru yang SUDAH ditetapkan resmi oleh Prodi (belum lulus) dan punya P1/P2/Penguji
         for s in subs:
-            if s.get("status") == "Ditolak":
+            if s.get("status") != "Ditetapkan":
                 continue
             nim_std = norm_nim(s.get("nim"))
             if nim_std in grad:

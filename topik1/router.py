@@ -120,6 +120,32 @@ def create_topik1_router(user, csrf):
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 
+    @router.post("/pengajuan/{pid}/acc-pembimbing")
+    async def post_acc_pembimbing(req: Request, pid: int):
+        u, st = current(req, {"dosen", "admin"})
+        await read_json_csrf(req)
+        actual = u.get("actual_role") or u["role"]
+        try:
+            updated = st.acc_pembimbing_pengajuan(pid, u["ref"], actual)
+            return JSONResponse(dict(item=updated, items=st.list_pengajuan(u["role"], u["ref"])))
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+    @router.post("/monitoring/{nim}/tahap")
+    async def post_monitoring_tahap(req: Request, nim: str):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        tahap = str(body.get("tahap") or "").strip()
+        actor = "Ketua Jurusan" if u.get("actual_role") == "kajur" else "Administrator"
+        try:
+            res = st.set_tahap(nim, tahap, actor)
+            rows = st.scoped_monitor("admin", u["ref"])
+            return JSONResponse(dict(result=res, rows=rows, stats=st.stats(rows)))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
     @router.post("/monitoring/{nim}/lulus")
     async def post_monitoring_lulus(req: Request, nim: str):
         u, st = current(req, {"admin"})

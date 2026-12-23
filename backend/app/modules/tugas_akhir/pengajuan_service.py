@@ -112,7 +112,21 @@ class PengajuanMixin:
                 item = dict(r)
                 item["bimbingan_saya"] = bool(role == "dosen" and self.is_person(item.get("pa"), key, t))
                 out.append(item)
-            return self._attach_history(c, out)
+            formatted = self._attach_history(c, out)
+            if role == "mahasiswa":
+                for item in formatted:
+                    if item.get("status") != "Ditetapkan":
+                        item.update({
+                            "p1_key": "",
+                            "p1_nama": "",
+                            "p2_key": "",
+                            "p2_nama": "",
+                            "penguji_keys": "[]",
+                            "penguji_nama": "",
+                            "penguji_keys_list": [],
+                            "penguji_list": [],
+                        })
+            return formatted
 
     def count_pengajuan_otomatis(self):
         with connect() as c:
@@ -153,7 +167,7 @@ class PengajuanMixin:
                 raise ValueError(
                     "Anda masih memiliki pengajuan judul aktif. Batalkan pengajuan menunggu atau selesaikan pengajuan yang sudah ditetapkan."
                 )
-        picked = self._auto_pick(judul, abstrak, kbk)
+        predicted_kbk = self.engine.predict(judul) or ""
         sim_skor = None
         sim_status = ""
         try:
@@ -182,16 +196,16 @@ class PengajuanMixin:
                     judul,
                     abstrak,
                     kbk,
-                    picked["predicted"],
-                    "Otomatis",
-                    picked["p1_key"],
-                    picked["p1_nama"],
-                    picked["p2_key"],
-                    picked["p2_nama"],
-                    json.dumps(picked["penguji_keys"]),
-                    picked["penguji_nama"],
+                    predicted_kbk,
+                    "Menunggu",
                     "",
-                    "Sistem Rekomendasi",
+                    "",
+                    "",
+                    "",
+                    "[]",
+                    "",
+                    "",
+                    "Menunggu Seleksi Prodi",
                     ts,
                     ts,
                 ),
@@ -213,15 +227,15 @@ class PengajuanMixin:
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     row["id"],
-                    "Otomatis",
+                    "Diajukan",
                     "",
                     "",
                     "",
-                    picked["p1_nama"],
-                    picked["p2_nama"],
-                    picked["penguji_nama"],
-                    "Rekomendasi otomatis saat pengajuan judul.",
-                    "Sistem Rekomendasi",
+                    "",
+                    "",
+                    "",
+                    "Judul diajukan mahasiswa dan menunggu seleksi Prodi / Kajur.",
+                    "Mahasiswa",
                     ts,
                 ),
             )
@@ -273,8 +287,8 @@ class PengajuanMixin:
                     raise ValueError("Dosen penguji tidak boleh sama dengan Pembimbing 1 atau Pembimbing 2.")
                 if ks not in penguji_keys:
                     penguji_keys.append(ks)
-            if not (1 <= len(penguji_keys) <= 3):
-                raise ValueError("Pilih 1 hingga 3 dosen penguji yang berbeda.")
+            if len(penguji_keys) > 3:
+                raise ValueError("Pilih maksimal 3 dosen penguji yang berbeda.")
         else:
             penguji_keys = None
 
@@ -292,24 +306,14 @@ class PengajuanMixin:
                 raise ValueError("Pengajuan judul tidak ditemukan.")
 
             if penguji_keys is None:
-                # Pertahankan penguji lama yang tidak bentrok dengan P1/P2 baru; jika kurang lengkapi otomatis.
+                # Pertahankan penguji yang sudah ada (jika sebelumnya sudah diisi dan tidak bentrok dengan P1/P2);
+                # biarkan kosong bila belum ditetapkan hingga persiapan ujian (alur 2 tahap Prodi).
                 old_raw = row["penguji_keys"] or ""
                 try:
                     existing = json.loads(old_raw) if old_raw.startswith("[") else []
                 except Exception:
                     existing = []
                 penguji_keys = [k for k in existing if k in self.profile_by_key and k not in (p1, p2)][:3]
-                if not penguji_keys:
-                    r3 = self.engine.recommend(
-                        title=row["judul"],
-                        abstract=row["abstrak"],
-                        role="Penguji",
-                        p1=p1,
-                        p2=p2,
-                        top_k=3,
-                        filter_quota=False,
-                    )
-                    penguji_keys = [x["key"] for x in r3["rows"][:3]]
 
             penguji_nama = " / ".join(self.profile_by_key[k]["Dosen"] for k in penguji_keys)
             penguji_json = json.dumps(penguji_keys)

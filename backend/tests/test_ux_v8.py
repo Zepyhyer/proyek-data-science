@@ -187,21 +187,36 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         chk_row = next(x for x in admin.get('/api/prestasi-detail').json()['topic3_prestasi']['rows'] if x['id'] == row['id'])
         assert chk_row['status_verifikasi'] == 'Terverifikasi Admin Prodi'
 
-        # 8c. TA submission: pending Otomatis doesn't inflate exam_candidates, duplicate rejected, similarity recorded, Admin sets Ditetapkan -> enters exam_candidates & Dosen ACC works
+        # 8c. TA submission (Opsi 1 two-stage SOP):
+        # 1) Student submits -> status='Menunggu' with empty P1/P2/Penguji & similarity recorded; duplicate rejected.
+        # 2) Admin selects P1+P2 using /api/topik1/rekomendasi -> status='Ditetapkan' (still NOT in exam_candidates because Penguji empty).
+        # 3) Pembimbing (Kajur here as P1/P2) gives ACC Layak Ujian.
+        # 4) Admin assigns Penguji -> enters exam_candidates for Friday scheduling!
         r_ta = st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Sistem Deteksi Penyakit Daun Kakao Berbasis Deep Learning', 'abstrak': 'CNN untuk klasifikasi', 'kbk': 'KCV'})
         assert r_ta.status_code == 200
         ta_item = r_ta.json()['item']
-        assert ta_item['status'] == 'Otomatis' and ta_item.get('kemiripan_skor') is not None
+        assert ta_item['status'] == 'Menunggu' and not ta_item['p1_key'] and not ta_item['p2_key'] and not ta_item['penguji_keys_list']
+        assert ta_item.get('kemiripan_skor') is not None
         assert st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Judul Kedua Saat Masih Aktif', 'abstrak': '', 'kbk': 'KCV'}).status_code == 400
         cands_before = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
         assert 'E1E124001' not in cands_before
-        r_tetap = admin.post(f"/api/topik1/pengajuan/{ta_item['id']}/tetapkan", headers={'x-csrf-token': ac}, json={'p1': ta_item['p1_key'], 'p2': ta_item['p2_key'], 'catatan': 'Disahkan Prodi'})
-        assert r_tetap.status_code == 200 and r_tetap.json()['item']['status'] == 'Ditetapkan'
-        cands_after = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
-        assert 'E1E124001' in cands_after
+        rec_p1 = admin.post('/api/topik1/rekomendasi', headers={'x-csrf-token': ac}, json={'title': ta_item['judul'], 'abstract': ta_item['abstrak'], 'role': 'P1', 'kbk': 'KCV', 'top_k': 3}).json()['rows']
+        p1_pick = rec_p1[0]['key']
+        rec_p2 = admin.post('/api/topik1/rekomendasi', headers={'x-csrf-token': ac}, json={'title': ta_item['judul'], 'abstract': ta_item['abstrak'], 'role': 'P2', 'p1': p1_pick, 'kbk': 'KCV', 'top_k': 3}).json()['rows']
+        p2_pick = next(x['key'] for x in rec_p2 if x['key'] != p1_pick)
+        r_tetap = admin.post(f"/api/topik1/pengajuan/{ta_item['id']}/tetapkan", headers={'x-csrf-token': ac}, json={'p1': p1_pick, 'p2': p2_pick, 'catatan': 'Tahap 1: Pembimbing disahkan'})
+        assert r_tetap.status_code == 200 and r_tetap.json()['item']['status'] == 'Ditetapkan' and not r_tetap.json()['item']['penguji_keys_list']
+        cands_after_p = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
+        assert 'E1E124001' not in cands_after_p
         kc = kajur.get('/api/dashboard').json()['csrf']
         r_acc = kajur.post(f"/api/topik1/pengajuan/{ta_item['id']}/acc-pembimbing", headers={'x-csrf-token': kc}, json={})
         assert r_acc.status_code == 200 and r_acc.json()['item']['acc_pembimbing'] is True
+        rec_u = admin.post('/api/topik1/rekomendasi', headers={'x-csrf-token': ac}, json={'title': ta_item['judul'], 'abstract': ta_item['abstrak'], 'role': 'Penguji', 'p1': p1_pick, 'p2': p2_pick, 'top_k': 3}).json()['rows']
+        u_picks = [x['key'] for x in rec_u[:2] if x['key'] not in (p1_pick, p2_pick)]
+        r_uji = admin.post(f"/api/topik1/pengajuan/{ta_item['id']}/tetapkan", headers={'x-csrf-token': ac}, json={'p1': p1_pick, 'p2': p2_pick, 'penguji': u_picks, 'catatan': 'Tahap 2: Tim Penguji ditetapkan'})
+        assert r_uji.status_code == 200 and len(r_uji.json()['item']['penguji_keys_list']) == len(u_picks)
+        cands_after = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
+        assert 'E1E124001' in cands_after
 
         # 8d. Monitoring stage transition (Proposal -> Hasil -> Skripsi)
         mon_row = next(r for r in admin.get('/api/topik1/monitoring').json()['rows'] if r['tahap'] != 'Wisuda')

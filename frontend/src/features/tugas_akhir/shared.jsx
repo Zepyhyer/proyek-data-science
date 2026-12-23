@@ -27,7 +27,7 @@ export const EYEBROW = {
 export const SUB_BY_ROLE = {
   'ta-status': () => 'Pantau tahap pengerjaan, batas waktu 90/180 hari, serta pembimbing dan penguji tugas akhir Anda.',
   'ta-pengajuan': () =>
-    'Ajukan judul tugas akhir Anda. Sistem langsung menampilkan Pembimbing 1, Pendamping (P2), dan Dosen Penguji otomatis; perubahan maupun penolakan dari Admin akan otomatis terupdate di sini.',
+    'Ajukan rencana judul dan abstrak tugas akhir Anda. Admin Prodi / Kajur akan menyeleksi judul serta menetapkan Pembimbing 1, Pembimbing 2, dan Tim Penguji secara bertahap.',
   'ta-tugas-akhir': () =>
     'Ringkasan jumlah dan daftar tugas akhir mahasiswa di mana Anda bertugas sebagai Pembimbing 1, Pendamping (P2), maupun Dosen Penguji.',
   'ta-beranda': () =>
@@ -342,19 +342,22 @@ export function RiwayatPerubahan({items = []}) {
         const isReject = h.aksi === 'Ditolak';
         const isRestore = h.aksi === 'Dipulihkan';
         const isEdit = h.aksi === 'Diubah';
+        const isSubmit = h.aksi === 'Diajukan';
         const p1Changed = isEdit && h.p1_lama && h.p1_lama !== h.p1_baru;
         const p2Changed = isEdit && h.p2_lama && h.p2_lama !== h.p2_baru;
         const uChanged = isEdit && h.penguji_lama && h.penguji_lama !== h.penguji_baru;
-        const pillKind = isReject ? 'danger' : h.aksi === 'Otomatis' || isEdit ? 'pending' : 'success';
+        const pillKind = isReject ? 'danger' : h.aksi === 'Otomatis' || isSubmit || isEdit ? 'pending' : 'success';
         const pillLabel = isReject
           ? 'Ditolak Admin'
           : isRestore
             ? 'Diterima Kembali & Ditetapkan'
-            : h.aksi === 'Otomatis'
-              ? 'Rekomendasi Otomatis'
-              : isEdit
-                ? 'Diubah Admin'
-                : 'Disahkan Admin';
+            : isSubmit
+              ? 'Diajukan Mahasiswa'
+              : h.aksi === 'Otomatis'
+                ? 'Menunggu Seleksi Prodi'
+                : isEdit
+                  ? 'Diubah Admin'
+                  : 'Disahkan Admin';
         return (
           <article className="v6-note t1-history-item" key={h.id}>
             <div className="t1-sub-head">
@@ -375,6 +378,8 @@ export function RiwayatPerubahan({items = []}) {
                     </div>
                   )}
                 </>
+              ) : isSubmit ? (
+                <div>{h.catatan || 'Judul diajukan dan menunggu seleksi Prodi / Kajur.'}</div>
               ) : (
                 <>
                   <div>

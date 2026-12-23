@@ -56,10 +56,10 @@ export function BerandaTA({ui}) {
             {data.pengajuan_menunggu > 0 && (
               <div className="flash t1-alert-bar" role="status">
                 <span>
-                  Ada <b>{num(data.pengajuan_menunggu)} pengajuan judul TA mahasiswa</b> (rekomendasi otomatis) yang dapat ditinjau atau diubah oleh Admin.
+                  Ada <b>{num(data.pengajuan_menunggu)} pengajuan judul TA mahasiswa</b> yang menunggu seleksi &amp; penetapan dosen oleh Admin Prodi / Kajur.
                 </span>
                 <a className="btn primary small" href="/ta-rekomendasi">
-                  Tinjau di Rekomendasi Dosen <ui.Icon name="arrow" />
+                  Seleksi di Rekomendasi Dosen <ui.Icon name="arrow" />
                 </a>
               </div>
             )}
@@ -310,8 +310,8 @@ export function StatusSaya({ui}) {
                   latestSub.status === 'Ditolak'
                     ? 'Ditolak oleh ' + latestSub.ditetapkan_oleh + ' · ' + dateTimeId(latestSub.updated_at)
                     : latestSub.status === 'Ditetapkan'
-                      ? 'Terakhir diperbarui oleh ' + latestSub.ditetapkan_oleh + ' · ' + dateTimeId(latestSub.updated_at)
-                      : 'Dihasilkan otomatis pada ' + dateTimeId(latestSub.created_at) + ' · Dapat diperbarui atau ditolak Admin Prodi'
+                      ? 'Disahkan oleh ' + latestSub.ditetapkan_oleh + ' · ' + dateTimeId(latestSub.updated_at)
+                      : 'Diajukan pada ' + dateTimeId(latestSub.created_at) + ' · Menunggu seleksi & penetapan pembimbing oleh Prodi/Kajur'
                 }
                 action={
                   <a className={'btn small ' + (latestSub.status === 'Ditolak' ? 'primary' : 'soft')} href="/ta-pengajuan">
@@ -325,8 +325,8 @@ export function StatusSaya({ui}) {
                       {latestSub.status === 'Ditolak'
                         ? 'Ditolak Admin'
                         : latestSub.status === 'Ditetapkan'
-                          ? 'Diperbarui Admin'
-                          : 'Rekomendasi Otomatis'}
+                          ? 'Disahkan Prodi'
+                          : 'Menunggu Seleksi Prodi'}
                     </Pill>
                     {latestSub.status !== 'Ditolak' && latestSub.diubah && (
                       <Pill kind="pending">Update Admin {latestSub.jumlah_perubahan}x</Pill>
@@ -342,11 +342,16 @@ export function StatusSaya({ui}) {
                         <p>{latestSub.catatan || 'Silakan revisi topik/judul Anda dan ajukan kembali melalui menu Pengajuan Judul TA.'}</p>
                       </div>
                     </div>
-                  ) : (
+                  ) : latestSub.status === 'Ditetapkan' ? (
                     <>
                       <TimDosenGrid p1={latestSub.p1_nama} p2={latestSub.p2_nama} pengujiList={latestSub.penguji_list} />
+                      {(!latestSub.penguji_list || latestSub.penguji_list.length === 0) && (
+                        <small className="muted">Tim penguji akan ditetapkan Prodi setelah pembimbing menyetujui kelayakan ujian.</small>
+                      )}
                       {latestSub.catatan && <small>Catatan Admin: {latestSub.catatan}</small>}
                     </>
+                  ) : (
+                    <small className="muted">Judul sedang ditinjau Admin Prodi / Kajur untuk seleksi &amp; penetapan Pembimbing 1 dan 2.</small>
                   )}
                   <RiwayatPerubahan items={latestSub.riwayat} />
                 </div>
@@ -462,7 +467,7 @@ export function PengajuanJudul({app, d, ui}) {
       setJudul('');
       setAbstrak('');
       setKbk('');
-      setNotice('Judul berhasil diajukan! Usulan pembimbing & penguji menunggu pengesahan Admin/Kajur.');
+      setNotice('Judul berhasil diajukan! Menunggu seleksi & penetapan Pembimbing 1 & 2 oleh Admin Prodi / Kajur.');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -514,7 +519,7 @@ export function PengajuanJudul({app, d, ui}) {
           <div className="t1-recomm-grid">
             <ui.Card
               title={<><ui.Icon name="file" /> Formulir Pengajuan Judul TA</>}
-              sub="Isi rencana judul dan abstrak singkat Anda. Sistem langsung menampilkan Pembimbing, Pendamping, dan Penguji otomatis."
+              sub="Isi rencana judul dan abstrak singkat Anda. Pengajuan masuk ke Admin Prodi / Kajur untuk seleksi & penetapan dosen pembimbing."
               action={
                 <button
                   type="button"
@@ -620,7 +625,7 @@ export function PengajuanJudul({app, d, ui}) {
               >
                 {list.length === 0 ? (
                   <Empty ui={ui} icon="file" title="Belum ada pengajuan judul">
-                    Isi formulir di sebelah kiri lalu klik <b>Ajukan Judul TA</b>. Pembimbing 1, Pendamping (P2), dan Dosen Penguji akan langsung keluar otomatis di sini.
+                    Isi formulir di sebelah kiri lalu klik <b>Ajukan Judul TA</b>. Setelah judul diajukan, Admin Prodi / Kajur akan menyeleksi dan menetapkan Pembimbing 1 &amp; 2 di sini.
                   </Empty>
                 ) : (
                   <div className="t1-sub-list">
@@ -630,7 +635,7 @@ export function PengajuanJudul({app, d, ui}) {
                         <article className={'t1-sub-item' + (rejected ? ' t1-sub-rejected' : '')} key={item.id}>
                           <div className="t1-sub-head">
                             <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                              {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Usulan Sistem · Menunggu Pengesahan'}
+                              {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Seleksi Prodi'}
                             </Pill>
                             {item.kemiripan_skor != null && (
                               <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
@@ -659,21 +664,25 @@ export function PengajuanJudul({app, d, ui}) {
                                 </button>
                               </div>
                             </>
-                          ) : (
+                          ) : item.status === 'Ditetapkan' ? (
                             <>
                               <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
-                              {item.status === 'Ditetapkan' ? (
-                                <small>
-                                  Diperbarui oleh {item.ditetapkan_oleh} ({dateTimeId(item.updated_at)})
-                                  {item.catatan ? ' · Catatan: ' + item.catatan : ''}
-                                </small>
-                              ) : (
-                                <div className="t1-actions t1-mt-sm">
-                                  <button type="button" className="btn soft small" onClick={() => cancelItem(item.id)}>
-                                    Batalkan pengajuan
-                                  </button>
-                                </div>
+                              {(!item.penguji_list || item.penguji_list.length === 0) && (
+                                <small className="muted">Tim penguji akan ditetapkan Prodi setelah pembimbing menyetujui kelayakan ujian.</small>
                               )}
+                              <small>
+                                Disahkan oleh {item.ditetapkan_oleh} ({dateTimeId(item.updated_at)})
+                                {item.catatan ? ' · Catatan: ' + item.catatan : ''}
+                              </small>
+                            </>
+                          ) : (
+                            <>
+                              <small className="muted">Menunggu seleksi judul dan penetapan Pembimbing 1 &amp; 2 oleh Prodi/Kajur.</small>
+                              <div className="t1-actions t1-mt-sm">
+                                <button type="button" className="btn soft small" onClick={() => cancelItem(item.id)}>
+                                  Batalkan pengajuan
+                                </button>
+                              </div>
                             </>
                           )}
                           <RiwayatPerubahan items={item.riwayat} />
@@ -685,7 +694,7 @@ export function PengajuanJudul({app, d, ui}) {
               </ui.Card>
 
               <NoteStrip ui={ui}>
-                Pembimbing 1, Pendamping (P2), dan Tim Penguji dihasilkan otomatis saat judul diajukan. Jika Admin Prodi mengubah dosen atau menolak pengajuan judul, status dan alasannya akan langsung tampil di sini.
+                Alur penetapan berjalan 2 tahap sesuai SOP universitas: (1) ajukan judul dan periksa kemiripan, (2) Prodi/Kajur menyeleksi dan menetapkan Pembimbing 1 &amp; 2 terlebih dahulu, lalu menetapkan Tim Penguji menjelang ujian proposal.
               </NoteStrip>
             </aside>
           </div>
@@ -914,8 +923,8 @@ export function TugasAkhirDosen({d, ui}) {
             <div className="t1-tab-panel" key={tab}>
             {tab === 'baru' ? (
               <ui.Card
-                title={<><ui.Icon name="file" /> Pengajuan Judul Baru yang Melibatkan Anda</>}
-                sub="Daftar pengajuan judul mahasiswa baru di mana Anda terpilih sebagai Pembimbing 1, Pendamping (P2), atau Penguji."
+                title={<><ui.Icon name="file" /> Bimbingan &amp; Pengujian Judul TA Disahkan Prodi</>}
+                sub="Daftar judul tugas akhir yang sudah diseleksi &amp; ditetapkan Prodi di mana Anda bertugas sebagai Pembimbing 1, Pendamping (P2), atau Penguji."
               >
                 {accErr && <div className="error t1-mb" role="alert">{accErr}</div>}
                 {accMsg && <div className="flash t1-mb" role="status">{accMsg}</div>}

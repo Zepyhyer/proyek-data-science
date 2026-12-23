@@ -27,8 +27,8 @@ SLOT_UJIAN = [
 ]
 
 CATATAN = [
-    "Saat mahasiswa mengajukan judul, sistem otomatis menghasilkan Pembimbing 1, Pembimbing 2 (Pendamping), dan 3 Dosen Penguji.",
-    "Admin Prodi dapat mengubah atau mengesahkan Pembimbing dan Penguji maupun menolak pengajuan judul dengan alasan; setiap keputusan langsung terupdate dan tercatat riwayatnya di akun Mahasiswa.",
+    "Alur TA mengikuti standar universitas (2 tahap): mahasiswa mengajukan judul (status Menunggu Seleksi), lalu Admin Prodi / Kajur meninjau kemiripan judul dan rekomendasi dosen untuk menetapkan Pembimbing 1 & Pembimbing 2 terlebih dahulu.",
+    "Setelah proposal disetujui pembimbing (ACC Layak Ujian), Admin Prodi menetapkan 1-3 Dosen Penguji pada menu Seleksi & Penetapan sehingga mahasiswa siap dijadwalkan ujian pada hari Jumat.",
     "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
     "Jadwal Otomatis Jumat (57 kandidat) dioptimasi menggunakan model MILP (SciPy HiGHS) khusus hari Jumat: 57/57 terjadwal valid, maks. 2 mahasiswa/jam per dosen (12 irisan paralel 2/2, maks. 2 ujian/dosen/Jumat), dan bebas bentrok jadwal mengajar Jumat.",
     "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun MIPA): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 12 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",

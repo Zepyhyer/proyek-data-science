@@ -422,11 +422,11 @@ class MonitoringMixin:
             if is_u:
                 add_role(rec, "Penguji", "Jadwal Riil")
 
-        # 3. Pengajuan judul baru mahasiswa (P1, P2, Penguji) — kecualikan yang ditolak atau sudah lulus
+        # 3. Pengajuan judul baru mahasiswa (P1, P2, Penguji) — hanya yang sudah disahkan Prodi/Kajur ('Ditetapkan') & belum lulus
         my_pengajuan = []
         new_p1 = new_p2 = new_penguji = 0
         for item in all_subs:
-            if item.get("status") == "Ditolak":
+            if item.get("status") != "Ditetapkan":
                 continue
             if norm_nim(item.get("nim")) in grad:
                 continue
@@ -460,7 +460,7 @@ class MonitoringMixin:
             if not rec["tahap"]:
                 rec["tahap"] = "Pengajuan Judul"
             if not rec["kategori"]:
-                rec["kategori"] = "Diperbarui Admin" if item.get("status") == "Ditetapkan" else "Rekomendasi Otomatis"
+                rec["kategori"] = "Disahkan Prodi" if item.get("status") == "Ditetapkan" else "Menunggu Seleksi Prodi"
             for pr in peran_sub:
                 add_role(rec, pr, "Pengajuan Baru")
 

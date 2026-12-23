@@ -142,8 +142,7 @@ export function Rekomendasi({d, ui}) {
     setSaveErr('');
     try {
       const cleanPenguji = editForm.penguji.filter(k => k && k !== editForm.p1 && k !== editForm.p2).slice(0, 3);
-      const payload = {p1: editForm.p1, p2: editForm.p2, catatan: editForm.catatan};
-      if (cleanPenguji.length) payload.penguji = cleanPenguji;
+      const payload = {p1: editForm.p1, p2: editForm.p2, penguji: cleanPenguji, catatan: editForm.catatan};
       const r = await fetch('/api/topik1/pengajuan/' + editing.id + '/tetapkan', {
         method: 'POST',
         credentials: 'same-origin',
@@ -165,8 +164,10 @@ export function Rekomendasi({d, ui}) {
       }
       setSaveMsg(
         editing.status === 'Ditolak'
-          ? 'Pengajuan judul diterima kembali dan penetapan Pembimbing & Penguji langsung terupdate di akun mahasiswa & dosen.'
-          : 'Perubahan Pembimbing & Penguji berhasil disimpan dan otomatis terupdate di akun mahasiswa & dosen.'
+          ? 'Pengajuan judul diterima kembali dan penetapan Pembimbing langsung tersinkron di akun mahasiswa & dosen.'
+          : cleanPenguji.length > 0
+            ? 'Penetapan Pembimbing & Tim Penguji berhasil disimpan. Mahasiswa siap masuk penjadwalan ujian.'
+            : 'Pembimbing 1 & 2 berhasil ditetapkan. Tim Penguji dapat menyusul setelah ACC pembimbing.'
       );
       setRejectOpen(false);
     } catch (err) {
@@ -300,9 +301,9 @@ export function Rekomendasi({d, ui}) {
           <>
             <div className="stats">
               <ui.Stat name="Total judul masuk" v={num(subs.length)} icon="file" color="blue" sub="Diajukan mahasiswa" />
-              <ui.Stat name="Rekomendasi otomatis" v={num(autoCount)} icon="target" color="gold" sub="Belum ditinjau Admin" />
-              <ui.Stat name="Diperbarui Admin" v={num(doneCount)} icon="check" color="green" sub="Sudah ditetapkan / diubah" />
-              <ui.Stat name="Ditolak Admin" v={num(rejectCount)} icon="alert" color="red" sub="Perlu revisi / ajukan ulang" />
+              <ui.Stat name="Menunggu Seleksi" v={num(autoCount)} icon="target" color="gold" sub="Belum ditetapkan pembimbing" />
+              <ui.Stat name="Sudah Ditetapkan" v={num(doneCount)} icon="check" color="green" sub="Pembimbing disahkan Prodi" />
+              <ui.Stat name="Ditolak Prodi" v={num(rejectCount)} icon="alert" color="red" sub="Perlu revisi / ajukan ulang" />
             </div>
 
             {editing && (
@@ -401,6 +402,9 @@ export function Rekomendasi({d, ui}) {
                       </label>
                     </div>
 
+                    <small className="muted">
+                      Tim Penguji (opsional saat penetapan pembimbing awal; wajib diisi 1–3 penguji sebelum mahasiswa dijadwalkan ujian).
+                    </small>
                     <div className="t1-penguji-selects">
                       {[0, 1, 2].map(idx => {
                         const curVal = editForm.penguji[idx] || '';
@@ -467,7 +471,9 @@ export function Rekomendasi({d, ui}) {
                           ? 'Menyimpan…'
                           : editing.status === 'Ditolak'
                             ? 'Terima Kembali & Simpan'
-                            : 'Simpan Perubahan'}
+                            : editing.status === 'Ditetapkan'
+                              ? 'Simpan Perubahan'
+                              : 'Sah-kan Pembimbing'}
                       </button>
                       {editing.status !== 'Ditolak' && (
                         <button
@@ -607,9 +613,9 @@ export function Rekomendasi({d, ui}) {
                   aria-label="Status penetapan"
                 >
                   <option value="Semua">Semua status ({subs.length})</option>
-                  <option value="Otomatis">Rekomendasi otomatis ({autoCount})</option>
-                  <option value="Ditetapkan">Diperbarui Admin ({doneCount})</option>
-                  <option value="Ditolak">Ditolak Admin ({rejectCount})</option>
+                  <option value="Otomatis">Menunggu seleksi ({autoCount})</option>
+                  <option value="Ditetapkan">Sudah ditetapkan ({doneCount})</option>
+                  <option value="Ditolak">Ditolak Prodi ({rejectCount})</option>
                 </select>
                 <select
                   value={kbkSub}
@@ -674,7 +680,7 @@ export function Rekomendasi({d, ui}) {
                         rejected ? <span className="muted">—</span> : dash(item.penguji_nama),
                         <div>
                           <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Pengesahan'}
+                            {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Seleksi'}
                           </Pill>
                           {item.acc_pembimbing && <small style={{color:'#0c947c',fontWeight:600}}>ACC Pembimbing ✓</small>}
                           {!rejected && item.diubah && <small>Update {item.jumlah_perubahan}x</small>}
@@ -685,7 +691,13 @@ export function Rekomendasi({d, ui}) {
                             className={'btn small ' + (editing?.id === item.id && !rejectOpen ? 'primary' : 'soft')}
                             onClick={() => openEditor(item, false)}
                           >
-                            {editing?.id === item.id && !rejectOpen ? 'Sedang Diedit' : rejected ? 'Tinjau Ulang' : 'Edit Dosen'}
+                            {editing?.id === item.id && !rejectOpen
+                              ? 'Sedang Diedit'
+                              : rejected
+                                ? 'Tinjau Ulang'
+                                : item.status === 'Ditetapkan'
+                                  ? 'Edit Pembimbing/Penguji'
+                                  : 'Seleksi & Tetapkan'}
                           </button>
                           {!rejected && (
                             <button

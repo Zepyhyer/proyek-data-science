@@ -11,7 +11,7 @@ import pandas as pd
 from backend.app.core.database import ROOT,MODEL,MANIFEST,SNAPSHOT,connect,student_rows,init
 from backend.app.core.dataset_loader import source_frame
 from model.model_runtime_revisi import prediksi_dari_berkas,hasil_ke_json_records
-from topik1.service import store
+from backend.app.modules.tugas_akhir.service import store
 from backend.app.modules.minat_prestasi import analyze_interest_tfidf
 from backend.app.modules.riset.data_service import DataRepository
 from backend.app.modules.riset.ml_service import SimilarityService

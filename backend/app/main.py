@@ -643,7 +643,7 @@ async def read_notifications(req:Request):
             c.execute('INSERT INTO notification_reads(uid,alert_key,read_at) VALUES(?,?,?) ON CONFLICT(uid,alert_key) DO UPDATE SET read_at=excluded.read_at',(u['id'],a['id'],stamp()))
     flash(req,'Peringatan yang tersedia telah ditandai dibaca.');return redirect(nxt or '/notifikasi')
 
-from topik1.router import create_topik1_router
+from backend.app.modules.tugas_akhir.router import create_topik1_router
 from backend.app.modules.riset.router import router as topik4_router
 from backend.app.modules.minat_prestasi.router import create_topic3_router
 from backend.app.modules.edom.router import create_topic5_router

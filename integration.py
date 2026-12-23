@@ -33,7 +33,7 @@ def init_integration():
   CREATE TABLE IF NOT EXISTS edom_assignments(id TEXT PRIMARY KEY,code TEXT NOT NULL REFERENCES edom_periods(code),nim TEXT NOT NULL REFERENCES students(nim),course TEXT NOT NULL,lecturer TEXT NOT NULL,submitted INTEGER NOT NULL DEFAULT 0,UNIQUE(code,nim,course,lecturer));
   CREATE TABLE IF NOT EXISTS edom_responses(id TEXT PRIMARY KEY,code TEXT NOT NULL REFERENCES edom_periods(code),course TEXT NOT NULL,lecturer TEXT NOT NULL,scores TEXT NOT NULL,comment TEXT);
   """)
-  from topik1.service import ensure_pengajuan_table
+  from backend.app.modules.tugas_akhir.service import ensure_pengajuan_table
   ensure_pengajuan_table(c)
   seed_topic3_sources(c)
   if os.getenv('MONITOR_TEST_FIXTURES')!='1':
@@ -62,7 +62,7 @@ def payload(c,u,p,q):
   if chosen:
    m=c.execute("SELECT keyword_minat,kategori_utama,top_keywords_json FROM topic3_minat WHERE nim=?",(nim,)).fetchone()
    if m:chosen_minat={'keyword_minat':m['keyword_minat'],'kategori_utama':m['kategori_utama'],'top_keywords':json.loads(m['top_keywords_json'] or '[]')}
-   from topik1.service import store
+   from backend.app.modules.tugas_akhir.service import store
    profiles=store().live_profiles()
    loads=Counter(r['pembimbing_akademik'] for r in rows if r['status_mahasiswa']=='aktif')
    words=set(re.findall(r'\w{3,}',(m['keyword_minat']+' '+m['kategori_utama']).lower())) if m else set()

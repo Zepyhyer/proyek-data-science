@@ -125,7 +125,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         ensure_topic_tables(c)
         m3=c.execute("SELECT keyword_minat,kategori_utama,skor_kecocokan,top_keywords_json,sumber_input FROM topic3_minat WHERE nim=?",(nim_d,)).fetchone()
         p3=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(nim_d,))]
-        from topik1.service import store
+        from backend.app.modules.tugas_akhir.service import store
         ta_st=store();ta_mon=[r for r in ta_st.scoped_monitor('admin','') if r['nim']==nim_d];ta_sub=ta_st.list_pengajuan('mahasiswa',nim_d)
         d['detail_360']={
             'minat':({**dict(m3),'top_keywords':json.loads(m3['top_keywords_json'] or '[]')} if m3 else None),
@@ -158,7 +158,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p=='dashboard':
         from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
         ensure_topic_tables(c)
-        from topik1.service import store
+        from backend.app.modules.tugas_akhir.service import store
         ta_store=store()
         if u['role']=='mahasiswa':
             has_minat=bool(c.execute("SELECT 1 FROM topic3_minat WHERE nim=? AND trim(keyword_minat)<>''",(u['ref'],)).fetchone())

@@ -1,6 +1,6 @@
 -- Skema Database Operasional Topik 1 (Pembimbing, Penguji, Monitoring TA, dan Jadwal Ujian)
 -- Kompatibel dengan PostgreSQL (produksi) dan SQLite (pengembangan lokal).
--- Catatan: backend FastAPI (topik1/service.py) juga otomatis membuat tabel ini pada
+-- Catatan: backend FastAPI (backend/app/modules/tugas_akhir/service.py) juga otomatis membuat tabel ini pada
 -- permintaan pertama melalui storage.py, sehingga berkas ini berguna untuk migrasi manual
 -- atau integrasi skema oleh tim deploy.
 

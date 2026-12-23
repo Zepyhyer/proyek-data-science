@@ -60,8 +60,8 @@ def verify_deploy(verbose=True):
 
     # Verifikasi engine & store FastAPI
     from backend.app.core.database import connect
-    from topik1 import create_topik1_router
-    from topik1.service import SLOT_UJIAN, UNIFORM_CAPACITY, ensure_pengajuan_table, store
+    from backend.app.modules.tugas_akhir import create_topik1_router
+    from backend.app.modules.tugas_akhir.service import SLOT_UJIAN, UNIFORM_CAPACITY, ensure_pengajuan_table, store
 
     st = store()
     with connect() as c:
@@ -365,7 +365,7 @@ def export_deploy_bundle(out_dir: Path):
     csv_counts = _export_normalized_csvs(csv_dir, data_dict, milp_dict)
 
     # 3. Salin schema.sql & buat manifest.json + README singkat
-    shutil.copy2(ROOT / "topik1" / "schema.sql", out_dir / "schema.sql")
+    shutil.copy2(ROOT / "backend" / "app" / "modules" / "tugas_akhir" / "schema.sql", out_dir / "schema.sql")
 
     manifest = dict(
         package="Topik-1-Dataset-Deploy-FastAPI",

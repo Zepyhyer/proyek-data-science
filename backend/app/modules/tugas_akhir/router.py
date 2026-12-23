@@ -5,7 +5,17 @@ import secrets
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from .service import ALUR, BATAS_HARI, JENIS_UJIAN, MAX_SESI_PER_JAM, SLOT_UJIAN, UNIFORM_CAPACITY, DataMissing, store
+from .service import (
+    ALUR,
+    BATAS_HARI,
+    CATATAN,
+    JENIS_UJIAN,
+    MAX_SESI_PER_JAM,
+    SLOT_UJIAN,
+    UNIFORM_CAPACITY,
+    DataMissing,
+    store,
+)
 
 # section -> role yang boleh mengakses
 ACCESS = {
@@ -19,14 +29,6 @@ ACCESS = {
     "opsi": {"admin"},
 }
 
-CATATAN = [
-    "Saat mahasiswa mengajukan judul, sistem otomatis menghasilkan Pembimbing 1, Pembimbing 2 (Pendamping), dan 3 Dosen Penguji.",
-    "Admin Prodi dapat mengubah atau mengesahkan Pembimbing dan Penguji maupun menolak pengajuan judul dengan alasan; setiap keputusan langsung terupdate dan tercatat riwayatnya di akun Mahasiswa.",
-    "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
-    "Jadwal Otomatis Jumat (57 kandidat) dioptimasi menggunakan model MILP (SciPy HiGHS) khusus hari Jumat: 57/57 terjadwal valid, maks. 2 mahasiswa/jam per dosen (12 irisan paralel 2/2, maks. 2 ujian/dosen/Jumat), dan bebas bentrok jadwal mengajar Jumat.",
-    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun MIPA): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 12 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
-]
-
 
 def create_topik1_router(user, csrf):
     router = APIRouter(prefix="/topik1", tags=["Topik 1 - Pembimbing, Penguji, Monitoring TA"])
@@ -35,7 +37,8 @@ def create_topik1_router(user, csrf):
         u = user(req)
         if not u:
             raise HTTPException(401, "Silakan masuk kembali.")
-        if u["role"]=="kajur" and "admin" in allowed_roles: u=dict(u, role="admin", actual_role="kajur")
+        if u["role"] == "kajur" and "admin" in allowed_roles:
+            u = dict(u, role="admin", actual_role="kajur")
         if u["role"] not in allowed_roles:
             raise HTTPException(403, "Akun ini tidak memiliki akses ke fitur tersebut.")
         try:
@@ -90,7 +93,7 @@ def create_topik1_router(user, csrf):
     async def post_tetapkan_pengajuan(req: Request, pid: int):
         u, st = current(req, {"admin"})
         body = await read_json_csrf(req)
-        actor = "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator"
+        actor = "Ketua Jurusan" if u.get("actual_role") == "kajur" else "Administrator"
         try:
             updated = st.assign_pengajuan(pid, body, actor)
             return JSONResponse(
@@ -107,7 +110,7 @@ def create_topik1_router(user, csrf):
     async def post_tolak_pengajuan(req: Request, pid: int):
         u, st = current(req, {"admin"})
         body = await read_json_csrf(req)
-        actor = "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator"
+        actor = "Ketua Jurusan" if u.get("actual_role") == "kajur" else "Administrator"
         try:
             updated = st.reject_pengajuan(pid, body, actor)
             return JSONResponse(
@@ -151,7 +154,7 @@ def create_topik1_router(user, csrf):
         u, st = current(req, {"admin"})
         await read_json_csrf(req)
         try:
-            res = st.mark_lulus(nim, "Ketua Jurusan" if u.get("actual_role")=="kajur" else "Administrator")
+            res = st.mark_lulus(nim, "Ketua Jurusan" if u.get("actual_role") == "kajur" else "Administrator")
             rows = st.scoped_monitor("admin", u["ref"])
             return JSONResponse(dict(result=res, rows=rows, stats=st.stats(rows)))
         except ValueError as exc:
@@ -218,7 +221,7 @@ def create_topik1_router(user, csrf):
         await read_json_csrf(req)
         try:
             meta = st.run_milp_friday()
-            return JSONResponse(jadwal_payload(st, "admin", u["ref"]) | {"milp_meta":meta})
+            return JSONResponse(jadwal_payload(st, "admin", u["ref"]) | {"milp_meta": meta})
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 

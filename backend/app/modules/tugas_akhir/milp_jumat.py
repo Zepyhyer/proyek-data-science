@@ -11,7 +11,7 @@ disesuaikan dengan aturan prodi terbaru:
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 import json
-from pathlib import Path
+import sys
 import time
 
 SLOT_JUMAT = [
@@ -499,23 +499,32 @@ def run_friday_milp_benchmark(data_dict, start_friday="2027-01-08", n_fridays=15
 
 
 def main():
-    root = Path(__file__).resolve().parents[1]
-    data_path = root / "data" / "topik1" / "data.json"
-    out_path = root / "data" / "topik1" / "jadwal_jumat_milp.json"
+    from backend.app.core.config import ROOT
+
+    data_path = ROOT / "data" / "topik1" / "data.json"
+    out_path = ROOT / "data" / "topik1" / "jadwal_jumat_milp.json"
     data_dict = json.loads(data_path.read_text(encoding="utf-8"))
-    import sys
     if "--operational" in sys.argv:
-        sys.path.insert(0,str(root))
-        from backend.app.core.database import DB,now
-        from topik1.service import store
-        service=store()
-        already={r['NIM'] for r in service.list_admin_jadwal()}
-        data_dict["exam_candidates"]=[r for r in service.all_exam_candidates() if r['nim'] not in already]
-        out_path=DB.parent/"jadwal_jumat_live.json"
+        from backend.app.core.database import DB, now
+        from .service import store
+
+        service = store()
+        already = {r["NIM"] for r in service.list_admin_jadwal()}
+        data_dict["exam_candidates"] = [r for r in service.all_exam_candidates() if r["nim"] not in already]
+        out_path = DB.parent / "jadwal_jumat_live.json"
         if not data_dict["exam_candidates"]:
-            result=dict(schedule=[],benchmark=[],meta={"status":"Tidak ada kandidat aktif"},audit={},solver="SciPy HiGHS MILP",metode_terpilih="Tidak ada kandidat aktif")
+            result = dict(
+                schedule=[],
+                benchmark=[],
+                meta={"status": "Tidak ada kandidat aktif"},
+                audit={},
+                solver="SciPy HiGHS MILP",
+                metode_terpilih="Tidak ada kandidat aktif",
+            )
         else:
-            result=run_friday_milp_benchmark(data_dict,start_friday=now().date().isoformat(),n_fridays=15,time_limit=15.0)
+            result = run_friday_milp_benchmark(
+                data_dict, start_friday=now().date().isoformat(), n_fridays=15, time_limit=15.0
+            )
     else:
         result = run_friday_milp_benchmark(data_dict, start_friday="2027-01-08", n_fridays=15, time_limit=15.0)
     out_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

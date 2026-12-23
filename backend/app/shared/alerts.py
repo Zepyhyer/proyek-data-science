@@ -44,7 +44,7 @@ def alerts(c,u,rows,base):
     out=[]
     ta_active=active
     if role=='dosen':
-        from topik1.service import store
+        from backend.app.modules.tugas_akhir.service import store
         assigned={m['nim'] for m in store().scoped_monitor(role,u['ref']) if m['tahap']!='Wisuda'}
         ta_active={s['nim']:s for s in student_rows(c) if s['nim'] in assigned and s['status_mahasiswa']=='aktif'} | active
     for a in base:
@@ -59,7 +59,7 @@ def alerts(c,u,rows,base):
         out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,urgent=urgent,target=target or topic_link(t,u)['url']))
     # TA: source rows matched by NIM, use live graduated status from the common directory.
     if role in ('admin','kajur','dosen','mahasiswa'):
-        from topik1.service import store
+        from backend.app.modules.tugas_akhir.service import store
         ta=store()
         for m in ta.d['monitor']:
             nim=m['nim']
@@ -116,7 +116,7 @@ def cards(u,alerts,c=None,rows=None):
     cards=[{**topic_link(t,u),'topic':t,'count':sum(a['topic']==t and a['status']!='Sudah ditindaklanjuti' for a in alerts)} for t in range(1,6)]
     if c is None:return cards
     role=u['role'];rows=rows or [];ids={s['nim'] for s in rows if s['status_mahasiswa']=='aktif'}
-    from topik1.service import store
+    from backend.app.modules.tugas_akhir.service import store
     ta=store().scoped_monitor('admin' if role=='kajur' else role,u['ref'])
     cards[0]['metric']=(ta[0]['tahap'] if len(ta)==1 else 'Belum ada data TA') if role=='mahasiswa' else str(sum(x['tahap'] not in ('Wisuda','DO') for x in ta))+' TA aktif'
     cards[1]['metric']=('Estimasi '+str(rows[0]['prediction']['lama_studi_perkiraan_bulan'])+' bulan' if rows and rows[0]['prediction'].get('lama_studi_perkiraan_bulan') is not None else 'Estimasi belum tersedia') if role=='mahasiswa' else str(sum(x['prediction'].get('lama_studi_perkiraan_bulan') is not None for x in rows))+' estimasi tersedia'
@@ -156,7 +156,7 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
         if nims:ids={n.upper() for n in nims}
         links=[topic_link(topic,u)]
         if topic==1:
-            from topik1.service import store
+            from backend.app.modules.tugas_akhir.service import store
             ta=store();scope=ta.scoped_monitor('admin' if role=='kajur' else role,u['ref'])
             if nims:scope=[s for s in scope if s['nim'] in ids]
             counts=Counter(s['tahap'] for s in scope)

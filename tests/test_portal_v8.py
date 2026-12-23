@@ -8,7 +8,7 @@ os.environ.pop('MONITOR_TEST_FIXTURES',None)
 from fastapi.testclient import TestClient
 import app
 from backend.app.core.database import connect,student_rows
-from topik1.service import store
+from backend.app.modules.tugas_akhir.service import store
 from backend.app.modules.riset.router import _get_services
 from backend.app.shared.alerts import TOPIC_LINKS
 ROOT=Path(__file__).resolve().parents[1]

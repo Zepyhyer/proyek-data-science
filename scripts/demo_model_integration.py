@@ -15,7 +15,7 @@ from topik1.service import store
 from topic3_runtime import analyze_interest_tfidf
 from backend.app.modules.riset.data_service import DataRepository
 from backend.app.modules.riset.ml_service import SimilarityService
-from topic5_runtime import load_edom_data
+from backend.app.modules.edom import load_edom_data
 
 def topik1_rekomendasi(judul,abstrak=''):
     return store().recommend({'title':judul,'abstract':abstrak,'top_k':5},'admin')

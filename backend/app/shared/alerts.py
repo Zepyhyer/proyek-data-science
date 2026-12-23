@@ -103,7 +103,7 @@ def alerts(c,u,rows,base):
         for r in c.execute("SELECT p.code,p.label,COUNT(*) AS n FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE p.is_open=1 AND a.submitted=0 GROUP BY p.code,p.label"):
             add(5,r['code']+'-pending',f"{r['n']} evaluasi belum diisi.",'Partisipasi EDOM','Sedang',name=r['label'],target='/edom-kelola',track=False)
     if role in ('dosen','admin','kajur'):
-        from integration import aggregates
+        from backend.app.modules.edom import aggregates
         for r in aggregates(c,u['ref'] if role=='dosen' else None):
             if r['mean']<3:
                 key=hashlib.sha1((r['code']+'|'+r['course']+'|'+r['lecturer']).encode()).hexdigest()[:18]
@@ -129,7 +129,7 @@ def cards(u,alerts,c=None,rows=None):
         n=c.execute("SELECT COUNT(*) AS n FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE a.nim=? AND p.is_open=1 AND a.submitted=0",(u['ref'],)).fetchone()['n']
         cards[4]['metric']=str(n)+' evaluasi belum diisi'
     elif role=='dosen':
-        from integration import aggregates
+        from backend.app.modules.edom import aggregates
         cards[4]['metric']=str(len(aggregates(c,u['ref'])))+' hasil evaluasi tersedia'
     else:cards[4]['metric']=str(c.execute("SELECT COUNT(*) AS n FROM edom_periods WHERE is_open=1").fetchone()['n'])+' periode terbuka'
     return cards
@@ -183,13 +183,11 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
                 return resp(f'{n} arsip TA dianalisis dalam {len(topics)} kelompok topik. Lihat distribusi dan tren tahunan pada halaman Tren Topik TA.',links)
             return resp(f'Arsip penelitian memuat {n} TA. Pemeriksaan Anda: {len(checks)}, {high} melewati ambang kemiripan {svc.ambang_utama*100:.1f}%. Skor adalah bahan peninjauan, bukan keputusan plagiarisme.',links)
         if topic==5:
-            from integration import aggregates
+            from backend.app.modules.edom import aggregates, lecturer_key, load_edom_data
             if role=='mahasiswa':
                 a=c.execute("SELECT COUNT(*) AS n,COALESCE(SUM(a.submitted),0) AS done FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE a.nim=? AND p.is_open=1",(u['ref'],)).fetchone()
                 return resp(f'Periode terbuka: {a["done"]} dari {a["n"]} evaluasi Anda telah diisi.',links)
             agg=aggregates(c,u['ref'] if role=='dosen' else None)
-            from topic5_runtime import load_edom_data
-            from integration import lecturer_key
             hist=load_edom_data().get('dosen',[])
             if role=='dosen':hist=[r for r in hist if lecturer_key(r['dosen'])==lecturer_key(u['ref']) and (r.get('n_mahasiswa') or 0)>=5]
             msg=f'{len(agg)} kelompok evaluasi periode tertutup memenuhi minimum 5 respons. Hasil historis dalam cakupan akun: {len(hist)} dosen.'

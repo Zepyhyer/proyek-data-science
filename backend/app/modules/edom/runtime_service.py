@@ -11,7 +11,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+from backend.app.core.config import ROOT
+
 DATA_DIR = ROOT / "data"
 SEMESTERS_DIR = DATA_DIR / "semesters"
 DEFAULT_SEMESTER = "2025.2"

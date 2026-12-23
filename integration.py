@@ -6,7 +6,17 @@ from fastapi import APIRouter,Request,HTTPException
 from backend.app.core.database import ROOT,connect,stamp,lock_student,student_rows,recalculate,now
 from topics_ui import ensure_topic_tables,_seed_preview_topic3,build_topic3_student_context
 from topic3_router import build_topic3_admin_extra
-from topic5_runtime import load_edom_data,validate_semester_code,list_semesters,_predikat
+from backend.app.modules.edom import (
+    QUESTIONS,
+    EDOM_DIMENSIONS,
+    lecturer_key,
+    aggregates,
+    load_edom_data,
+    validate_semester_code,
+    list_semesters,
+    _predikat,
+)
+from backend.app.modules.edom.router import edom_payload, create_edom_portal_router
 T1=[('ta-beranda','Ringkasan Tugas Akhir','dashboard'),('ta-rekomendasi','Seleksi Judul & Pembimbing','users'),('ta-monitoring','Monitoring Tugas Akhir','chart'),('ta-jadwal','Jadwal Ujian','file'),('ta-beban','Kuota & Beban Dosen','users')]
 T4=[('tren-topik','Tren Topik TA','chart'),('cek-kemiripan','Cek Kemiripan Judul','file'),('keselarasan-roadmap','Roadmap Penelitian','book'),('dosen-penguji','Dosen & Penguji','users'),('arsip-ta','Arsip Tugas Akhir','book')]
 STAFF=T1+[('minat-bakat','Pemetaan Minat Bakat','chart'),('minat-simulasi','Uji Pemetaan Minat','book'),('optimasi-pa','Rekomendasi PA','users'),('prestasi-detail','Verifikasi Berkas Prestasi','file')]+T4+[('edom','Rekap Mutu EDOM','chart'),('edom-kelola','Kelola & Rekap EDOM','settings')]
@@ -70,43 +80,6 @@ def sync_report(c,row):
   c.execute("INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,evidence,created) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)",(aid,nim,aid,kind,row['jenis_prestasi'],row['tingkat'],result,sem,'Terverifikasi','lokal',title,'Laporan bukti prestasi #'+str(row['id']),stamp()))
   recalculate(c,[nim])
  c.execute("UPDATE integrated_reports SET achievement_id=? WHERE id=?",(aid,row['id']))
-def lecturer_key(s):
- # exact normalized full names, disregarding punctuation and common trailing degrees.
- s=s.split(',')[0].casefold()
- s=re.sub(r'^(prof\.?|dr\.?|ir\.?)\s+','',s)
- return re.sub(r'[^a-z0-9]','',s)
-EDOM_DIMENSIONS=[
- ('Kejelasan tujuan dan kegiatan','Q1, Q2, Q3, Q4',[0,1,2,3]),
- ('Media dan sumber belajar','Q5, Q6',[4,5]),
- ('Tugas, penilaian, tata tertib','Q7, Q8, Q9, Q10',[6,7,8,9]),
- ('Interaksi dan umpan balik','Q11, Q12, Q15',[10,11,14]),
- ('Kesesuaian RPS dan ujian','Q13, Q14',[12,13]),
-]
-def aggregates(c,lecturer=None):
- params=(lecturer,) if lecturer else ()
- where=' AND r.lecturer=?' if lecturer else ''
- rows=c.execute("SELECT r.code,r.course,r.lecturer,r.scores,r.comment,p.demo FROM edom_responses r JOIN edom_periods p ON p.code=r.code WHERE p.is_open=0"+where,params)
- groups=defaultdict(list); themes=defaultdict(Counter); comments=defaultdict(list)
- keywords={'Metode dan penyampaian':['materi','metode','jelas','penjelasan'],'Jadwal dan kehadiran':['jadwal','waktu','hadir','terlambat'],'Penugasan dan penilaian':['tugas','nilai','ujian','penilaian'],'Media dan sarana':['media','proyektor','internet','fasilitas'],'Interaksi dan umpan balik':['tanya','respon','umpan balik','diskusi']}
- for r in rows:
-  key=(r['code'],r['course'],r['lecturer'],r['demo']);groups[key].append(json.loads(r['scores']))
-  raw_c=(r['comment'] or '').strip(); comment=raw_c.casefold()
-  if lecturer and raw_c:comments[key].append(raw_c)
-  for theme,terms in keywords.items():
-   if any(t in comment for t in terms):themes[key][theme]+=1
- out=[]
- for key,v in groups.items():
-  if len(v)<5:continue
-  mean=round(sum(sum(x) for x in v)/(len(v)*len(QUESTIONS)),2)
-  non_unif=[x for x in v if len(set(x))>1]
-  mean_nu=round(sum(sum(x) for x in non_unif)/(len(non_unif)*len(QUESTIONS)),2) if non_unif else None
-  unif_pct=round((1-len(non_unif)/len(v))*100,1)
-  aspects=[round(sum(x[i] for x in v)/len(v),2) for i in range(len(QUESTIONS))]
-  dims=[{'dimensi':dname,'butir':butir,'rata_rata':round(sum(aspects[i] for i in idxs)/len(idxs),2),'predikat':_predikat(sum(aspects[i] for i in idxs)/len(idxs))} for dname,butir,idxs in EDOM_DIMENSIONS]
-  item={'code':key[0],'course':key[1],'lecturer':key[2],'demo':bool(key[3]),'n':len(v),'mean':mean,'predikat':_predikat(mean),'mean_non_uniform':mean_nu,'uniform_pct':unif_pct,'aspects':aspects,'dimensions':dims,'themes':{t:n for t,n in themes[key].items() if n>=5}}
-  if lecturer:item['comments']=sorted(comments[key])
-  out.append(item)
- return out
 def payload(c,u,p,q):
  if p in ('minat-bakat','minat-simulasi','prestasi-detail'):
   try:pg=max(1,int(q.get('p',q.get('page',1))))
@@ -138,96 +111,8 @@ def payload(c,u,p,q):
     result.append({'name':name,'load':loads[name],'match':sorted(match),'score':len(match)})
    result.sort(key=lambda x:(-x['score'],x['load'],x['name']))
   return {'pa_options':result,'pa_students':[{'nim':r['nim'],'name':r['nama_mahasiswa'],'cohort':r['angkatan'],'pa':r['pembimbing_akademik']} for r in rows if r['status_mahasiswa']=='aktif'],'pa_selected':chosen['pembimbing_akademik'] if chosen else None,'pa_minat':chosen_minat}
- if p=='edom-saya':
-  try:sem=validate_semester_code(q.get('semester'))
-  except ValueError:raise HTTPException(400,'Semester tidak valid.')
-  edom_data=load_edom_data(sem)
-  hist=[r for r in edom_data.get('dosen',[]) if lecturer_key(r['dosen'])==lecturer_key(u['ref'])]
-  sems=list_semesters()
-  perk_src=edom_data.get('perkuliahan') or {}
-  perk_sem=edom_data.get('semester_label') or sem
-  if not perk_src.get('available'):
-   alt=next((s for s in sems if s.get('perkuliahan_available')),None)
-   if alt:
-    alt_data=load_edom_data(alt['code'])
-    perk_src=alt_data.get('perkuliahan') or {}
-    perk_sem=alt_data.get('semester_label') or alt['label']
-  perk_own=[r for r in perk_src.get('dosen',[]) if lecturer_key(r['dosen'])==lecturer_key(u['ref'])]
-  return {'edom_own':hist if len(hist)==1 and (hist[0].get('n_mahasiswa') or 0)>=5 else [],'edom_perkuliahan_own':perk_own if len(perk_own)==1 else [],'edom_perkuliahan_semester':perk_sem,'edom_semesters':sems,'edom_aggregates':aggregates(c,u['ref']),'questions':QUESTIONS}
- if p=='edom-isi':
-  return {'edom_assignments':[dict(r) for r in c.execute("SELECT a.id,a.course,a.lecturer,a.submitted,p.label,p.is_open,p.demo FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE a.nim=? ORDER BY a.code DESC,a.course",(u['ref'],))],'questions':QUESTIONS}
- if p=='edom-kelola':
-  periods=[dict(r) for r in c.execute("SELECT p.*, (SELECT COUNT(*) FROM edom_assignments a WHERE a.code=p.code) AS total,(SELECT COUNT(*) FROM edom_assignments a WHERE a.code=p.code AND a.submitted=1) AS submitted FROM edom_periods p ORDER BY p.code DESC")]
-  cohorts=[r['cohort'] for r in c.execute("SELECT DISTINCT cohort FROM students ORDER BY cohort DESC")]
-  return {'edom_periods':periods,'edom_aggregates':aggregates(c),'questions':QUESTIONS,'edom_lecturers':[r['name'] for r in c.execute("SELECT name FROM advisor_catalog ORDER BY name")],'edom_cohorts':cohorts}
+ if p in ('edom-saya','edom-isi','edom-kelola'):
+  return edom_payload(c,u,p,q)
  return {}
 def router(need,form,flash,redirect):
- r=APIRouter()
- @r.post('/edom/submit')
- async def submit(req:Request):
-  u=need(req,'mahasiswa');f=await form(req);ident=str(f.get('assignment',''))
-  try:scores=[int(f.get('q'+str(i),0)) for i in range(len(QUESTIONS))]
-  except ValueError:raise HTTPException(400,'Skor tidak valid.')
-  if any(not 1<=x<=5 for x in scores):raise HTTPException(400,'Lengkapi nilai 1–5.')
-  comment=str(f.get('comment','')).strip()
-  if len(comment)>1500:raise HTTPException(400,'Komentar maksimal 1500 karakter.')
-  with connect() as c:
-   lock_student(c,u['ref'])
-   a=c.execute("SELECT a.*,p.is_open FROM edom_assignments a JOIN edom_periods p ON p.code=a.code WHERE a.id=? AND a.nim=?",(ident,u['ref'])).fetchone()
-   if not a:raise HTTPException(404)
-   c.execute("UPDATE edom_periods SET is_open=is_open WHERE code=?",(a['code'],))
-   active=c.execute("SELECT is_open FROM edom_periods WHERE code=?",(a['code'],)).fetchone()
-   if a['submitted'] or not active['is_open']:raise HTTPException(409,'Sudah diisi atau periode ditutup.')
-   c.execute("UPDATE edom_assignments SET submitted=1 WHERE id=?",(ident,))
-   c.execute("INSERT INTO edom_responses VALUES(?,?,?,?,?,?)",(uuid.uuid4().hex,a['code'],a['course'],a['lecturer'],json.dumps(scores),comment))
-  flash(req,'Evaluasi berhasil dikirim.');return redirect('/edom-isi')
- @r.post('/edom/period')
- async def period(req:Request):
-  need(req,'admin','kajur');f=await form(req)
-  code=str(f.get('code','')).strip();label=str(f.get('label','')).strip()
-  if not re.fullmatch(r'\d{4}\.[12]',code) or not 1<=len(label)<=150:raise HTTPException(400,'Kode semester atau nama periode tidak valid.')
-  with connect() as c:
-   if c.execute("SELECT 1 FROM edom_periods WHERE code=?",(code,)).fetchone():raise HTTPException(409,'Periode telah ada.')
-   c.execute("INSERT INTO edom_periods VALUES(?,?,0,0)",(code,label))
-  flash(req,'Periode dibuat.');return redirect('/edom-kelola')
- @r.post('/edom/toggle')
- async def toggle(req:Request):
-  need(req,'admin','kajur');f=await form(req)
-  with connect() as c:
-   code=str(f.get('code',''));row=c.execute("SELECT is_open FROM edom_periods WHERE code=?",(code,)).fetchone()
-   if not row:raise HTTPException(404)
-   if not row['is_open'] and c.execute("SELECT 1 FROM edom_responses WHERE code=?",(code,)).fetchone():raise HTTPException(409,'Periode dengan hasil telah ditutup. Buat periode baru untuk menjaga kerahasiaan hasil.')
-   c.execute("UPDATE edom_periods SET is_open=? WHERE code=?",(0 if row['is_open'] else 1,code))
-  flash(req,'Periode diperbarui.');return redirect('/edom-kelola')
- @r.post('/edom/assign')
- async def assign(req:Request):
-  need(req,'admin','kajur');f=await form(req)
-  nim=str(f.get('nim','')).strip().upper();course=str(f.get('course','')).strip();lecturer=str(f.get('lecturer',''));code=str(f.get('code',''))
-  if not 1<=len(course)<=200:raise HTTPException(400,'Mata kuliah tidak valid.')
-  with connect() as c:
-   period=c.execute("SELECT * FROM edom_periods WHERE code=?",(code,)).fetchone()
-   if not period:raise HTTPException(404,'Periode tidak ditemukan.')
-   if not period['is_open'] and c.execute("SELECT 1 FROM edom_responses WHERE code=?",(code,)).fetchone():raise HTTPException(409,'Periode sudah ditutup final karena memiliki hasil responden.')
-   if not c.execute("SELECT 1 FROM students WHERE nim=?",(nim,)).fetchone() or not c.execute("SELECT 1 FROM advisor_catalog WHERE name=?",(lecturer,)).fetchone():raise HTTPException(400,'Mahasiswa atau dosen tidak terdaftar.')
-   c.execute("INSERT OR IGNORE INTO edom_assignments(id,code,nim,course,lecturer) VALUES(?,?,?,?,?)",(uuid.uuid4().hex,code,nim,course,lecturer))
-  flash(req,'Penugasan disimpan.');return redirect('/edom-kelola')
- @r.post('/edom/assign-cohort')
- async def assign_cohort(req:Request):
-  need(req,'admin','kajur');f=await form(req)
-  course=str(f.get('course','')).strip();lecturer=str(f.get('lecturer',''));code=str(f.get('code',''))
-  try:cohort=int(f.get('cohort',''))
-  except ValueError:raise HTTPException(400,'Angkatan tidak valid.')
-  if not 1<=len(course)<=200:raise HTTPException(400,'Mata kuliah tidak valid.')
-  with connect() as c:
-   period=c.execute("SELECT * FROM edom_periods WHERE code=?",(code,)).fetchone()
-   if not period:raise HTTPException(404,'Periode tidak ditemukan.')
-   if not period['is_open'] and c.execute("SELECT 1 FROM edom_responses WHERE code=?",(code,)).fetchone():raise HTTPException(409,'Periode sudah ditutup final karena memiliki hasil responden.')
-   if not c.execute("SELECT 1 FROM advisor_catalog WHERE name=?",(lecturer,)).fetchone():raise HTTPException(400,'Dosen tidak terdaftar.')
-   rows=[s for s in student_rows(c,'WHERE cohort=?',(cohort,)) if s['status_mahasiswa']=='aktif']
-   if not rows:raise HTTPException(404,'Tidak ada mahasiswa aktif pada angkatan tersebut.')
-   added=0
-   for s in rows:
-    cur=c.execute("INSERT OR IGNORE INTO edom_assignments(id,code,nim,course,lecturer) VALUES(?,?,?,?,?)",(uuid.uuid4().hex,code,s['nim'],course,lecturer))
-    added+=cur.rowcount
-  flash(req,f'Penugasan ditambahkan untuk {added} mahasiswa aktif angkatan {cohort}.');return redirect('/edom-kelola')
- return r
+ return create_edom_portal_router(need,form,flash,redirect)

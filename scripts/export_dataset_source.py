@@ -9,8 +9,7 @@ import pandas as pd
 from backend.app.core.dataset_loader import ROOT,DATA,REGISTRY,ACA,RES
 from backend.app.core.database import connect,student_rows
 from topik1.service import store
-from topic5_runtime import load_edom_data
-from integration import aggregates
+from backend.app.modules.edom import load_edom_data, aggregates
 from backend.app.modules.riset.text_utils import safe_read_table
 
 def cell(v):

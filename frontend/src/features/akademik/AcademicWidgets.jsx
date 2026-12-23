@@ -122,28 +122,42 @@ export function GraphView({ data = {}, kind = 'line', title = 'Perkembangan Akad
 export function StudentTable({ rows = [], monitor = false }) {
   return (
     <Table
-      head={['Mahasiswa / NIM', 'Angkatan', 'Dosen PA', ...(monitor ? ['IPS semester', 'Perubahan IPS'] : []), 'IPK', 'SKS', 'Status kelulusan', 'Aksi']}
-      rows={rows.map(s => [
-        <div className="person"><span className="avatar">{s.Nama_Mahasiswa[0]}</span><div><b>{s.Nama_Mahasiswa}</b><small>{s.NIM}</small></div></div>,
-        s.Angkatan,
-        s.Dosen_PA || 'Belum ditetapkan',
-        ...(monitor ? [fmt(s.selected_ips), fmt(s.delta)] : []),
-        fmt(monitor ? s.selected_ipk : s.ipk),
-        fmt(monitor ? s.selected_sks : s.sks, 0),
-        <>
-          <Pill s={s.status_label || s.pred} />
-          {s.status_mahasiswa === 'aktif' && s.prediction?.lama_studi_perkiraan_bulan != null && <small>Estimasi studi</small>}
-          {s.prediction?.lama_studi_perkiraan_bulan != null && <small>{fmt(s.prediction.lama_studi_perkiraan_bulan, 1)} bulan</small>}
-          {s.delay_reason && <small>{s.delay_reason}</small>}
-        </>,
-        <a className="btn soft small" href={'/detail/' + s.NIM}>Lihat profil <Icon name="arrow" /></a>,
-      ])}
+      head={['Mahasiswa / NIM', 'Angkatan', 'Dosen PA', ...(monitor ? ['IPS semester', 'Perubahan IPS'] : []), 'IPK & SKS', 'Risiko Akademik', 'Status & Estimasi', 'Aksi']}
+      rows={rows.map(s => {
+        const p = s.prediction || {};
+        const topFactor = (s.delay_factors || [])[0];
+        const ipsSem = monitor ? s.selected_ips : s.ips;
+        const delta = monitor ? s.delta : null;
+        return [
+          <div className="person"><span className="avatar">{s.Nama_Mahasiswa[0]}</span><div><b>{s.Nama_Mahasiswa}</b><small>{s.NIM} · {s.status_mahasiswa === 'lulus' ? 'Lulus' : s.status_mahasiswa === 'do' ? 'DO' : 'Aktif'}</small></div></div>,
+          s.Angkatan,
+          s.Dosen_PA || 'Belum ditetapkan',
+          ...(monitor ? [
+            fmt(ipsSem),
+            delta == null ? '—' : <span className={delta > 0 ? 'green-text' : delta < 0 ? 'red-text' : 'muted'}>{delta > 0 ? '+' + fmt(delta) : delta === 0 ? 'Stabil' : fmt(delta)}</span>,
+          ] : []),
+          <><b>{fmt(monitor ? s.selected_ipk : s.ipk)}</b><small>SKS: {fmt(monitor ? s.selected_sks : s.sks, 0)}</small></>,
+          <>
+            <span>MK ulang: <b>{val(s.Jml_MK_Mengulang)}</b></span>
+            <small>Cuti: {val(s.n_cuti)} · Prestasi: {val(s.jumlah_prestasi)}</small>
+          </>,
+          <>
+            <Pill s={s.status_label || s.pred} />
+            {p.lama_studi_perkiraan_bulan != null && (
+              <small>{p.perkiraan_bulan_lulus ? 'Est. ' + monthName(p.perkiraan_bulan_lulus) : 'Estimasi'} ({fmt(p.lama_studi_perkiraan_bulan, 0)} bln)</small>
+            )}
+            {topFactor ? <small>Pemicu: {topFactor.label} (+{fmt(topFactor.months, 1)} bln)</small> : (s.delay_reason ? <small>{s.delay_reason}</small> : (s.eligible_reason && s.status_mahasiswa === 'aktif' ? <small>{s.eligible_reason}</small> : null))}
+          </>,
+          <a className="btn soft small" href={'/detail/' + s.NIM}>Lihat profil <Icon name="arrow" /></a>,
+        ];
+      })}
     />
   );
 }
 
 export function Filters({ app, d, monitor = false }) {
   const q = d.query || {};
+  const hasFilter = Boolean(q.q || q.year || q.advisor || q.student_status || q.condition || q.status || q.sort);
   return (
     <Form app={app} d={d} action={'/' + d.page} method="get" cls="filterbar v71-filters">
       <label className="v71-search-field">
@@ -154,6 +168,7 @@ export function Filters({ app, d, monitor = false }) {
         </div>
       </label>
       <Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit />
+      <Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status studi" autoSubmit />
       {d.advisors && <Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit />}
       {monitor ? (
         <>
@@ -165,7 +180,7 @@ export function Filters({ app, d, monitor = false }) {
       )}
       <Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit />
       <button className="btn primary">Terapkan filter</button>
-      {Boolean(q.q || q.year || q.advisor || q.condition || q.status || q.sort) && <a className="btn soft" href={'/' + d.page}>Reset filter</a>}
+      {hasFilter && <a className="btn soft" href={'/' + d.page}>Reset filter</a>}
     </Form>
   );
 }
@@ -303,8 +318,10 @@ export function Risk({ s, app, d }) {
   const p = s.prediction || {};
   const m = p.lama_studi_perkiraan_bulan;
   const status = s.status_label || s.pred;
+  const bench = d.cohort_benchmark;
+  const sksPct = s.sks != null ? Math.min(100, Math.round((Number(s.sks) / 144) * 100)) : null;
   return (
-    <Card cls="v76-risk-card" title="Estimasi Kelulusan" sub="Ambang tepat waktu: 48 bulan">
+    <Card cls="v76-risk-card" title="Estimasi Kelulusan" sub="Ambang tepat waktu: 48 bulan · Patokan lulus Prodi: 144 SKS">
       <div className={'v6-risk v75-risk ' + (m == null ? 'v75-no-estimate' : '')}>
         {m != null && (
           <div className="risk-gauge" style={{ '--p': Math.min(100, m / 72 * 100) + '%', '--g': s.priority ? '#dc5656' : '#2864bc' }}>
@@ -323,6 +340,23 @@ export function Risk({ s, app, d }) {
             </>
           ) : (
             <p>{s.status_mahasiswa === 'lulus' ? 'Status kelulusan tercatat pada data akademik.' : s.status_mahasiswa === 'do' ? 'Status DO tercatat pada data akademik.' : p.alasan || 'Data belum memenuhi syarat estimasi.'}</p>
+          )}
+          {(sksPct != null || bench?.mean_ipk != null) && (
+            <div className="v75-risk-grid" style={{ marginTop: 10 }}>
+              {sksPct != null && (
+                <div>
+                  <small>Progres SKS ({fmt(s.sks, 0)} / 144 SKS)</small>
+                  <b>{sksPct}% ditempuh</b>
+                  <div className="v7-coverage-track" style={{ marginTop: 4 }}><i style={{ width: sksPct + '%' }} /></div>
+                </div>
+              )}
+              {bench?.mean_ipk != null && (
+                <div>
+                  <small>Rata-rata IPK Angkatan {bench.angkatan}</small>
+                  <b>{fmt(bench.mean_ipk)} {s.ipk != null ? (s.ipk >= bench.mean_ipk ? '(Di atas rata-rata)' : '(Di bawah rata-rata)') : ''}</b>
+                </div>
+              )}
+            </div>
           )}
           <Factors items={s.delay_factors} reason={s.delay_reason} />
           {p.peringatan_domain && <small className="red-text">{p.peringatan_domain}</small>}
@@ -378,6 +412,10 @@ export function ManualPredict({ app, d }) {
     }
   };
   const p = result?.prediction;
+  const baselineMonths = mode === 'student' ? (selected?.lama_studi_bulan ?? (isStudent ? d.s?.prediction?.lama_studi_perkiraan_bulan : null)) : null;
+  const simDelta = (p?.lama_studi_perkiraan_bulan != null && baselineMonths != null)
+    ? Math.round(p.lama_studi_perkiraan_bulan - baselineMonths)
+    : null;
   if (isStudent && !selected) return <Card title="Simulasi Prediksi Mandiri"><p className="muted">Simulasi tersedia untuk mahasiswa aktif.</p></Card>;
   return (
     <Card title="Simulasi Prediksi Mandiri" sub="Skenario target akhir semester 4 · tidak mengubah data akademik">
@@ -447,6 +485,14 @@ export function ManualPredict({ app, d }) {
                 <div className="v75-risk-grid">
                   <div><small>Lama studi</small><b>{p.lama_studi_perkiraan_teks}</b></div>
                   {p.rentang_teks && <div><small>Rentang estimasi</small><b>{p.rentang_teks}</b></div>}
+                  {simDelta != null && (
+                    <div>
+                      <small>Perbandingan estimasi saat ini ({fmt(baselineMonths, 0)} bln)</small>
+                      <b className={simDelta < 0 ? 'green-text' : simDelta > 0 ? 'red-text' : ''}>
+                        {simDelta < 0 ? `Lebih cepat ${Math.abs(simDelta)} bulan` : simDelta > 0 ? `Lebih lambat ${simDelta} bulan` : 'Sama dengan estimasi saat ini'}
+                      </b>
+                    </div>
+                  )}
                 </div>
                 {!result.extrapolated && <Factors items={result.factors} reason={p.melewati_ambang ? 'Estimasi melebihi 48 bulan.' : null} />}
                 {p.peringatan_domain && <small className="red-text">{p.peringatan_domain}</small>}
@@ -465,10 +511,182 @@ export function Semester({ s }) {
   return (
     <Card title="Riwayat Semester">
       <Table
-        head={['Semester', 'Status', 'IPS', 'IPK', 'SKS kumulatif']}
-        rows={[1, 2, 3, 4].map(i => [i, val(s['Status_Semester_' + i]), fmt(s['IPS_Semester_' + i]), fmt(s['IPK_Semester_' + i]), fmt(s['SKS_Kumulatif_Semester_' + i], 0)])}
+        head={['Semester', 'Status', 'IPS', 'Perubahan IPS', 'IPK', 'SKS kumulatif']}
+        rows={[1, 2, 3, 4].map(i => {
+          const ips = s['IPS_Semester_' + i];
+          const prev = i > 1 ? s['IPS_Semester_' + (i - 1)] : null;
+          const diff = (ips != null && prev != null) ? Math.round((ips - prev) * 100) / 100 : null;
+          const st = s['Status_Semester_' + i];
+          return [
+            'Semester ' + i,
+            st ? <span className={'pill ' + (String(st).toLowerCase() === 'cuti' ? 'pending' : 'success')}>{st}</span> : '—',
+            fmt(ips),
+            diff == null ? '—' : <span className={diff > 0 ? 'green-text' : diff < 0 ? 'red-text' : 'muted'}>{diff > 0 ? '+' + fmt(diff) : diff === 0 ? 'Stabil' : fmt(diff)}</span>,
+            fmt(s['IPK_Semester_' + i]),
+            fmt(s['SKS_Kumulatif_Semester_' + i], 0),
+          ];
+        })}
       />
-      <small>IPK dan SKS kumulatif terdata mulai semester 4 pada rekap akademik.</small>
+      <small>IPK dan SKS kumulatif resmi terdata mulai semester 4 pada rekap akademik.</small>
+    </Card>
+  );
+}
+
+export function CohortReportTable({ rows = [], title = 'Rekapitulasi per Angkatan', sub = 'Ringkasan status studi, proyeksi kelulusan, dan rata-rata capaian tiap angkatan.' }) {
+  return (
+    <Card title={title} sub={sub}>
+      <Table
+        head={['Angkatan', 'Total', 'Aktif / Lulus / DO', 'Sudah Diprediksi', 'Tepat Waktu', 'Berisiko (>48 bln)', 'Rata-rata IPK', 'MK Ulang', 'Rata-rata Studi']}
+        rows={rows.map(r => [
+          <b>{r.year}</b>,
+          r.total,
+          `${r.active ?? 0} / ${r.graduated ?? 0} / ${r.dropout ?? 0}`,
+          r.predicted,
+          r.safe != null ? `${r.safe}${r.safe_pct != null ? ' (' + fmt(r.safe_pct, 1) + '%)' : ''}` : '—',
+          r.risk != null ? <span className={r.risk > 0 ? 'red-text' : ''}>{r.risk}{r.risk_pct != null ? ' (' + fmt(r.risk_pct, 1) + '%)' : ''}</span> : '—',
+          fmt(r.mean_ipk),
+          fmt(r.mean_repeats, 1),
+          r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan',
+        ])}
+      />
+    </Card>
+  );
+}
+
+export function RiskBreakdownCard({ items = [] }) {
+  if (!items.length) return null;
+  const max = Math.max(1, ...items.map(x => x.count));
+  return (
+    <Card title="Faktor Risiko Dominan Program Studi" sub="Agregasi pemicu keterlambatan pada mahasiswa yang diprediksi atau melewati ambang 48 bulan.">
+      <div className="v71-bar-list">
+        {items.map(it => (
+          <div key={it.label} className="v71-bar-btn" style={{ cursor: 'default' }}>
+            <div className="v71-bar-head"><span>{it.label}</span><b>{it.count} mahasiswa</b></div>
+            <div className="progress" style={{ margin: 0 }}><i style={{ width: Math.round((it.count / max) * 100) + '%' }} /></div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+export function ManageStudentsPanel({ app, d }) {
+  const [mode, setMode] = React.useState('');
+  const catalog = d.catalog || [];
+  if (!['admin', 'kajur'].includes(d.u?.role)) return null;
+  return (
+    <Card
+      title="Pengelolaan Data Akademik Mahasiswa"
+      sub="Tambahkan mahasiswa baru (Maba/pindahan) atau impor pembaruan nilai semester secara massal via CSV."
+      action={
+        <div className="inline-form">
+          <button type="button" className={'btn small ' + (mode === 'create' ? 'primary' : 'soft')} onClick={() => setMode(mode === 'create' ? '' : 'create')}>
+            {mode === 'create' ? 'Tutup Form' : '+ Tambah Mahasiswa'}
+          </button>
+          <button type="button" className={'btn small ' + (mode === 'import' ? 'primary' : 'soft')} onClick={() => setMode(mode === 'import' ? '' : 'import')}>
+            {mode === 'import' ? 'Tutup Impor' : 'Impor CSV SIAKAD'}
+          </button>
+        </div>
+      }
+    >
+      {mode === 'create' && (
+        <Form app={app} d={d} action="/mahasiswa/create" cls="form-stack">
+          <div className="v75-form-grid">
+            <label>NIM<input name="nim" required maxLength={32} placeholder="Contoh: E1E126001" /></label>
+            <label>Nama Lengkap<input name="nama_mahasiswa" required maxLength={160} placeholder="Nama lengkap mahasiswa" /></label>
+            <label>Angkatan<input name="angkatan" type="number" required min={2015} max={2035} defaultValue={2026} /></label>
+            <label>Status Mahasiswa<Select name="status_mahasiswa" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value="aktif" /></label>
+            <label>Dosen PA (opsional)<Select name="advisor" options={catalog} all="Belum ditetapkan" /></label>
+            <label>Jenis Kelamin (opsional)<Select name="jenis_kelamin" options={['Laki-laki', 'Perempuan']} all="Pilih" /></label>
+            <label>Jalur Masuk (opsional)<input name="jalur_masuk" maxLength={60} placeholder="SNBP / SNBT / Mandiri" /></label>
+            <label>Asal Daerah (opsional)<input name="asal_daerah" maxLength={100} placeholder="Kota / Kabupaten" /></label>
+            <label>Golongan UKT (opsional)<input name="golongan_ukt" maxLength={40} placeholder="Contoh: UKT 3" /></label>
+          </div>
+          <details className="v75-details">
+            <summary className="btn soft small">Opsional: Isi Capaian Awal Semester 1–4</summary>
+            <div className="v75-form-grid" style={{ marginTop: 10 }}>
+              {[1, 2, 3, 4].map(i => (
+                <React.Fragment key={i}>
+                  <label>Status Sem {i}<Select name={'status_sem' + i} options={[['aktif', 'Aktif'], ['cuti', 'Cuti']]} all="Belum ada" /></label>
+                  <label>IPS Sem {i}<input name={'ips_sem' + i} type="number" min={0} max={4} step={0.01} placeholder="0.00–4.00" /></label>
+                </React.Fragment>
+              ))}
+              <label>IPK Semester 4<input name="ipk_sem4" type="number" min={0} max={4} step={0.01} placeholder="0.00–4.00" /></label>
+              <label>SKS Kumulatif Sem 4<input name="sks_kumulatif_sem4" type="number" min={0} max={91} placeholder="0–91" /></label>
+              <label>Jumlah MK Mengulang<input name="jml_mk_mengulang" type="number" min={0} max={33} defaultValue={0} /></label>
+            </div>
+          </details>
+          <button className="btn primary" disabled={app.state.busy}>Simpan Mahasiswa Baru</button>
+        </Form>
+      )}
+      {mode === 'import' && (
+        <Form app={app} d={d} action="/mahasiswa/import" cls="form-stack">
+          <div className="inline-form">
+            <a className="btn soft small" href="/api/mahasiswa/template-csv" download><Icon name="download" /> Unduh Template CSV</a>
+          </div>
+          <label>
+            Pilih File CSV Data Mahasiswa / SIAKAD
+            <input type="file" name="file" accept=".csv" required />
+          </label>
+          <small className="muted">NIM yang sudah ada akan diperbarui nilainya dan dihitung ulang otomatis (Dosen PA eksisting tetap dipertahankan); NIM baru akan ditambahkan.</small>
+          <button className="btn primary" disabled={app.state.busy}>Proses Impor CSV</button>
+        </Form>
+      )}
+    </Card>
+  );
+}
+
+export function EditAcademicPanel({ app, d, s }) {
+  const [open, setOpen] = React.useState(false);
+  if (!['admin', 'kajur'].includes(d.u?.role) || !s) return null;
+  return (
+    <Card
+      title="Pembaruan Data Akademik & Status"
+      sub="Perubahan nilai semester 1–4 atau status mahasiswa otomatis menghitung ulang estimasi kelulusan dan dicatat pada Riwayat Audit."
+      action={
+        <button type="button" className={'btn small ' + (open ? 'primary' : 'soft')} onClick={() => setOpen(v => !v)}>
+          {open ? 'Tutup Form Edit' : 'Edit Data Akademik'}
+        </button>
+      }
+    >
+      {open && (
+        <div className="form-stack">
+          <Form app={app} d={d} action={'/detail/' + s.NIM + '/academic'} cls="form-stack">
+            <div className="v75-form-grid">
+              <label>Nama Mahasiswa<input name="nama_mahasiswa" required maxLength={160} defaultValue={s.Nama_Mahasiswa || ''} /></label>
+              <label>Angkatan<input name="angkatan" type="number" required min={2015} max={2035} defaultValue={s.Angkatan || 2024} /></label>
+              <label>Status Mahasiswa<Select name="status_mahasiswa" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={s.status_mahasiswa || 'aktif'} /></label>
+              <label>Jenis Kelamin<Select name="jenis_kelamin" options={['Laki-laki', 'Perempuan']} all="Kosongkan" value={s.Jenis_Kelamin || ''} /></label>
+              <label>Jalur Masuk<input name="jalur_masuk" maxLength={60} defaultValue={s.Jalur_Masuk || ''} /></label>
+              <label>Asal Daerah<input name="asal_daerah" maxLength={100} defaultValue={s.Asal_Daerah || ''} /></label>
+              <label>Golongan UKT<input name="golongan_ukt" maxLength={40} defaultValue={s.Golongan_UKT || ''} /></label>
+            </div>
+            <div className="v75-form-grid">
+              {[1, 2, 3, 4].map(i => (
+                <React.Fragment key={i}>
+                  <label>Status Sem {i}<Select name={'status_sem' + i} options={[['aktif', 'Aktif'], ['cuti', 'Cuti']]} all="Belum terdata" value={String(s['Status_Semester_' + i] || '').toLowerCase()} /></label>
+                  <label>IPS Sem {i}<input name={'ips_sem' + i} type="number" min={0} max={4} step={0.01} defaultValue={s['IPS_Semester_' + i] ?? ''} /></label>
+                </React.Fragment>
+              ))}
+              <label>IPK Semester 4<input name="ipk_sem4" type="number" min={0} max={4} step={0.01} defaultValue={s.ipk_sem4 ?? ''} /></label>
+              <label>SKS Kumulatif Sem 4<input name="sks_kumulatif_sem4" type="number" min={0} max={91} defaultValue={s.sks ?? ''} /></label>
+              <label>Jumlah MK Mengulang<input name="jml_mk_mengulang" type="number" min={0} max={33} defaultValue={s.Jml_MK_Mengulang ?? ''} /></label>
+            </div>
+            <label>Alasan Perubahan (wajib untuk Riwayat Audit)<input name="reason" required maxLength={500} placeholder="Contoh: Sinkronisasi nilai KHS Semester 4 dari SIAKAD" /></label>
+            <button className="btn primary" disabled={app.state.busy}>Simpan &amp; Hitung Ulang Estimasi</button>
+          </Form>
+          {d.u.role === 'kajur' && (
+            <details className="v75-details" style={{ marginTop: 8 }}>
+              <summary className="btn soft small">Hapus Data Salah Input (Khusus Kajur · Belum Ada Aktivitas)</summary>
+              <Form app={app} d={d} action={'/detail/' + s.NIM + '/delete'} confirm={'Hapus data ' + s.NIM + ' secara permanen? Hanya diizinkan bila mahasiswa belum punya akun atau riwayat aktivitas.'} cls="form-stack" style={{ marginTop: 10 }}>
+                <label>Ketik ulang NIM ({s.NIM})<input name="confirm_nim" required placeholder={s.NIM} /></label>
+                <label>Alasan Penghapusan<input name="reason" required maxLength={500} placeholder="Salah input data mahasiswa baru" /></label>
+                <button className="btn soft small">Hapus Permanen</button>
+              </Form>
+            </details>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

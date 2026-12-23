@@ -223,3 +223,57 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         ed_json = admin.get('/api/edom/data').json()
         assert 'portal_aggregates' in ed_json and 'portal_periods' in ed_json
         print('PASS university academic workflow rules (TA pending/ACC/stages, semester guard, PA transfer, live EDOM)')
+
+        # 9. Academic CRUD (create, edit + recalculate + audit, CSV import/template, Kajur-only delete) & enriched payloads
+        assert st.post('/api/mahasiswa/create', data={'csrf': sc, 'nim': 'E1E126888', 'nama_mahasiswa': 'A', 'angkatan': '2026'}).status_code == 403
+        assert dosen.post('/api/detail/E1E124001/academic', data={'csrf': dc, 'nama_mahasiswa': 'X', 'angkatan': '2024', 'reason': 'x'}).status_code == 403
+        assert admin.post('/api/detail/E1E124001/delete', data={'csrf': ac, 'confirm_nim': 'E1E124001', 'reason': 'x'}).status_code == 403
+
+        r_add = admin.post('/api/mahasiswa/create', data={
+            'csrf': ac, 'nim': 'E1E124888', 'nama_mahasiswa': 'Mhs Uji Akademik 2024', 'angkatan': '2024',
+            'status_mahasiswa': 'aktif', 'status_sem1': 'aktif', 'ips_sem1': '3.60', 'jml_mk_mengulang': '0',
+        }, follow_redirects=True)
+        assert r_add.status_code == 200 and r_add.json()['s']['NIM'] == 'E1E124888'
+
+        # Consistency validation: reject IPS filled on a cuti semester
+        r_bad_edit = admin.post('/api/detail/E1E124888/academic', data={
+            'csrf': ac, 'nama_mahasiswa': 'Mhs Uji Akademik 2024', 'angkatan': '2024', 'status_mahasiswa': 'aktif',
+            'status_sem1': 'cuti', 'ips_sem1': '3.50', 'reason': 'Uji validasi',
+        }, follow_redirects=False)
+        assert r_bad_edit.status_code == 400
+
+        # Valid complete Sem 1-4 academic update triggers prediction recalculation and audit log
+        r_ok_edit = admin.post('/api/detail/E1E124888/academic', data={
+            'csrf': ac, 'nama_mahasiswa': 'Mhs Uji Akademik 2024', 'angkatan': '2024', 'status_mahasiswa': 'aktif',
+            'status_sem1': 'aktif', 'ips_sem1': '3.50', 'status_sem2': 'aktif', 'ips_sem2': '3.55',
+            'status_sem3': 'aktif', 'ips_sem3': '3.45', 'status_sem4': 'aktif', 'ips_sem4': '3.50',
+            'ipk_sem4': '3.50', 'sks_kumulatif_sem4': '84', 'jml_mk_mengulang': '0',
+            'reason': 'Sinkronisasi nilai KHS Sem 1-4',
+        }, follow_redirects=True)
+        assert r_ok_edit.status_code == 200
+        d_edit = r_ok_edit.json()
+        assert d_edit['s']['prediction']['lama_studi_perkiraan_bulan'] is not None
+        assert d_edit['cohort_benchmark']['angkatan'] == 2024
+        assert any(a['action'] == 'Perbarui data akademik' and a['target'] == 'E1E124888' for a in kajur.get('/api/audit?q=E1E124888').json()['audit_rows'])
+
+        # CSV template & batch import
+        tpl = admin.get('/api/mahasiswa/template-csv')
+        assert tpl.status_code == 200 and 'sks_kumulatif_sem4' in tpl.text
+        csv_body = (
+            "nim,nama_mahasiswa,angkatan,status_mahasiswa,status_sem1,ips_sem1\n"
+            "E1E126889,Maba Impor CSV,2026,aktif,aktif,3.75\n"
+        ).encode('utf-8')
+        r_imp = admin.post('/api/mahasiswa/import', data={'csrf': ac}, files={'file': ('maba.csv', csv_body, 'text/csv')}, follow_redirects=True)
+        assert r_imp.status_code == 200 and '1 ditambah' in (r_imp.json()['flash'] or '')
+
+        # Report & prediction enrichments + student_status filter
+        lap = kajur.get('/api/laporan?student_status=aktif').json()
+        assert lap['cohort_summary'] and 'safe_pct' in lap['cohort_summary'][0] and 'risk_breakdown' in lap
+        assert all(row['status_mahasiswa'] == 'aktif' for row in lap['table_rows'])
+
+        # Kajur-only safe delete: succeeds for brand-new unused student, blocked for active student with history/account
+        assert kajur.post('/api/detail/E1E124001/delete', data={'csrf': kc, 'confirm_nim': 'E1E124001', 'reason': 'Uji blokir'}).status_code == 409
+        r_del = kajur.post('/api/detail/E1E126889/delete', data={'csrf': kc, 'confirm_nim': 'E1E126889', 'reason': 'Hapus data uji CSV'}, follow_redirects=True)
+        assert r_del.status_code == 200
+        assert kajur.get('/api/detail/E1E126889').status_code == 404
+        print('PASS Fase 1 Academic CRUD, CSV import, enriched reports, and safe Kajur delete')

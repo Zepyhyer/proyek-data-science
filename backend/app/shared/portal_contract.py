@@ -39,8 +39,12 @@ def chart(rows):
     return {k:[average([s.get(prefix+str(i)) for s in rows]) for i in range(1,5)] for k,prefix in [('ips','IPS_Semester_'),('ipk','IPK_Semester_'),('sks','SKS_Kumulatif_Semester_')]}
 def summary(rows):
     durations=[s['prediction'].get('lama_studi_perkiraan_bulan') for s in rows if s['prediction'].get('lama_studi_perkiraan_bulan') is not None]
+    ipks=[s.get('ipk') for s in rows if s.get('ipk') is not None]
+    repeats=[s.get('Jml_MK_Mengulang') for s in rows if s.get('Jml_MK_Mengulang') is not None]
     total=len(rows);safe=sum(s['pred']==LOW for s in rows);late=sum(s['pred']==RISK for s in rows);overdue=sum(s['pred']==OVERDUE for s in rows)
-    return dict(total=total,risk=late+overdue,late=late,overdue=overdue,safe=safe,pending=sum(s['pred']==PENDING for s in rows),active=sum(s['status_mahasiswa']=='aktif' for s in rows),unassigned=sum(not s['Dosen_PA'] for s in rows),predicted=len(durations),eligible=len(durations),mean_months=average(durations),coverage=len(durations)/total if total else None)
+    active=sum(s['status_mahasiswa']=='aktif' for s in rows);graduated=sum(s['status_mahasiswa']=='lulus' for s in rows);dropout=sum(s['status_mahasiswa']=='do' for s in rows)
+    denom=len(durations)
+    return dict(total=total,risk=late+overdue,late=late,overdue=overdue,safe=safe,pending=sum(s['pred']==PENDING for s in rows),active=active,graduated=graduated,dropout=dropout,unassigned=sum(not s['Dosen_PA'] for s in rows),predicted=len(durations),eligible=len(durations),mean_months=average(durations),mean_ipk=average(ipks),mean_repeats=average(repeats),safe_pct=round(safe*100/denom,1) if denom else None,risk_pct=round((late+overdue)*100/denom,1) if denom else None,coverage=len(durations)/total if total else None)
 def advisor_rank(rows):
     groups={}
     for s in rows:
@@ -109,6 +113,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     catalog=[r['name'] for r in c.execute('SELECT name FROM advisor_catalog ORDER BY name')]
     if u['role'] in ('admin','kajur'):
         d['advisors']=catalog if p in ('pengguna','dosen') else [['missing','PA belum terdata (NaN)']]+[[pa,pa] for pa in catalog]
+        if p in ('mahasiswa','detail'):d['catalog']=catalog
     selected=filtered(req,raw);views=[student_view(s,sem) for s in selected]
     if p in ('dashboard','mahasiswa','monitoring','prediksi','laporan'):
         try:pg=max(1,int(req.query_params.get('p',1)))
@@ -117,7 +122,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         d.update(table_rows=views[(pg-1)*18:pg*18],pg=pg,pages=pages,total_filtered=len(views),chart=chart(views))
     if p=='prediksi':
         # Only scoped, active records and the model's inputs; never include private profile or notes.
-        d['prediction_candidates']=[{k:x.get(k) for k in ('NIM','Nama_Mahasiswa','Angkatan','ipk_sem4','sks','Jml_MK_Mengulang','n_cuti','jumlah_prestasi')} for x in all_views if x['status_mahasiswa']=='aktif']
+        d['prediction_candidates']=[{k:x.get(k) for k in ('NIM','Nama_Mahasiswa','Angkatan','ipk_sem4','sks','Jml_MK_Mengulang','n_cuti','jumlah_prestasi')}|{'lama_studi_bulan':x['prediction'].get('lama_studi_perkiraan_bulan')} for x in all_views if x['status_mahasiswa']=='aktif']
     if p in ('detail','profil') and (p=='detail' or raw):
         nim_d=ctx['s']['nim'] if p=='detail' else raw[0]['nim']
         if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
@@ -135,11 +140,26 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         }
     if u['role']=='mahasiswa' and raw:
         d['s']=all_views[0];d['chart']=chart(all_views);d['reminder']=reminder_fn(c,raw)[raw[0]['nim']]
-    if u['role'] in ('admin','kajur') and p in ('dashboard','prediksi','dosen','bimbingan','laporan'):
+    if p in ('detail','profil','prediksi') and d.get('s'):
+        target_cohort=d['s']['Angkatan']
+        cohort_rows=[json.loads(r['data']) for r in c.execute('SELECT data FROM students WHERE cohort=?',(target_cohort,))]
+        c_ipks=[x.get('ipk_terakhir_tersedia') for x in cohort_rows if x.get('ipk_terakhir_tersedia') is not None]
+        c_sks=[x.get('sks_kumulatif_sem4') for x in cohort_rows if x.get('sks_kumulatif_sem4') is not None]
+        d['cohort_benchmark']={'angkatan':target_cohort,'count':len(cohort_rows),'mean_ipk':average(c_ipks),'mean_sks':average(c_sks)}
+    if p in ('prediksi','laporan') and u['role']!='mahasiswa':
+        factor_counts={}
+        for s in all_views:
+            if s.get('status_label')!='Telat Lulus':continue
+            if (s.get('prediction') or {}).get('melewati_batas_berjalan'):
+                factor_counts['Masa studi berjalan > 48 bulan']=factor_counts.get('Masa studi berjalan > 48 bulan',0)+1
+            for f in s.get('delay_factors') or []:
+                factor_counts[f['label']]=factor_counts.get(f['label'],0)+1
+        d['risk_breakdown']=sorted([{'label':k,'count':v} for k,v in factor_counts.items()],key=lambda x:-x['count'])
+    if u['role'] in ('admin','kajur','dosen') and p in ('dashboard','prediksi','dosen','bimbingan','laporan'):
         ranks=advisor_rank(all_views);q=req.query_params.get('advisor_q','').casefold()
         d['ranking']=[r for r in ranks if q in r['name'].casefold()]
-        d['overall']=summary(all_views);d['cohort_summary']=[{'year':y,**summary([s for s in all_views if s['Angkatan']==y])} for y in sorted({s['Angkatan'] for s in all_views})]
-        if p in ('dosen','bimbingan'):
+        d['overall']=summary(all_views);d['cohort_summary']=[{'year':y,**summary([s for s in all_views if s['Angkatan']==y])} for y in sorted({s['Angkatan'] for s in all_views},reverse=True)]
+        if u['role'] in ('admin','kajur') and p in ('dosen','bimbingan','laporan'):
             d['directory']=[]
             all_alerts=base_alerts(c,u,raw,reminder_fn)
             accounts={r['ref'] for r in c.execute("SELECT ref FROM users WHERE role='dosen'")}

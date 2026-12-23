@@ -46,7 +46,10 @@ import {
   TopicCards,
   Alerts,
   ActionFocus,
-  WorkflowLinks,
+  CohortReportTable,
+  RiskBreakdownCard,
+  ManageStudentsPanel,
+  EditAcademicPanel,
 } from './features/akademik/AcademicWidgets.jsx';
 import {
   ProfileAchievements,
@@ -170,6 +173,7 @@ function Pages({ app, d }) {
       <>
         <Profile s={s} d={d} />
         <Profile360 d={d} />
+        {p === 'detail' && <EditAcademicPanel app={app} d={d} s={s} />}
         {student && p === 'profil' && <><ProfileAchievements d={d} /><ProfileEdit app={app} d={d} /></>}
         {d.u.role === 'kajur' && <a className="btn soft" href={url('/pa', { q: s.NIM })}>Kelola penetapan PA</a>}
         <div className="v6-tabs">
@@ -243,26 +247,25 @@ function Pages({ app, d }) {
         {p === 'prediksi' && (admin ? (
           <>
             <Overview d={d} app={app} />
-            <Card title="Prediksi per Angkatan">
-              <Table
-                head={['Angkatan', 'Mahasiswa', 'Diprediksi', 'Prioritas', 'Rata-rata lama studi']}
-                rows={d.cohort_summary.map(r => [r.year, r.total, r.predicted, r.risk, r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan'])}
-              />
-            </Card>
+            <CohortReportTable rows={d.cohort_summary || []} title="Prediksi per Angkatan" />
+            <RiskBreakdownCard items={d.risk_breakdown || []} />
           </>
         ) : (
-          <Card title="Jalankan prediksi bimbingan" action={<Predict app={app} d={d} year={d.query?.year} />}>
-            <small>Ambang tepat waktu 48 bulan, berdasarkan data semester 4.</small>
-          </Card>
+          <>
+            <Card title="Jalankan prediksi bimbingan" action={<Predict app={app} d={d} year={d.query?.year} />}>
+              <small>Ambang tepat waktu 48 bulan, berdasarkan data semester 4.</small>
+            </Card>
+            <RiskBreakdownCard items={d.risk_breakdown || []} />
+          </>
         ))}
-        {p === 'laporan' && admin && d.cohort_summary?.length > 0 && (
-          <Card title="Ringkasan Laporan per Angkatan" sub="Rekapitulasi jumlah mahasiswa, mahasiswa berisiko prioritas, dan proyeksi kelulusan tiap angkatan.">
-            <Table
-              head={['Angkatan', 'Mahasiswa', 'Sudah Diprediksi', 'Prioritas Tinggi', 'Rata-rata Lama Studi']}
-              rows={d.cohort_summary.map(r => [<b>{r.year}</b>, r.total, r.predicted, r.risk, r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan'])}
-            />
-          </Card>
+        {p === 'laporan' && (
+          <>
+            {d.cohort_summary?.length > 0 && <CohortReportTable rows={d.cohort_summary} />}
+            <RiskBreakdownCard items={d.risk_breakdown || []} />
+            {admin && d.directory?.length > 0 && <Directory d={d} />}
+          </>
         )}
+        {p === 'mahasiswa' && <ManageStudentsPanel app={app} d={d} />}
         {p === 'prediksi' && <ManualPredict app={app} d={d} />}
         <Card title="Filter data" action={<a className="btn soft" href={url('/export', d.query)} download><Icon name="download" /> CSV</a>}>
           <Filters app={app} d={d} monitor={p === 'monitoring'} />
@@ -280,7 +283,7 @@ function Pages({ app, d }) {
       </>
     );
   } else if (p === 'peringatan' || p === 'notifikasi') {
-    body = <><WorkflowLinks d={d} /><Alerts d={d} app={app} /></>;
+    body = <Alerts d={d} app={app} />;
   } else if (p === 'bimbingan') {
     body = (
       <>

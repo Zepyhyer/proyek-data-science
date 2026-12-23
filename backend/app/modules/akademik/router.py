@@ -22,7 +22,15 @@ from backend.app.core.database import (
     stamp,
 )
 from backend.app.core.security import flash, form, need, owned, redirect, scope, text_field
-from .service import display_status, filtered, manual_prediction
+from .service import (
+    delay_factors,
+    display_status,
+    filtered,
+    import_students_csv_rows,
+    manual_prediction,
+    remove_unused_student,
+    save_student_record,
+)
 
 
 def create_akademik_router(render, now_fn) -> APIRouter:
@@ -159,6 +167,132 @@ def create_akademik_router(render, now_fn) -> APIRouter:
         flash(req, "Catatan pendampingan tersimpan.")
         return redirect("/detail/" + nim)
 
+    @router.post("/mahasiswa/create")
+    async def create_student(req: Request):
+        u = need(req, "admin", "kajur")
+        f = await form(req)
+        reason = text_field(f, "reason", 500, False) or "Penambahan data mahasiswa baru"
+        fields = {k: str(v) for k, v in f.items() if k != "csrf" and not isinstance(v, UploadFile)}
+        try:
+            with connect() as c:
+                nim = save_student_record(
+                    c,
+                    u,
+                    fields,
+                    is_create=True,
+                    reason=reason,
+                    audit_fn=audit,
+                    lock_fn=lock_student,
+                    recalculate_fn=recalculate,
+                    stamp_fn=stamp,
+                )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        flash(req, f"Data mahasiswa {nim} berhasil ditambahkan.")
+        return redirect("/detail/" + nim)
+
+    @router.post("/detail/{nim}/academic")
+    async def update_academic(req: Request, nim: str):
+        u = need(req, "admin", "kajur")
+        f = await form(req)
+        reason = text_field(f, "reason", 500)
+        fields = {k: str(v) for k, v in f.items() if k != "csrf" and not isinstance(v, UploadFile)}
+        fields["nim"] = nim
+        try:
+            with connect() as c:
+                updated_nim = save_student_record(
+                    c,
+                    u,
+                    fields,
+                    is_create=False,
+                    reason=reason,
+                    audit_fn=audit,
+                    lock_fn=lock_student,
+                    recalculate_fn=recalculate,
+                    stamp_fn=stamp,
+                )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        flash(req, f"Data akademik {updated_nim} diperbarui dan estimasi kelulusan dihitung ulang.")
+        return redirect("/detail/" + updated_nim)
+
+    @router.post("/detail/{nim}/delete")
+    async def delete_student(req: Request, nim: str):
+        u = need(req, "kajur")
+        f = await form(req)
+        confirm_nim = text_field(f, "confirm_nim", 40)
+        reason = text_field(f, "reason", 500)
+        try:
+            with connect() as c:
+                remove_unused_student(
+                    c,
+                    u,
+                    nim,
+                    confirm_nim,
+                    reason,
+                    audit_fn=audit,
+                    lock_fn=lock_student,
+                )
+        except ValueError as e:
+            msg = str(e)
+            raise HTTPException(409 if "riwayat" in msg or "akun" in msg else 400, msg)
+        flash(req, f"Data mahasiswa {nim.upper()} yang belum memiliki aktivitas telah dihapus.")
+        return redirect("/mahasiswa")
+
+    @router.get("/mahasiswa/template-csv")
+    def student_template_csv(req: Request):
+        need(req, "admin", "kajur")
+        cols = [
+            "nim", "nama_mahasiswa", "angkatan", "status_mahasiswa", "dosen_pa",
+            "jenis_kelamin", "jalur_masuk", "asal_daerah", "golongan_ukt",
+            "status_sem1", "ips_sem1", "status_sem2", "ips_sem2",
+            "status_sem3", "ips_sem3", "status_sem4", "ips_sem4",
+            "ipk_sem4", "sks_kumulatif_sem4", "jml_mk_mengulang",
+        ]
+        sample = [
+            "E1E126901", "Contoh Mahasiswa Baru", "2026", "aktif", "",
+            "Laki-laki", "SNBT", "Kendari", "UKT 3",
+            "aktif", "3.45", "", "", "", "", "", "", "", "", "0",
+        ]
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(cols)
+        w.writerow(sample)
+        return Response(
+            "\ufeff" + buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-data-mahasiswa-ti-uho.csv"},
+        )
+
+    @router.post("/mahasiswa/import")
+    async def import_students_csv(req: Request):
+        u = need(req, "admin", "kajur")
+        f = await form(req)
+        up = f.get("file")
+        if not isinstance(up, UploadFile) or not up.filename:
+            raise HTTPException(400, "Pilih file CSV data mahasiswa terlebih dahulu.")
+        raw = await up.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(400, "File CSV kosong atau melebihi batas 5 MB.")
+        try:
+            with connect() as c:
+                created, updated, errors = import_students_csv_rows(
+                    c,
+                    u,
+                    raw,
+                    audit_fn=audit,
+                    lock_fn=lock_student,
+                    recalculate_fn=recalculate,
+                    stamp_fn=stamp,
+                )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        msg = f"Impor CSV selesai: {created} ditambah, {updated} diperbarui."
+        if errors:
+            msg += f" {len(errors)} baris dilewati ({'; '.join(errors[:3])})."
+        flash(req, msg)
+        return redirect("/mahasiswa")
+
     @router.get("/export")
     def export(req: Request):
         u = need(req, "admin", "dosen", "kajur")
@@ -177,11 +311,14 @@ def create_akademik_router(render, now_fn) -> APIRouter:
                 "Status simulasi",
                 "IPK semester 4",
                 "SKS semester 4",
+                "MK mengulang",
+                "Semester cuti",
                 "Prestasi terverifikasi s.d. semester 4",
                 "Durasi estimasi (bulan)",
                 "Estimasi bulan lulus",
                 "Rentang (bulan)",
                 "Status ambang 48 bulan",
+                "Faktor utama",
                 "Alasan/tindak lanjut",
                 "Tanggal data",
                 "Model",
@@ -195,6 +332,9 @@ def create_akademik_router(render, now_fn) -> APIRouter:
         )
         for s in rows:
             p = s["prediction"]
+            n_cuti = sum(str(s.get("status_sem" + str(i))).lower() == "cuti" for i in range(1, 5)) if s.get("status_sem4") is not None else None
+            factors = delay_factors({**s, "n_cuti": n_cuti}, p, MODEL, MANIFEST) if display_status(s) == "Telat Lulus" else []
+            factor_txt = "; ".join(f'{f["label"]} (+{f["months"]} bln)' for f in factors)
             w.writerow(
                 [
                     safe(v)
@@ -208,11 +348,14 @@ def create_akademik_router(render, now_fn) -> APIRouter:
                         s["status_mahasiswa"],
                         s["ipk_sem4"],
                         s["sks_kumulatif_sem4"],
+                        s.get("jml_mk_mengulang"),
+                        n_cuti,
                         s["jumlah_prestasi"],
                         p.get("lama_studi_perkiraan_bulan"),
                         p.get("perkiraan_bulan_lulus"),
                         p.get("rentang_teks"),
                         display_status(s),
+                        factor_txt or None,
                         p.get("alasan_tindak_lanjut_pa") or p.get("alasan"),
                         SNAPSHOT,
                         MODEL_VERSION,

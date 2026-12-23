@@ -21,27 +21,27 @@ class InviteBox extends React.Component{
    <div className="v71-invite-box">
     <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8}}>
      <span className={'pill '+(isOpen?'success':'danger')}>{active?(isOpen?'Dibuka':'Ditutup'):'Belum Ada Tautan'}</span>
-     <div style={{display:'flex',gap:8,alignItems:'center'}}>
-      <small>{activeCount} dari {invites.length} aktif</small>
-      {activeCount>0&&<Form app={app} d={d} action="/minat/invite/close-all" style={{margin:0}}><button className="btn soft small">Matikan Semua</button></Form>}
-     </div>
+     <small>{activeCount} dari {invites.length} tautan aktif</small>
     </div>
     {active&&<div className="v71-invite-row">
      <code style={isOpen?undefined:{opacity:.55,textDecoration:'line-through'}}>{full}</code>
-     <button type="button" className="btn soft small" onClick={()=>this.copy(full,active.token)}>{this.state.copied===active.token?'Tersalin!':'Salin'}</button>
-     <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={active.token}/><input type="hidden" name="is_active" value={isOpen?'0':'1'}/><button className={'btn small '+(isOpen?'soft':'primary')}>{isOpen?'Matikan Link':'Buka Link'}</button></Form>
-     {isOpen?<a className="btn primary small" href={'/maba-form?token='+active.token}>Buka Form</a>:<span className="btn soft small" style={{opacity:.6,cursor:'not-allowed'}}>Ditutup</span>}
+     <button type="button" className="btn soft small" onClick={()=>this.copy(full,active.token)}>{this.state.copied===active.token?'Tersalin!':'Salin Link'}</button>
+     <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={active.token}/><input type="hidden" name="is_active" value={isOpen?'0':'1'}/><button className={'btn small '+(isOpen?'soft':'primary')}>{isOpen?'Matikan':'Buka'}</button></Form>
+     {isOpen&&<a className="btn soft small" href={'/maba-form?token='+active.token}>Buka Form</a>}
     </div>}
-    <Form app={app} d={d} action="/minat/invite" cls="filterbar" style={{margin:0}}><Select name="target_scope" options={['Semua Mahasiswa TI','Mahasiswa Aktif 2023–2025','Mahasiswa Baru 2026']} value={active?.target_scope||'Semua Mahasiswa TI'}/><input name="label" defaultValue="Formulir Minat Mahasiswa TI UHO" placeholder="Label tautan" style={{flex:1,minWidth:150}}/><button className="btn soft small">Buat Baru</button></Form>
-    {invites.length>0&&<div style={{display:'grid',gap:6,marginTop:2}}>
-     <small><b>Daftar Tautan ({invites.length}):</b></small>
-     {invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+'/maba-form?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
-      <span className={'pill '+(on?'success':'danger')} style={{fontSize:11}}>{on?'Dibuka':'Ditutup'}</span>
-      <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · <code>?token={inv.token}</code></small></div>
-      {on&&<button type="button" className="btn soft small" onClick={()=>this.copy(link,inv.token)}>{this.state.copied===inv.token?'Tersalin!':'Salin'}</button>}
-      <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={inv.token}/><input type="hidden" name="is_active" value={on?'0':'1'}/><button className={'btn small '+(on?'soft':'primary')}>{on?'Matikan':'Buka'}</button></Form>
-     </div>})}
-    </div>}
+    <details className="v75-details">
+     <summary className="btn soft small">Kelola Tautan &amp; Buat Baru ({invites.length})</summary>
+     <div style={{display:'grid',gap:10,marginTop:10}}>
+      <Form app={app} d={d} action="/minat/invite" cls="filterbar" style={{margin:0}}><Select name="target_scope" options={['Semua Mahasiswa TI','Mahasiswa Aktif 2023–2025','Mahasiswa Baru 2026']} value={active?.target_scope||'Semua Mahasiswa TI'}/><input name="label" defaultValue="Formulir Minat Mahasiswa TI UHO" placeholder="Label tautan" style={{flex:1,minWidth:150}}/><button className="btn primary small">Buat Baru</button></Form>
+      {activeCount>0&&<Form app={app} d={d} action="/minat/invite/close-all" style={{margin:0}}><button className="btn soft small">Matikan Semua Tautan</button></Form>}
+      {invites.length>0&&invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+'/maba-form?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
+       <span className={'pill '+(on?'success':'danger')} style={{fontSize:11}}>{on?'Dibuka':'Ditutup'}</span>
+       <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · <code>?token={inv.token}</code></small></div>
+       {on&&<button type="button" className="btn soft small" onClick={()=>this.copy(link,inv.token)}>{this.state.copied===inv.token?'Tersalin!':'Salin'}</button>}
+       <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={inv.token}/><input type="hidden" name="is_active" value={on?'0':'1'}/><button className={'btn small '+(on?'soft':'primary')}>{on?'Matikan':'Buka'}</button></Form>
+      </div>})}
+     </div>
+    </details>
    </div>
   </Card>;
  }
@@ -76,7 +76,7 @@ export class Topic3KajurMinat extends React.Component{
     <Card title="Ekspor &amp; Impor Data Minat" sub="Format CSV: nim, nama_mahasiswa, angkatan, minat, prestasi_sma." action={<div className="inline-form"><a className="btn soft small" href="/api/minat/template-csv" download>Template</a><a className="btn primary small" href={url('/minat/export',q)} download><Icon name="download"/> CSV Data</a></div>}>
      <Form app={app} d={d} action="/minat/import-csv" multipart={true} cls="form-stack">
       <label>File CSV data minat<input type="file" name="file" accept=".csv" required/></label>
-      <div className="inline-form"><button className="btn primary"><Icon name="download"/> Import CSV</button><a className="btn soft" href="/minat-simulasi">Uji Kata Minat →</a></div>
+      <div className="inline-form"><button className="btn primary"><Icon name="download"/> Import CSV</button></div>
      </Form>
     </Card>
    </div>

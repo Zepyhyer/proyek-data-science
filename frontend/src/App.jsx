@@ -46,7 +46,6 @@ import {
   TopicCards,
   Alerts,
   ActionFocus,
-  QuickStart,
   WorkflowLinks,
 } from './features/akademik/AcademicWidgets.jsx';
 import {
@@ -134,7 +133,6 @@ function Pages({ app, d }) {
           <Graph data={d.chart} />
           <Risk s={s} d={d} app={app} />
         </div>
-        <WorkflowLinks d={d} />
         <Reminder d={d} />
         <Notes d={d} />
       </>
@@ -148,7 +146,6 @@ function Pages({ app, d }) {
           <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
         </div>
         {admin ? <Rank d={d} short /> : <Card title="Mahasiswa bimbingan" action={<a className="btn soft" href="/mahasiswa">Lihat semua</a>}><StudentTable rows={d.table_rows} /></Card>}
-        <WorkflowLinks d={d} />
         <Alerts d={d} app={app} />
       </>
     );
@@ -349,12 +346,6 @@ function Pages({ app, d }) {
   return (
     <>
       {banner}
-      {p === 'dashboard' && !app.state.hiddenGuides.includes(d.u.role) && <QuickStart app={app} d={d} />}
-      {p === 'dashboard' && app.state.hiddenGuides.includes(d.u.role) && (
-        <button className="v71-reopen text-button" onClick={() => app.showGuide(d.u.role)}>
-          <Icon name="info" /> Tampilkan panduan singkat
-        </button>
-      )}
       {['dashboard', 'profil', 'peringatan', 'notifikasi'].includes(p) && <TopicCards d={d} />}
       {body || <Card title="Halaman tidak tersedia" />}
     </>

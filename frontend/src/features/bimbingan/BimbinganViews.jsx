@@ -21,8 +21,8 @@ export function Reminder({ d }) {
       <p>Jadwal berikutnya: <b>{r.deadline || 'Belum ditetapkan'}</b></p>
       {r.anchor && <small>Patokan terakhir: {r.anchor}</small>}
       <p>
-        <a href="/bimbingan" className="btn soft">Buka bimbingan</a>
-        {done >= 4 && <a href="/konfirmasi" className="btn primary">Kartu Kontrol Kajur →</a>}
+        {d.page !== 'bimbingan' && <a href="/bimbingan" className="btn soft">Buka bimbingan</a>}
+        {done >= 4 && d.page !== 'bimbingan' && <a href="/konfirmasi" className="btn primary">Kartu Kontrol Kajur →</a>}
         {d.s?.status_mahasiswa === 'aktif' && !d.s?.Dosen_PA && <a href="/pa" className="btn soft">Ajukan PA</a>}
       </p>
     </Card>
@@ -93,7 +93,6 @@ export function PA({ app, d }) {
       {['dosen', 'kajur'].includes(role) && (
         <Card
           title={role === 'kajur' ? 'Penetapan PA mahasiswa' : 'Cari calon mahasiswa bimbingan'}
-          action={role === 'kajur' ? <a className="btn soft small" href={'/optimasi-pa' + (d.query?.q ? '?nim=' + encodeURIComponent(d.query.q) : '')}>Rekomendasi PA dari Minat →</a> : null}
         >
           {suggest && role === 'kajur' && (
             <div className="flash" role="status">Rekomendasi dosen terpilih sesuai minat mahasiswa: <b>{suggest}</b>. Isi alasan perubahan lalu klik <b>Simpan penetapan</b>.</div>
@@ -264,7 +263,7 @@ export function Mentoring({ app, d, compact = false }) {
         </div>
       )}
       <div id="jadwal-bimbingan">
-        <Card title="Jadwal Bimbingan Akademik" sub="Empat sesi selesai diteruskan kepada Kajur." action={<a href="/konfirmasi" className="btn soft">Konfirmasi &amp; PDF</a>}>
+        <Card title="Jadwal Bimbingan Akademik" sub="Empat sesi selesai diteruskan kepada Kajur." action={d.page !== 'bimbingan' ? <a href="/konfirmasi" className="btn soft">Konfirmasi &amp; PDF</a> : null}>
           {d.flash && <div className="flash" role="status">{d.flash}</div>}
           {allApps.some(m => m.demo) && <p className="muted v76-data-note">Riwayat penelitian dapat memuat sesi demonstrasi.</p>}
           <div className="v71-chip-list" style={{ marginBottom: 10 }}>

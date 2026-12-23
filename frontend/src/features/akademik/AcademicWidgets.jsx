@@ -165,7 +165,7 @@ export function Filters({ app, d, monitor = false }) {
       )}
       <Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit />
       <button className="btn primary">Terapkan filter</button>
-      <a className="btn soft" href={'/' + d.page}>Reset filter</a>
+      {Boolean(q.q || q.year || q.advisor || q.condition || q.status || q.sort) && <a className="btn soft" href={'/' + d.page}>Reset filter</a>}
     </Form>
   );
 }
@@ -263,7 +263,6 @@ export function Directory({ d }) {
     <Card
       title="Rekap Dosen PA"
       sub="Beban bimbingan PA dan prioritas pendampingan mahasiswa."
-      action={<div className="inline-form"><a className="btn soft small" href="/ta-beban">Beban Bimbingan TA →</a><a className="btn soft small" href="/dosen-penguji">Profil Riset &amp; Penguji →</a></div>}
     >
       <Table
         head={['Dosen PA', 'Bimbingan', 'Prioritas', 'Dalam tindak lanjut / belum', 'Selesai', 'Catatan', 'Akun']}

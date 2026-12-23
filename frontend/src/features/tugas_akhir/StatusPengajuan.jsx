@@ -29,7 +29,6 @@ import {
 /* ----------------------------------------------------- 1. beranda ta (admin) */
 export function BerandaTA({ui}) {
   const state = useSection('ringkasan');
-  const [showQuick, setShowQuick] = React.useState(true);
 
   return (
     <Loader state={state}>
@@ -63,37 +62,6 @@ export function BerandaTA({ui}) {
                   Tinjau di Rekomendasi Dosen <ui.Icon name="arrow" />
                 </a>
               </div>
-            )}
-
-            {showQuick && (
-              <section className="card v6-card v71-quickstart">
-                <div className="v71-quick-heading">
-                  <div>
-                    <h3>Mulai dari sini</h3>
-                    <p>Pilih salah satu fitur utama Tugas Akhir yang ingin Anda gunakan.</p>
-                  </div>
-                  <button type="button" className="text-button" onClick={() => setShowQuick(false)}>
-                    Sembunyikan
-                  </button>
-                </div>
-                <div className="v71-quick-links">
-                  <a href="/ta-rekomendasi">
-                    <ui.Icon name="target" />
-                    <span>Rekomendasi pembimbing</span>
-                    <ui.Icon name="arrow" />
-                  </a>
-                  <a href="/ta-monitoring">
-                    <ui.Icon name="chart" />
-                    <span>Monitoring 90/180 hari</span>
-                    <ui.Icon name="arrow" />
-                  </a>
-                  <a href="/ta-jadwal">
-                    <ui.Icon name="clock" />
-                    <span>Jadwal ujian 4 ruangan</span>
-                    <ui.Icon name="arrow" />
-                  </a>
-                </div>
-              </section>
             )}
 
             <div className="stats">

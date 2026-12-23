@@ -80,5 +80,5 @@ instance/         database, sesi, unggahan (tidak masuk Git)
 - [x] 5. Minat dan prestasi
 - [x] 6. Tugas akhir
 - [x] 7. Akademik, bimbingan, administrasi, asisten
-- [ ] 8. Frontend
+- [x] 8. Frontend
 - [ ] 9. Folder tests

@@ -1,0 +1,689 @@
+import './features/tugas_akhir/topic1.css';
+import React from 'react';
+import {
+  TOPIC1_PAGES,
+  TOPIC4_PAGES,
+  ROLE,
+  fmt,
+  url,
+  assistantSuggestions,
+} from './lib/formatters.js';
+import {
+  MOTION_KEY,
+  motionMedia,
+  motionPreference,
+  syncMotion,
+  MotionToggle,
+  Loading,
+  AssistantHistory,
+  Icon,
+  Brand,
+  Banner,
+  Card,
+  Stat,
+  Table,
+  Info,
+  Select,
+  Form,
+  Paging,
+} from './components/CommonUI.jsx';
+import { Navigation } from './components/Navigation.jsx';
+import { Login } from './features/auth/LoginPage.jsx';
+import {
+  Graph,
+  StudentTable,
+  Filters,
+  Stats,
+  Overview,
+  Rank,
+  Directory,
+  Risk,
+  ManualPredict,
+  Semester,
+  Notes,
+  NoteForm,
+  TopicCards,
+  Alerts,
+  ActionFocus,
+  QuickStart,
+  WorkflowLinks,
+} from './features/akademik/AcademicWidgets.jsx';
+import {
+  ProfileAchievements,
+  Profile,
+  Profile360,
+  ProfileEdit,
+  Achievements,
+} from './features/akademik/ProfileAndAchievements.jsx';
+import {
+  Reminder,
+  PA,
+  Mentoring,
+  Confirmations,
+  OptimasiPaView,
+} from './features/bimbingan/BimbinganViews.jsx';
+import {
+  Password,
+  Accounts,
+  Audit,
+  Guide,
+  AuditMetodologiPage,
+} from './features/administrasi/AdminViews.jsx';
+
+const Topic1Pages = React.lazy(() => import('./features/tugas_akhir/index.jsx').then(m => ({ default: m.Topic1Pages })));
+const Topic3Pages = React.lazy(() => import('./features/minat_prestasi/index.jsx').then(m => ({ default: m.Topic3Pages })));
+const MabaFormPage = React.lazy(() => import('./features/minat_prestasi/index.jsx').then(m => ({ default: m.MabaFormPage })));
+const MinatBimbinganView = React.lazy(() => import('./features/minat_prestasi/index.jsx').then(m => ({ default: m.MinatBimbinganView })));
+const Topic4Pages = React.lazy(() => import('./features/riset/index.jsx').then(m => ({ default: m.Topic4Pages })));
+const IntegratedEdom = React.lazy(() => import('./features/edom/index.jsx').then(m => ({ default: m.IntegratedEdom })));
+const EdomPortalPages = React.lazy(() => import('./features/edom/index.jsx').then(m => ({ default: m.EdomPortalPages })));
+
+syncMotion(motionPreference());
+
+function Pages({ app, d }) {
+  const ui = { Card, Stat, Table, Icon, Banner, Info, Select, Form, Paging, Brand, fmt, url };
+  if (d.page === 'maba-form') return <React.Suspense fallback={<Card title="Memuat formulir…" />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
+  if (TOPIC1_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Tugas Akhir…" />}><Topic1Pages app={app} d={d} ui={ui} /></React.Suspense>;
+  if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Riset…" />}><Topic4Pages d={d} /></React.Suspense>;
+  if (d.page === 'edom') return <React.Suspense fallback={<Card title="Memuat Rekap EDOM…" />}><IntegratedEdom app={app} d={d} ui={ui} /></React.Suspense>;
+  if (['edom-isi', 'edom-saya', 'edom-kelola', 'minat-bimbingan', 'optimasi-pa'].includes(d.page)) {
+    return (
+      <>
+        <Banner title={d.title} sub="Sistem Informasi Akademik Terpadu TI UHO" />
+        <React.Suspense fallback={<Card title="Memuat layanan…" />}>
+          {['edom-isi', 'edom-saya', 'edom-kelola'].includes(d.page) ? (
+            <EdomPortalPages app={app} d={d} ui={ui} />
+          ) : d.page === 'minat-bimbingan' ? (
+            <MinatBimbinganView d={d} ui={ui} />
+          ) : (
+            <OptimasiPaView app={app} d={d} ui={ui} />
+          )}
+        </React.Suspense>
+      </>
+    );
+  }
+  if (['minat-bakat', 'minat-simulasi', 'prestasi-detail', 'minat-saya', 'prestasi-saya'].includes(d.page)) {
+    return (
+      <>
+        <Banner title={d.title} sub="Pemetaan minat, bakat, dan prestasi mahasiswa" role="MINAT & PRESTASI" />
+        <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={d} ui={ui} /></React.Suspense>
+      </>
+    );
+  }
+  let p = d.page, s = d.s, admin = ['admin', 'kajur'].includes(d.u.role), student = d.u.role === 'mahasiswa';
+  const banner = (
+    <Banner
+      title={p === 'dashboard' ? (admin ? (d.u.role === 'kajur' ? 'Selamat datang, Ketua Jurusan!' : 'Selamat datang, Administrator!') : student ? 'Selamat datang, ' + d.display_name + '!' : 'Selamat datang, Bapak/Ibu Dosen!') : (p === 'prestasi' && student ? 'Laporan Bukti Prestasi' : d.title)}
+      role={'PORTAL ' + ROLE[d.u.role].toUpperCase()}
+      hero={p === 'dashboard'}
+    />
+  );
+  let body = null;
+  if (p === 'dashboard') {
+    body = student ? (
+      <>
+        <div className="stats">
+          <Stat name="IPK" v={fmt(s.ipk)} icon="cap" />
+          <Stat name="IPS terakhir" v={fmt(s.ips)} />
+          <Stat name="SKS" v={fmt(s.sks, 0)} icon="book" />
+          <Stat name="Estimasi studi (bulan)" v={fmt(s.prediction?.lama_studi_perkiraan_bulan, 1)} icon="alert" color="red" />
+        </div>
+        <ActionFocus d={d} />
+        <div className="two-col">
+          <Graph data={d.chart} />
+          <Risk s={s} d={d} app={app} />
+        </div>
+        <WorkflowLinks d={d} />
+        <Reminder d={d} />
+        <Notes d={d} />
+      </>
+    ) : (
+      <>
+        <Stats d={d} />
+        <ActionFocus d={d} />
+        {admin && <Overview app={app} d={d} />}
+        <div className="two-col">
+          <Graph data={d.chart} />
+          <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
+        </div>
+        {admin ? <Rank d={d} short /> : <Card title="Mahasiswa bimbingan" action={<a className="btn soft" href="/mahasiswa">Lihat semua</a>}><StudentTable rows={d.table_rows} /></Card>}
+        <WorkflowLinks d={d} />
+        <Alerts d={d} app={app} />
+      </>
+    );
+  } else if (p === 'dosen') {
+    body = (
+      <>
+        <div className="v6-tabs v8-subtabs">
+          <a className="btn primary" href="/dosen">Rekap Dosen PA</a>
+          <a className="btn soft" href="/optimasi-pa">Rekomendasi PA Sesuai Minat</a>
+          <a className="btn soft" href="/pa">Penetapan &amp; Pengajuan PA</a>
+        </div>
+        <Form app={app} d={d} action="/dosen" method="get" cls="filterbar">
+          <input name="advisor_q" defaultValue={d.query?.advisor_q || ''} placeholder="Cari dosen PA" />
+          <button className="btn primary">Cari</button>
+        </Form>
+        <Rank d={d} />
+        <Directory d={d} />
+      </>
+    );
+  } else if (p === 'detail' || p === 'profil') {
+    body = (
+      <>
+        <Profile s={s} d={d} />
+        <Profile360 d={d} />
+        {student && p === 'profil' && <><ProfileAchievements d={d} /><ProfileEdit app={app} d={d} /></>}
+        {d.u.role === 'kajur' && <a className="btn soft" href={url('/pa', { q: s.NIM })}>Kelola penetapan PA</a>}
+        <div className="v6-tabs">
+          {['akademik', 'prediksi', 'bimbingan'].map(t => (
+            <a
+              key={t}
+              className={'btn ' + (app.state.tab === t ? 'primary' : 'soft')}
+              href={'#' + t}
+              aria-current={app.state.tab === t ? 'page' : undefined}
+              onClick={e => {
+                e.preventDefault();
+                app.setState({ tab: t });
+                history.replaceState(null, '', '#' + t);
+              }}
+            >
+              {{ akademik: 'Perkembangan akademik', prediksi: 'Estimasi kelulusan', bimbingan: 'Riwayat bimbingan' }[t]}
+            </a>
+          ))}
+        </div>
+        {app.state.tab === 'prediksi' ? (
+          <Risk s={s} d={d} app={app} />
+        ) : app.state.tab === 'bimbingan' ? (
+          <>
+            <Mentoring app={app} d={d} compact />
+            <Notes d={d} />
+            {d.u.role === 'dosen' && <NoteForm app={app} d={d} s={s} />}
+          </>
+        ) : (
+          <>
+            <Graph data={d.chart} />
+            <Semester s={s} />
+          </>
+        )}
+      </>
+    );
+  } else if (student && p === 'monitoring') {
+    body = (
+      <>
+        <div className="v6-tabs v8-subtabs">
+          <a className="btn primary" href="/monitoring">Perkembangan Akademik</a>
+          <a className="btn soft" href="/prediksi">Prediksi Kelulusan</a>
+        </div>
+        <div className="two-col">
+          <Graph data={d.chart} />
+          <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
+        </div>
+        <Semester s={s} />
+      </>
+    );
+  } else if (student && p === 'prediksi') {
+    body = (
+      <>
+        <div className="v6-tabs v8-subtabs">
+          <a className="btn soft" href="/monitoring">Perkembangan Akademik</a>
+          <a className="btn primary" href="/prediksi">Prediksi Kelulusan</a>
+        </div>
+        <Risk s={s} d={d} app={app} />
+        <ManualPredict app={app} d={d} />
+      </>
+    );
+  } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
+    body = (
+      <>
+        {['mahasiswa', 'monitoring', 'prediksi'].includes(p) && (
+          <div className="v6-tabs v8-subtabs">
+            {[['mahasiswa', 'Daftar Mahasiswa'], ['monitoring', 'Perkembangan IPK & SKS'], ['prediksi', 'Prediksi Kelulusan']].map(([k, lbl]) => (
+              <a key={k} className={'btn ' + (p === k ? 'primary' : 'soft')} href={'/' + k}>{lbl}</a>
+            ))}
+          </div>
+        )}
+        {p === 'prediksi' && (admin ? (
+          <>
+            <Overview d={d} app={app} />
+            <Card title="Prediksi per Angkatan">
+              <Table
+                head={['Angkatan', 'Mahasiswa', 'Diprediksi', 'Prioritas', 'Rata-rata lama studi']}
+                rows={d.cohort_summary.map(r => [r.year, r.total, r.predicted, r.risk, r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan'])}
+              />
+            </Card>
+          </>
+        ) : (
+          <Card title="Jalankan prediksi bimbingan" action={<Predict app={app} d={d} year={d.query?.year} />}>
+            <small>Ambang tepat waktu 48 bulan, berdasarkan data semester 4.</small>
+          </Card>
+        ))}
+        {p === 'laporan' && admin && d.cohort_summary?.length > 0 && (
+          <Card title="Ringkasan Laporan per Angkatan" sub="Rekapitulasi jumlah mahasiswa, mahasiswa berisiko prioritas, dan proyeksi kelulusan tiap angkatan.">
+            <Table
+              head={['Angkatan', 'Mahasiswa', 'Sudah Diprediksi', 'Prioritas Tinggi', 'Rata-rata Lama Studi']}
+              rows={d.cohort_summary.map(r => [<b>{r.year}</b>, r.total, r.predicted, r.risk, r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan'])}
+            />
+          </Card>
+        )}
+        {p === 'prediksi' && <ManualPredict app={app} d={d} />}
+        <Card title="Filter data" action={<a className="btn soft" href={url('/export', d.query)} download><Icon name="download" /> CSV</a>}>
+          <Filters app={app} d={d} monitor={p === 'monitoring'} />
+        </Card>
+        {p === 'monitoring' && (
+          <div className="two-col">
+            <Graph data={d.chart} />
+            <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
+          </div>
+        )}
+        <Card title={d.title} action={p === 'laporan' ? <button className="btn soft" onClick={() => window.print()}>Cetak</button> : null}>
+          <StudentTable rows={d.table_rows} monitor={p === 'monitoring'} />
+          <Paging d={d} />
+        </Card>
+      </>
+    );
+  } else if (p === 'peringatan' || p === 'notifikasi') {
+    body = <><WorkflowLinks d={d} /><Alerts d={d} app={app} /></>;
+  } else if (p === 'bimbingan') {
+    body = (
+      <>
+        <div className="v6-tabs v8-subtabs">
+          <a className="btn primary" href="/bimbingan">Jadwal Bimbingan</a>
+          <a className="btn soft" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
+        </div>
+        {admin && <Directory d={d} />}
+        <Mentoring app={app} d={d} />
+        <Notes d={d} />
+      </>
+    );
+  } else if (p === 'pa') {
+    body = (
+      <>
+        {['admin', 'kajur'].includes(d.u.role) && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn soft" href="/dosen">Rekap Dosen PA</a>
+            <a className="btn soft" href="/optimasi-pa">Rekomendasi PA Sesuai Minat</a>
+            <a className="btn primary" href="/pa">Penetapan &amp; Pengajuan PA</a>
+          </div>
+        )}
+        <PA app={app} d={d} />
+      </>
+    );
+  } else if (p === 'konfirmasi') {
+    body = (
+      <>
+        {['admin', 'dosen'].includes(d.u.role) && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn soft" href="/bimbingan">Jadwal Bimbingan</a>
+            <a className="btn primary" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
+          </div>
+        )}
+        <Confirmations app={app} d={d} />
+      </>
+    );
+  } else if (p === 'prestasi') {
+    body = student ? (
+      <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={{ ...d, page: 'prestasi-saya' }} ui={ui} /></React.Suspense>
+    ) : (
+      <>
+        {admin && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn primary" href="/prestasi-detail">Verifikasi Bukti Berkas</a>
+            <a className="btn soft" href="/prestasi">Riwayat PA Sebelumnya</a>
+          </div>
+        )}
+        <Achievements app={app} d={d} />
+      </>
+    );
+  } else if (p === 'audit') {
+    body = <Audit app={app} d={d} />;
+  } else if (p === 'audit-model' && d.u.role === 'kajur') {
+    body = <React.Suspense fallback={<Card title="Memuat audit model…" />}><AuditMetodologiPage d={d} /></React.Suspense>;
+  } else if (p === 'pengaturan') {
+    body = <Password app={app} d={d} />;
+  } else if (p === 'pengguna') {
+    body = <Accounts app={app} d={d} />;
+  } else if (p === 'panduan') {
+    body = <Guide d={d} />;
+  }
+  return (
+    <>
+      {banner}
+      {p === 'dashboard' && !app.state.hiddenGuides.includes(d.u.role) && <QuickStart app={app} d={d} />}
+      {p === 'dashboard' && app.state.hiddenGuides.includes(d.u.role) && (
+        <button className="v71-reopen text-button" onClick={() => app.showGuide(d.u.role)}>
+          <Icon name="info" /> Tampilkan panduan singkat
+        </button>
+      )}
+      {['dashboard', 'profil', 'peringatan', 'notifikasi'].includes(p) && <TopicCards d={d} />}
+      {body || <Card title="Halaman tidak tersedia" />}
+    </>
+  );
+}
+
+class App extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {
+      d: null,
+      busy: false,
+      error: '',
+      role: 'dosen',
+      show: false,
+      tab: 'akademik',
+      mobile: false,
+      collapsed: false,
+      ai: false,
+      messages: [],
+      q: '',
+      motion: motionPreference(),
+      reduced: motionMedia.matches,
+      pendingAction: '',
+      pageKey: 0,
+      hiddenGuides: [],
+      modalConfirm: null,
+      toast: '',
+    };
+    this.serial = 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem('monitor-v71-guide') || '[]');
+      if (Array.isArray(saved)) this.state.hiddenGuides = saved;
+    } catch { }
+  }
+  componentDidMount() {
+    window.addEventListener('popstate', this.pop);
+    window.addEventListener('resize', this.viewport);
+    document.addEventListener('keydown', this.closeOverlay);
+    document.addEventListener('click', this.click);
+    motionMedia.addEventListener('change', this.mediaChange);
+    this.motion();
+    this.load(location.pathname + location.search + location.hash);
+    this.workflowTimer = setInterval(this.refreshWorkflow, 45000);
+  }
+  componentWillUnmount() {
+    clearInterval(this.workflowTimer);
+    clearTimeout(this.toastTimer);
+    window.removeEventListener('popstate', this.pop);
+    window.removeEventListener('resize', this.viewport);
+    document.removeEventListener('keydown', this.closeOverlay);
+    document.removeEventListener('click', this.click);
+    motionMedia.removeEventListener('change', this.mediaChange);
+  }
+  askConfirm = (message, onConfirm) => this.setState({ modalConfirm: { message, onConfirm } });
+  notify = msg => {
+    clearTimeout(this.toastTimer);
+    this.setState({ toast: msg });
+    this.toastTimer = setTimeout(() => this.setState({ toast: '' }), 3800);
+  };
+  dismissGuide = role => this.setState(st => ({ hiddenGuides: [...new Set([...st.hiddenGuides, role])] }), () => this.saveGuide());
+  showGuide = role => this.setState(st => ({ hiddenGuides: st.hiddenGuides.filter(r => r !== role) }), () => this.saveGuide());
+  saveGuide = () => { try { localStorage.setItem('monitor-v71-guide', JSON.stringify(this.state.hiddenGuides)); } catch { } };
+  viewport = () => { if (!matchMedia('(max-width:1024px)').matches && this.state.mobile) this.setState({ mobile: false }); };
+  closeOverlay = e => { if (e.key === 'Escape' && (this.state.mobile || this.state.ai || this.state.modalConfirm)) this.setState({ mobile: false, ai: false, modalConfirm: null }); };
+  pop = () => this.load(location.pathname + location.search + location.hash);
+  mediaChange = () => this.setState({ reduced: motionMedia.matches }, this.motion);
+  motion = () => {
+    syncMotion(this.state.motion);
+    try { localStorage.setItem(MOTION_KEY, this.state.motion ? 'on' : 'off'); } catch { }
+  };
+  click = e => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute('download') || a.target || a.getAttribute('href').startsWith('#')) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.pathname === '/export' || u.searchParams.get('classic') === '1') return;
+    e.preventDefault();
+    this.go(u.pathname + u.search + u.hash);
+  };
+  refreshWorkflow = async () => {
+    const livePages = ['dashboard', 'peringatan', 'notifikasi', 'bimbingan', 'konfirmasi', 'ta-rekomendasi', 'ta-monitoring', 'prestasi-detail'];
+    if (document.hidden || this.state.busy || !this.state.d?.u || !livePages.includes(this.state.d.page)) return;
+    const id = this.serial, path = location.pathname + location.search;
+    try {
+      const [d, r] = await this.request(path);
+      if (id === this.serial && !this.state.busy && !r.redirected && d.u?.id === this.state.d?.u?.id) {
+        this.setState(st => ({ d: { ...d, flash: st.d.flash } }));
+      }
+    } catch { }
+  };
+  go = path => { history.pushState(null, '', path); this.load(path); };
+  apply = (d, path) => {
+    this.setState(st => ({
+      d,
+      error: '',
+      actionError: '',
+      busy: false,
+      pendingAction: '',
+      pageKey: st.pageKey + 1,
+      tab: ['prediksi', 'bimbingan'].includes(path.split('#')[1]) ? path.split('#')[1] : 'akademik',
+      mobile: false,
+      role: d.selected || st.role,
+      ...(!d.u ? { messages: [], ai: false, aiBusy: false, q: '' } : {}),
+    }));
+    document.title = (d.title || 'Masuk') + ' · Monitoring TI UHO';
+  };
+  request = async (path, options = {}) => {
+    let u = new URL(path, location.href);
+    let res = await fetch('/api' + u.pathname + u.search, {
+      ...options,
+      headers: { Accept: 'application/json', ...(options.headers || {}) },
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      let j;
+      try { j = await res.json(); } catch { }
+      throw new Error(j?.detail || 'Permintaan gagal (' + res.status + ').');
+    }
+    return [await res.json(), res];
+  };
+  load = async path => {
+    const id = ++this.serial;
+    this.setState({ busy: true, error: '', pendingAction: 'navigation' });
+    try {
+      let [d, r] = await this.request(path);
+      if (id !== this.serial) return;
+      let u = new URL(r.url);
+      let target = u.pathname.replace(/^\/api(?=\/|$)/, '') + u.search;
+      if (r.redirected) history.replaceState(null, '', target || '/');
+      this.apply(d, path);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (id === this.serial) this.setState({ busy: false, pendingAction: '', error: e.message, d: null });
+    }
+  };
+  submit = async (action, form) => {
+    if (this.state.busy) return;
+    let id = ++this.serial;
+    this.setState({ busy: true, error: '', pendingAction: action });
+    try {
+      let [d, r] = await this.request(action, {
+        method: 'POST',
+        body: [...form.values()].some(v => v instanceof File) ? form : new URLSearchParams(form),
+      });
+      if (id !== this.serial) return;
+      let u = new URL(r.url), path = u.pathname.replace(/^\/api(?=\/|$)/, '') + u.search;
+      let anchor = action.startsWith('/note/') ? '#bimbingan' : action === '/predict' && form.get('nim') ? '#prediksi' : '';
+      if (r.redirected) history.pushState(null, '', path + anchor);
+      this.apply(d, path + anchor);
+      if (action === '/bimbingan/request') {
+        setTimeout(() => document.getElementById('jadwal-bimbingan')?.scrollIntoView({
+          block: 'nearest',
+          behavior: this.state.motion && !this.state.reduced ? 'smooth' : 'auto',
+        }), 100);
+      }
+    } catch (e) {
+      if (id === this.serial) this.setState({ busy: false, pendingAction: '', error: e.message, actionError: action });
+    }
+  };
+  ask = async q => {
+    if (!q.trim() || this.state.aiBusy) return;
+    this.setState(st => ({ ai: true, aiBusy: true, q: '', messages: [...st.messages, { mine: true, message: q }] }));
+    const account = JSON.stringify(this.state.d.u);
+    try {
+      const [r] = await this.request('/assistant/query', {
+        method: 'POST',
+        body: new URLSearchParams({ csrf: this.state.d.csrf, q, page: this.state.d.page }),
+      });
+      this.setState(st => JSON.stringify(st.d?.u) === account ? ({ aiBusy: false, messages: [...st.messages, r] }) : null);
+    } catch (e) {
+      this.setState(st => JSON.stringify(st.d?.u) === account ? ({ aiBusy: false, messages: [...st.messages, { message: e.message }] }) : null);
+    }
+  };
+  render() {
+    let { d, busy, error, ai, messages, collapsed, mobile, modalConfirm, toast } = this.state;
+    const modalEl = modalConfirm && (
+      <div className="v8-confirm-bg" role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget) this.setState({ modalConfirm: null }); }}>
+        <div className="v8-confirm">
+          <h3>Konfirmasi Tindakan</h3>
+          <p>{modalConfirm.message}</p>
+          <div className="inline-form">
+            <button type="button" className="btn primary" onClick={() => { const fn = modalConfirm.onConfirm; this.setState({ modalConfirm: null }); fn && fn(); }}>Lanjutkan</button>
+            <button type="button" className="btn soft" onClick={() => this.setState({ modalConfirm: null })}>Batal</button>
+          </div>
+        </div>
+      </div>
+    );
+    const toastEl = toast && <div className="v6-toast" role="status">{toast}</div>;
+    if (!d && !error) return <main className="login-shell"><Loading /></main>;
+    if (!d) {
+      return (
+        <main className="login-shell">
+          <div className="card">
+            <h2>Gagal memuat</h2>
+            {error && (
+              <>
+                <p>{error}</p>
+                <button className="btn primary" onClick={() => this.load(location.pathname + location.search)}>Coba lagi</button>
+                <a className="btn soft" href="/login">Kembali ke login</a>
+              </>
+            )}
+          </div>
+        </main>
+      );
+    }
+    if (!d.u) {
+      if (d.page === 'maba-form') {
+        return <React.Suspense fallback={<main className="login-shell"><Loading /></main>}><MabaFormPage app={this} d={d} ui={{ Card, Select, Form, Icon, Brand, fmt }} /></React.Suspense>;
+      }
+      return <><Login app={this} d={d} />{modalEl}{toastEl}{error && <div className="v6-toast">{error}</div>}</>;
+    }
+    return (
+      <>
+        <a className="v71-skip" href="#main-content">Lewati ke konten utama</a>
+        <div className={'app-shell ' + (collapsed ? 'collapsed ' : '') + (mobile ? 'mobile-open' : '')}>
+          <aside className="sidebar" id="sidebar">
+            <a href="/dashboard"><Brand /></a>
+            <div className="portal-label"><Icon name="home" />Portal {ROLE[d.u.role]}</div>
+            <Navigation d={d} />
+            <div className="sidebar-bottom">
+              <a className="help-panel" href="/panduan"><Icon name="info" /><span>Panduan penggunaan →</span></a>
+              <Form app={app} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" />Keluar</button></Form>
+            </div>
+          </aside>
+          <div className="main-shell">
+            <header className="topbar">
+              <button
+                className="icon-button menu-toggle"
+                aria-label="Buka atau tutup menu navigasi"
+                aria-controls="sidebar"
+                aria-expanded={matchMedia('(max-width:1024px)').matches ? mobile : !collapsed}
+                onClick={() => this.setState(st => matchMedia('(max-width:1024px)').matches ? { mobile: !st.mobile } : { collapsed: !st.collapsed })}
+              >
+                <Icon name="menu" />
+              </button>
+              <span className="crumb">Portal {ROLE[d.u.role]} / <b>{d.title}</b></span>
+              <div className="top-actions">
+                <form
+                  className="global-search"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    const q = String(new FormData(e.currentTarget).get('q') || '').trim();
+                    e.currentTarget.reset();
+                    if (!q) return;
+                    const nimM = q.match(/\b(e1e1\d{5})\b/i);
+                    if (nimM) { this.go('/detail/' + nimM[1].toUpperCase()); return; }
+                    if (['admin', 'dosen', 'kajur'].includes(d.u.role) && !/^(bagaimana|ringkasan|status|hasil|prediksi|estimasi|apa|kapan|jadwal|peringatan)/i.test(q) && q.split(/\s+/).length <= 3 && !/\?$/.test(q)) {
+                      this.go(url('/mahasiswa', { q }));
+                      return;
+                    }
+                    this.ask(q);
+                  }}
+                >
+                  <input required name="q" maxLength="300" placeholder="Cari NIM/nama atau tanya asisten…" aria-label="Cari mahasiswa atau tanya TI Assistant" />
+                  <button className="icon-button"><Icon name="search" /></button>
+                </form>
+                <a className="bell" href="/notifikasi" aria-label="Notifikasi">
+                  <Icon name="bell" />
+                  {d.unread > 0 && <sup>{d.unread > 99 ? '99+' : d.unread}</sup>}
+                </a>
+                <MotionToggle app={this} />
+                <a className="v7-profile-link" href="/pengaturan">
+                  <span className="v7-avatar">{(d.display_name || ROLE[d.u.role]).charAt(0).toUpperCase()}</span>
+                  <span className="profile-name">{d.display_name}<small>{ROLE[d.u.role]}</small></span>
+                </a>
+              </div>
+            </header>
+            <main id="main-content" tabIndex={-1} className="content v61-page" aria-busy={busy} key={this.state.pageKey}>
+              {d.flash && <div className="flash" role="status">{d.flash}</div>}
+              {error && <div className="error" role="alert">{error}</div>}
+              <Pages d={d} app={this} />
+              <footer className="page-footer">Sistem Informasi Akademik Terpadu · Jurusan Teknik Informatika FT UHO · <a href="/panduan">Informasi sistem</a></footer>
+            </main>
+          </div>
+        </div>
+        <div className={'mobile-backdrop ' + (mobile ? 'v61-backdrop-open' : '')} onClick={() => this.setState({ mobile: false })} />
+        {busy && (
+          <>
+            <div className="v61-progress" aria-hidden="true" />
+            <div className="v6-loading" role="status">
+              <span className="v61-spinner" aria-hidden="true" />
+              {this.state.pendingAction === '/predict' ? 'Menghitung estimasi…' : this.state.pendingAction === 'navigation' ? 'Memuat halaman…' : 'Memproses…'}
+            </div>
+          </>
+        )}
+        <button className="v6-ai-launch" aria-expanded={ai} onClick={() => this.setState({ ai: !ai })}>
+          <Icon name="robot" /> TI Assistant <span aria-hidden="true">✦</span>
+        </button>
+        {ai && (
+          <section className="v6-ai-panel" aria-label="TI Academic Assistant">
+            <header>
+              <div className="v71-ai-brand">
+                <span><Icon name="robot" /></span>
+                <div><b>TI Academic Assistant</b><small>Bantuan informasi akademik</small></div>
+              </div>
+              <button className="icon-button" onClick={() => this.setState({ ai: false })} aria-label="Tutup asisten">×</button>
+            </header>
+            <AssistantHistory messages={messages} busy={this.state.aiBusy}>
+              <p className="ai-bubble">Tanyakan informasi tugas akhir, kelulusan, minat, penelitian, atau EDOM.</p>
+              {messages.map((m, i) => (
+                <div key={i} className={'v61-message ' + (m.mine ? 'v61-mine' : '')}>
+                  <p className={'ai-bubble ' + (m.mine ? 'mine' : '')}>{m.message}</p>
+                  {m.items?.map((x, j) => <a className="v6-ai-result" key={j} href={x.url}><b>{x.title}</b><small>{x.subtitle}</small></a>)}
+                  {m.action?.kind === 'predict' && (
+                    <Form app={app} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
+                      <input type="hidden" name="year" value={m.action.year} />
+                      <button className="btn primary small">{m.action.label}</button>
+                    </Form>
+                  )}
+                </div>
+              ))}
+              {this.state.aiBusy && <p className="ai-bubble v61-typing"><span aria-hidden="true"><i /><i /><i /></span> Mencari informasi…</p>}
+            </AssistantHistory>
+            <div className="v71-suggestion-label">Coba tanyakan</div>
+            <div className="v6-suggestions">
+              {assistantSuggestions(d).map(q => <button className="btn soft small" key={q} onClick={() => this.ask(q)}>{q}</button>)}
+            </div>
+            <form className="filterbar" onSubmit={e => { e.preventDefault(); this.ask(this.state.q); }}>
+              <input aria-label="Pertanyaan akademik" maxLength="300" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan informasi akademik…" />
+              <button className="btn primary" aria-label="Kirim pertanyaan" disabled={this.state.aiBusy}><Icon name="arrow" /></button>
+            </form>
+            <small className="v71-ai-disclaimer">Asisten informasi terpadu · Sesuai hak akses akun</small>
+          </section>
+        )}
+        {modalEl}
+        {toastEl}
+      </>
+    );
+  }
+}
+
+export { Pages, Login, Navigation, App };
+export default App;

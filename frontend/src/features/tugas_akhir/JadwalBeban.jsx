@@ -1,0 +1,1476 @@
+import React from 'react';
+import {
+  Empty,
+  HARI_ID,
+  HARI_KERJA,
+  KBK_LABEL,
+  KbkBadge,
+  Loader,
+  Meter,
+  NoteStrip,
+  NotesCard,
+  OverTag,
+  PAGE,
+  Pagination,
+  Person,
+  Pill,
+  STATUS_METODE,
+  dash,
+  dateId,
+  downloadCsv,
+  initials,
+  num,
+  pctFmt,
+  unique,
+  useSection,
+} from './shared.jsx';
+
+/* ------------------------------------------- 5. jadwal ujian & cek bentrok */
+function highlightDosen(text, dosenNama) {
+  if (!text || !dosenNama) return dash(text);
+  const parts = String(text).split('/').map(p => p.trim()).filter(Boolean);
+  const target = dosenNama.toLowerCase();
+  return parts.map((p, i) => (
+    <React.Fragment key={i}>
+      {i > 0 && ' / '}
+      {p.toLowerCase().includes(target) ? <b className="blue-text">{p}</b> : p}
+    </React.Fragment>
+  ));
+}
+
+function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset = 0, onDelete, busyDeleteId}) {
+  return (
+    <ui.Table
+      head={[
+        'No',
+        ...(showStudent ? ['Mahasiswa'] : []),
+        ...(isDosen ? ['Peran Anda'] : []),
+        'Tanggal',
+        'Jam',
+        'Ruang',
+        'Jenis',
+        'Pembimbing',
+        'Penguji',
+        'Status Jadwal',
+        ...(isAdmin && onDelete ? ['Aksi'] : []),
+      ]}
+      rows={rows.map((s, idx) => {
+        const konflik = isDosen ? s.Konflik_Saya : s.Konflik;
+        const hasKonflik = !!konflik && konflik !== 'Aman';
+        return [
+          isDosen ? offset + idx + 1 : s.No,
+          ...(showStudent
+            ? [
+                <div>
+                  <Person name={s.Mahasiswa} sub={s.NIM || s.Jenis} />
+                  {s.ditetapkan_admin && <Pill kind="success">Ditetapkan Admin</Pill>}
+                </div>,
+              ]
+            : []),
+          ...(isDosen
+            ? [
+                s.Peran_Saya === 'Pembimbing' ? (
+                  <Pill kind="success">Pembimbing</Pill>
+                ) : s.Peran_Saya === 'Penguji' ? (
+                  <span className="t1-kbk t1-kbk-KCV">Penguji</span>
+                ) : (
+                  <Pill kind="pending">{s.Peran_Saya}</Pill>
+                ),
+              ]
+            : []),
+          <>
+            <b>{dateId(s.Tanggal)}</b>
+            <small>{s.Hari}</small>
+          </>,
+          s.Jam,
+          s.Ruang,
+          <Pill kind="pending">{s.Jenis}</Pill>,
+          isDosen ? highlightDosen(s.Pembimbing, dosenNama) : s.Pembimbing,
+          isDosen ? highlightDosen(s.Penguji, dosenNama) : s.Penguji,
+          hasKonflik ? <Pill kind="pending">Paralel 2/2: {konflik}</Pill> : <Pill kind="success">Aman</Pill>,
+          ...(isAdmin && onDelete
+            ? [
+                s.ditetapkan_admin ? (
+                  <button
+                    type="button"
+                    className="btn small t1-btn-danger"
+                    disabled={busyDeleteId === s.id}
+                    onClick={() => onDelete(s)}
+                  >
+                    {busyDeleteId === s.id ? 'Menghapus…' : 'Hapus'}
+                  </button>
+                ) : (
+                  <span className="muted">Arsip</span>
+                ),
+              ]
+            : []),
+        ];
+      })}
+    />
+  );
+}
+
+function toMin(hm) {
+  const [h, m] = String(hm || '')
+    .trim()
+    .split(':')
+    .map(Number);
+  return Number.isNaN(h) || Number.isNaN(m) ? null : h * 60 + m;
+}
+
+function rangesOverlap(jamA, jamB) {
+  const a = String(jamA || '').split('-').map(toMin);
+  const b = String(jamB || '').split('-').map(toMin);
+  if (a.length === 2 && b.length === 2 && a.every(x => x != null) && b.every(x => x != null)) {
+    return a[0] < b[1] && b[0] < a[1];
+  }
+  return String(jamA || '').trim() === String(jamB || '').trim();
+}
+
+function sesiOf(row) {
+  if (row.Slot && ['Pagi', 'Siang', 'Sore'].includes(row.Slot)) return row.Slot;
+  const start = toMin(String(row.Jam || '').split('-')[0]);
+  if (start == null) return '';
+  if (start < 12 * 60) return 'Pagi';
+  if (start < 15 * 60 + 15) return 'Siang';
+  return 'Sore';
+}
+
+function nearestFriday(dateStr) {
+  const base = dateStr ? new Date(dateStr + 'T00:00:00') : new Date('2027-01-22T00:00:00');
+  if (Number.isNaN(base.getTime())) return '2027-01-22';
+  const diff = (5 - base.getDay() + 7) % 7 || 7;
+  base.setDate(base.getDate() + diff);
+  return base.toISOString().slice(0, 10);
+}
+
+export function Jadwal({app, d, ui, role}) {
+  const state = useSection('jadwal');
+  const [liveData, setLiveData] = React.useState(null);
+  const [tab, setTab] = React.useState('real');
+  const [q, setQ] = React.useState('');
+  const [fPeran, setFPeran] = React.useState('');
+  const [fSesi, setFSesi] = React.useState('');
+  const [fRuang, setFRuang] = React.useState('');
+  const [fJenis, setFJenis] = React.useState('');
+  const [page, setPage] = React.useState(1);
+
+  // State penetapan jadwal resmi oleh Admin (khusus hari Jumat: Pagi, Siang, Sore)
+  const [candCid, setCandCid] = React.useState('');
+  const [jenisUjian, setJenisUjian] = React.useState('Proposal');
+  const [tgl, setTgl] = React.useState('2027-01-22');
+  const [jam, setJam] = React.useState('08:00 - 10:00');
+  const [ruang, setRuang] = React.useState('Ruang Jurusan');
+  const [saving, setSaving] = React.useState(false);
+  const [optimizing, setOptimizing] = React.useState(false);
+  const [busyDeleteId, setBusyDeleteId] = React.useState(null);
+  const [saveMsg, setSaveMsg] = React.useState('');
+  const [saveErr, setSaveErr] = React.useState('');
+
+  React.useEffect(() => {
+    if (state.data) {
+      setLiveData(state.data);
+      const first = (state.data.exam_candidates || [])[0];
+      if (first && !candCid) {
+        setCandCid(first.cid);
+        setJenisUjian(first.jenis || 'Proposal');
+      }
+      const firstSlot = (state.data.slots || [])[0];
+      if (firstSlot && !(state.data.slots || []).some(s => s.jam === jam)) {
+        setJam(firstSlot.jam);
+      }
+    }
+  }, [state.data]);
+
+  const resetF = () => {
+    setQ('');
+    setFPeran('');
+    setFSesi('');
+    setFRuang('');
+    setFJenis('');
+    setPage(1);
+  };
+
+  return (
+    <Loader state={state}>
+      {initialData => {
+        const data = liveData || initialData;
+        const isAdmin = role === 'admin';
+        const isDosen = role === 'dosen';
+        const simRows = data.jadwal || [];
+        const realRows = data.jadwal_riil || [];
+        const adminSavedCount = realRows.filter(r => r.ditetapkan_admin).length;
+        const cands = data.exam_candidates || [];
+        const canAssign = isAdmin && cands.length > 0;
+        const showStudent = role !== 'mahasiswa';
+        const maxPerJam = data.max_sesi_per_jam || 2;
+
+        if (!simRows.length && !realRows.length && !canAssign) {
+          return (
+            <ui.Card title={<><ui.Icon name="clock" /> Jadwal Ujian</>}>
+              <Empty ui={ui} icon="clock" title="Belum ada jadwal ujian">
+                {role === 'mahasiswa'
+                  ? 'Anda belum memiliki jadwal ujian yang ditetapkan oleh Admin Prodi saat ini.'
+                  : 'Belum ada jadwal ujian yang melibatkan Anda sebagai pembimbing atau penguji.'}
+              </Empty>
+            </ui.Card>
+          );
+        }
+
+        const activeTab =
+          tab === 'real' && !realRows.length && simRows.length
+            ? 'sim'
+            : tab === 'sim' && !simRows.length && realRows.length
+              ? 'real'
+              : tab === 'assign' && !canAssign
+                ? realRows.length
+                  ? 'real'
+                  : 'sim'
+                : tab;
+
+        const baseRows = activeTab === 'real' ? realRows : simRows;
+        const shown = baseRows.filter(row => {
+          if (isDosen && fPeran && !String(row.Peran_Saya || '').includes(fPeran)) return false;
+          if (fSesi && sesiOf(row) !== fSesi) return false;
+          if (fRuang && row.Ruang !== fRuang) return false;
+          if (fJenis && row.Jenis !== fJenis) return false;
+          if (!q.trim()) return true;
+          const ql = q.trim().toLowerCase();
+          return Object.values(row).some(v =>
+            String(v ?? '')
+              .toLowerCase()
+              .includes(ql)
+          );
+        });
+        const hasFilter = !!(q || fPeran || fSesi || fRuang || fJenis);
+        const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+        const p = Math.min(page, pages);
+
+        // Logika cek bentrok Tentukan Jadwal (khusus hari Jumat, 3 sesi Pagi/Siang/Sore, maks. 2 mahasiswa/jam per dosen)
+        const cand = cands.find(c => c.cid === candCid) || cands[0];
+        const hariPicked = tgl ? HARI_ID[new Date(tgl + 'T00:00:00').getDay()] : 'Jumat';
+        const isFriday = hariPicked === 'Jumat';
+        const activeSlotObj = (data.slots || []).find(s => s.jam === jam) || (data.slots || [])[0];
+        const docNames = data.doc_names || {};
+        const prettyDoc = k =>
+          docNames[k] ||
+          k
+            .split(' ')
+            .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ');
+
+        const sameSlot = (data.occupied_slots || []).filter(r => r.Tanggal === tgl && rangesOverlap(r.Jam, jam));
+        const roomTaken = sameSlot.find(r => r.Ruang === ruang);
+        const stuTaken = cand
+          ? sameSlot.find(
+              r =>
+                (r.NIM && cand.nim && r.NIM.toUpperCase() === cand.nim.toUpperCase()) ||
+                String(r.Mahasiswa || '').toLowerCase() === String(cand.nama || '').toLowerCase()
+            )
+          : null;
+
+        const docEntries = cand
+          ? [
+              ...(cand.p_keys || []).map(k => ({key: k, peran: 'Pembimbing'})),
+              ...(cand.u_keys || []).map(k => ({key: k, peran: 'Penguji'})),
+            ].filter((x, idx, arr) => arr.findIndex(y => y.key === x.key) === idx)
+          : [];
+
+        const docChecks = docEntries.map(entry => {
+          const name = prettyDoc(entry.key);
+          const jumatTeach = data.teaching_busy?.[entry.key]?.Jumat || {};
+          const tcEntry = Object.entries(jumatTeach).find(([tjam]) => rangesOverlap(tjam, jam));
+          const mk = tcEntry ? tcEntry[1] + ' (Jumat ' + tcEntry[0] + ')' : '';
+          const others = sameSlot.filter(r => (r.keys || []).includes(entry.key));
+          const count = others.length;
+          const nextCount = count + 1;
+          const overLimit = count >= maxPerJam;
+          return {
+            ...entry,
+            name,
+            mk,
+            others,
+            count,
+            nextCount,
+            overLimit,
+          };
+        });
+
+        const hardErrors = [];
+        const warnings = [];
+        if (!isFriday) {
+          hardErrors.push(
+            'Jadwal ujian hanya dilaksanakan pada hari Jumat. Tanggal ' + tgl + ' jatuh pada hari ' + hariPicked + '.'
+          );
+        }
+        if (stuTaken) {
+          hardErrors.push(
+            'Mahasiswa ' + cand.nama + ' sudah terjadwal di ' + stuTaken.Ruang + ' pada Jumat ' + tgl + ' (' + stuTaken.Jam + ').'
+          );
+        }
+        if (roomTaken) {
+          hardErrors.push(
+            'Ruang ' + ruang + ' sudah dipakai oleh ' + roomTaken.Mahasiswa + ' pada Jumat ' + tgl + ' (' + roomTaken.Jam + ').'
+          );
+        }
+        for (const dc of docChecks) {
+          if (dc.mk) {
+            hardErrors.push(dc.name + ' sedang mengajar "' + dc.mk + '" (bentrok dengan sesi ' + (activeSlotObj?.label || '') + ' ' + jam + ').');
+          }
+          if (dc.overLimit) {
+            hardErrors.push(
+              dc.name +
+                ' sudah membimbing/menguji ' +
+                dc.count +
+                ' mahasiswa (' +
+                dc.others.map(o => o.Mahasiswa + ' · ' + o.Ruang).join(', ') +
+                ') pada jam ini — maksimal ' +
+                maxPerJam +
+                ' mahasiswa di jam yang sama, tidak boleh lebih dari ' +
+                maxPerJam +
+                '.'
+            );
+          } else if (dc.count === 1) {
+            warnings.push(
+              dc.name +
+                ' sudah ada 1 mahasiswa di jam ini (' +
+                dc.others[0].Mahasiswa +
+                ' · ' +
+                dc.others[0].Ruang +
+                ') → menjadi 2/' +
+                maxPerJam +
+                ' (batas maks. tercapai).'
+            );
+          }
+        }
+
+        async function saveSchedule() {
+          if (!cand || hardErrors.length) return;
+          setSaving(true);
+          setSaveMsg('');
+          setSaveErr('');
+          try {
+            const r = await fetch('/api/topik1/jadwal', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+              body: JSON.stringify({
+                cid: cand.cid,
+                nim: cand.nim,
+                jenis: jenisUjian || cand.jenis || 'Proposal',
+                tanggal: tgl,
+                jam,
+                ruang,
+              }),
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan jadwal ujian.');
+            setLiveData(prev => ({...(prev || initialData), ...out}));
+            setSaveMsg(
+              'Jadwal ujian ' +
+                cand.nama +
+                ' pada ' +
+                hariPicked +
+                ', ' +
+                dateId(tgl) +
+                ' (' +
+                jam +
+                ', ' +
+                ruang +
+                ') berhasil ditetapkan dan langsung tampil di akun Mahasiswa & Dosen terkait.'
+            );
+            setTab('real');
+            setPage(1);
+          } catch (err) {
+            setSaveErr(err.message);
+          } finally {
+            setSaving(false);
+          }
+        }
+
+        async function doDeleteSchedule(row) {
+          setBusyDeleteId(row.id);
+          setSaveMsg('');
+          setSaveErr('');
+          try {
+            const r = await fetch('/api/topik1/jadwal/' + row.id + '/hapus', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+              body: '{}',
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menghapus jadwal ujian.');
+            setLiveData(prev => ({...(prev || initialData), ...out}));
+            setSaveMsg('Jadwal ujian ' + row.Mahasiswa + ' berhasil dihapus. Slot ruangan dan dosen kembali tersedia.');
+          } catch (err) {
+            setSaveErr(err.message);
+          } finally {
+            setBusyDeleteId(null);
+          }
+        }
+
+        function deleteSchedule(row) {
+          const msg = 'Hapus jadwal ujian ' + row.Mahasiswa + ' pada ' + dateId(row.Tanggal) + ' (' + row.Jam + ')?';
+          if (app?.askConfirm) {
+            app.askConfirm(msg, () => doDeleteSchedule(row));
+          } else if (window.confirm(msg)) {
+            doDeleteSchedule(row);
+          }
+        }
+
+        async function runMilpOptimization() {
+          setOptimizing(true);
+          setSaveMsg('');
+          setSaveErr('');
+          try {
+            const r = await fetch('/api/topik1/jadwal/optimasi-milp', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+              body: '{}',
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(out.detail || out.error || 'Belum ada slot jadwal yang memenuhi aturan bentrok.');
+            setLiveData(prev => ({...(prev || initialData), ...out}));
+            const mm = out.milp_meta || {};
+            setSaveMsg(
+              'Jadwal otomatis hari Jumat berhasil disusun ulang (' +
+                (mm.audit?.total_terjadwal || 0) +
+                ' mahasiswa terjadwal · ' +
+                (mm.audit?.bentrok_slot_paralel ?? 0) +
+                ' irisan paralel 2/2).'
+            );
+          } catch (err) {
+            setSaveErr(err.message);
+          } finally {
+            setOptimizing(false);
+          }
+        }
+
+        const mm = data.milp_meta || {};
+        const milpAudit = mm.audit || {};
+        const milpRun = mm.meta || {};
+
+        return (
+          <>
+            {isAdmin && (
+              <div className="stats">
+                <ui.Stat
+                  name="Jadwal resmi & Admin"
+                  v={num(realRows.length)}
+                  icon="file"
+                  color="green"
+                  sub={adminSavedCount > 0 ? adminSavedCount + ' ditetapkan Admin' : 'Jadwal ujian tercatat'}
+                />
+                <ui.Stat
+                  name="Jadwal Otomatis Jumat"
+                  v={num(simRows.length)}
+                  icon="clock"
+                  color="blue"
+                  sub="Khusus Jumat · Pagi, Siang, Sore"
+                />
+                <ui.Stat name="Maks. mahasiswa / jam" v={num(maxPerJam)} icon="alert" color="red" sub="Pembimbing & Penguji per dosen" />
+                <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan baru & kandidat prodi" />
+              </div>
+            )}
+
+            {isDosen && (
+              <div className="stats">
+                <ui.Stat name="Jadwal resmi saya" v={num(realRows.length)} icon="file" color="green" sub="Khusus hari Jumat" />
+                <ui.Stat name="Jadwal otomatis Jumat" v={num(simRows.length)} icon="clock" color="blue" sub="Pagi · Siang · Sore" />
+                <ui.Stat
+                  name="Sebagai Pembimbing"
+                  v={num(baseRows.filter(s => String(s.Peran_Saya || '').includes('Pembimbing')).length)}
+                  icon="users"
+                  color="gold"
+                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal otomatis Jumat'}
+                />
+                <ui.Stat
+                  name="Sebagai Penguji"
+                  v={num(baseRows.filter(s => String(s.Peran_Saya || '').includes('Penguji')).length)}
+                  icon="check"
+                  color="blue"
+                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal otomatis Jumat'}
+                />
+              </div>
+            )}
+
+            {saveErr && <div className="error t1-mb" role="alert">{saveErr}</div>}
+            {saveMsg && <div className="flash t1-mb" role="status">{saveMsg}</div>}
+
+            <div className="v6-tabs" role="tablist" aria-label="Kategori jadwal ujian">
+              {realRows.length > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'real'}
+                  className={'btn ' + (activeTab === 'real' ? 'primary' : 'soft')}
+                  onClick={() => {
+                    setTab('real');
+                    resetF();
+                  }}
+                >
+                  {isDosen ? 'Jadwal Resmi Saya' : isAdmin ? 'Jadwal Resmi & Admin' : 'Jadwal Ujian Saya'} ({num(realRows.length)})
+                </button>
+              )}
+              {simRows.length > 0 && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'sim'}
+                  className={'btn ' + (activeTab === 'sim' ? 'primary' : 'soft')}
+                  onClick={() => {
+                    setTab('sim');
+                    resetF();
+                  }}
+                >
+                  {isDosen ? 'Jadwal Otomatis Jumat Saya' : 'Jadwal Otomatis Jumat'} ({num(simRows.length)})
+                </button>
+              )}
+              {canAssign && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'assign'}
+                  className={'btn ' + (activeTab === 'assign' ? 'primary' : 'soft')}
+                  onClick={() => {
+                    setTab('assign');
+                    setSaveErr('');
+                  }}
+                >
+                  Tentukan Jadwal Ujian
+                </button>
+              )}
+            </div>
+
+            <div className="t1-tab-panel" key={activeTab}>
+            {activeTab === 'assign' ? (
+              <ui.Card
+                title={<><ui.Icon name="clock" /> Tentukan Jadwal Ujian Resmi · Khusus Hari Jumat (Admin)</>}
+                sub={
+                  'Ujian hanya dilaksanakan pada hari Jumat dengan 3 sesi: Pagi (08:00–10:00), Siang (13:00–15:00), dan Sore (15:30–17:30). Setiap dosen maksimal ' +
+                  maxPerJam +
+                  ' mahasiswa di jam yang sama.'
+                }
+              >
+                <div className="t1-form-grid">
+                  <label>
+                    Mahasiswa (Pembimbing &amp; Penguji lengkap)
+                    <select
+                      value={cand?.cid || ''}
+                      onChange={e => {
+                        const next = cands.find(c => c.cid === e.target.value);
+                        setCandCid(e.target.value);
+                        if (next) setJenisUjian(next.jenis || 'Proposal');
+                        setSaveErr('');
+                      }}
+                    >
+                      {cands.map(c => (
+                        <option value={c.cid} key={c.cid}>
+                          {'[' + c.sumber + '] ' + c.nama + ' (' + c.nim + ' · ' + c.jenis + ')'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Jenis ujian
+                    <select value={jenisUjian} onChange={e => setJenisUjian(e.target.value)}>
+                      {(data.jenis_list || ['Proposal', 'Hasil', 'Skripsi', 'Tugas Akhir', 'Sidang']).map(jn => (
+                        <option value={jn} key={jn}>
+                          {jn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <span className="t1-label-row">
+                      <span>Tanggal ujian · khusus Jumat ({hariPicked})</span>
+                      {!isFriday && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setTgl(nearestFriday(tgl));
+                            setSaveErr('');
+                          }}
+                        >
+                          Pilih Jumat terdekat
+                        </button>
+                      )}
+                    </span>
+                    <input
+                      type="date"
+                      value={tgl}
+                      onChange={e => {
+                        setTgl(e.target.value);
+                        setSaveErr('');
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Sesi waktu resmi (Jumat)
+                    <select
+                      value={jam}
+                      onChange={e => {
+                        setJam(e.target.value);
+                        setSaveErr('');
+                      }}
+                    >
+                      {data.slots.map(s => (
+                        <option value={s.jam} key={s.jam}>
+                          {s.label} ({s.jam})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Ruangan (4 ruang paralel)
+                    <select
+                      value={ruang}
+                      onChange={e => {
+                        setRuang(e.target.value);
+                        setSaveErr('');
+                      }}
+                    >
+                      {data.rooms.map(rg => {
+                        const taken = sameSlot.find(r => r.Ruang === rg);
+                        return (
+                          <option value={rg} key={rg}>
+                            {rg + (taken ? ' · Terpakai (' + taken.Mahasiswa + ')' : ' · Tersedia')}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                </div>
+
+                {cand && (
+                  <div className="t1-summarybox t1-mt">
+                    <div className="t1-summary-pair">
+                      <div>
+                        <small>Pembimbing</small>
+                        <b>{cand.pembimbing}</b>
+                      </div>
+                      <div>
+                        <small>Penguji</small>
+                        <b>{cand.penguji}</b>
+                      </div>
+                    </div>
+                    <div className="t1-doc-check-list">
+                      <small className="t1-history-title">
+                        Status Beban Dosen pada {hariPicked}, {dateId(tgl)} ({jam}) · Maks. {maxPerJam} Mahasiswa / Jam
+                      </small>
+                      {docChecks.map(dc => (
+                        <div
+                          className={'t1-doc-check-row' + (dc.overLimit || dc.mk ? ' blocked' : dc.count === 1 ? ' warn' : '')}
+                          key={dc.key}
+                        >
+                          <div>
+                            <b>{dc.name}</b>
+                            <small>
+                              {dc.peran}
+                              {dc.mk
+                                ? ' · Bentrok mengajar: ' + dc.mk
+                                : dc.count > 0
+                                  ? ' · Sudah terjadwal: ' + dc.others.map(o => o.Mahasiswa + ' (' + o.Ruang + ')').join(', ')
+                                  : ' · Belum ada ujian di jam ini'}
+                            </small>
+                          </div>
+                          {dc.mk ? (
+                            <Pill kind="danger">Bentrok Mengajar</Pill>
+                          ) : dc.overLimit ? (
+                            <Pill kind="danger">
+                              DITOLAK ({dc.count}/{maxPerJam} · &gt;{maxPerJam})
+                            </Pill>
+                          ) : dc.count === 1 ? (
+                            <Pill kind="pending">
+                              Batas Maks. ({dc.nextCount}/{maxPerJam})
+                            </Pill>
+                          ) : (
+                            <Pill kind="success">
+                              Aman ({dc.nextCount}/{maxPerJam})
+                            </Pill>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="t1-mt">
+                  {hardErrors.length > 0 ? (
+                    <div className="error" role="alert">
+                      <b>Jadwal tidak dapat ditetapkan:</b>
+                      <ul className="t1-notes t1-mt-sm">
+                        {hardErrors.map((msg, i) => (
+                          <li key={i}>{msg}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <div className="flash t1-ok-block">
+                      <div>
+                        <b>
+                          Slot Jumat, {dateId(tgl)} · Sesi {activeSlotObj?.label || ''} ({jam}) di {ruang} valid dan memenuhi batas maks. {maxPerJam} mahasiswa/jam per dosen.
+                        </b>
+                        {warnings.length > 0 && <p className="t1-mt-sm">Catatan paralel (masih diizinkan): {warnings.join(' ')}</p>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="t1-actions t1-mt">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={saving || hardErrors.length > 0}
+                    onClick={saveSchedule}
+                  >
+                    <ui.Icon name="check" /> {saving ? 'Menyimpan jadwal…' : 'Simpan & Tetapkan Jadwal Ujian'}
+                  </button>
+                </div>
+
+                <div className="t1-mt">
+                  <NoteStrip ui={ui}>
+                    Jadwal ujian yang ditetapkan Admin langsung tersimpan ke basis data dan otomatis muncul pada halaman Jadwal Ujian milik Mahasiswa serta Dosen (Pembimbing/Penguji) yang bersangkutan. Sistem memblokir otomatis jika ada dosen yang melebihi {maxPerJam} mahasiswa di jam yang sama.
+                  </NoteStrip>
+                </div>
+              </ui.Card>
+            ) : (
+              <>
+                <ui.Card
+                  title={
+                    <>
+                      <ui.Icon name="clock" />{' '}
+                      {isDosen
+                        ? (activeTab === 'real' ? 'Jadwal Resmi Anda · ' : 'Jadwal Otomatis Jumat Anda · ') + (data.dosen_nama || '')
+                        : activeTab === 'real'
+                          ? isAdmin
+                            ? 'Jadwal Ujian Resmi & Ditetapkan Admin (Khusus Jumat)'
+                            : 'Jadwal Ujian Saya (Khusus Jumat)'
+                          : isAdmin
+                            ? 'Jadwal Ujian Otomatis Hari Jumat (Pagi · Siang · Sore)'
+                            : 'Jadwal Otomatis Hari Jumat (Pagi · Siang · Sore)'}
+                    </>
+                  }
+                  sub={
+                    isDosen
+                      ? 'Hanya menampilkan ujian di mana Anda sebagai Pembimbing atau Penguji (' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal).'
+                      : activeTab === 'sim' && isAdmin && milpAudit.total_terjadwal != null
+                        ? 'Menampilkan ' +
+                          num(shown.length) +
+                          ' dari ' +
+                          num(baseRows.length) +
+                          ' jadwal otomatis hari Jumat' +
+                          (milpAudit.bentrok_slot_paralel != null
+                            ? ' · ' + milpAudit.bentrok_slot_paralel + ' bentrok jadwal paralel · maks. ' + milpAudit.maks_ujian_dosen_per_hari + ' ujian/dosen/Jumat'
+                            : '')
+                        : 'Menampilkan ' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal ujian'
+                  }
+                  action={
+                    <div className="t1-actions">
+                      {canAssign && activeTab === 'real' && (
+                        <button type="button" className="btn primary small" onClick={() => setTab('assign')}>
+                          <ui.Icon name="clock" /> Tentukan Jadwal Baru
+                        </button>
+                      )}
+                      {isAdmin && activeTab === 'sim' && (
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          disabled={optimizing}
+                          onClick={runMilpOptimization}
+                        >
+                          <ui.Icon name="target" /> {optimizing ? 'Menyusun Jadwal…' : 'Susun Ulang Jadwal Otomatis'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn soft small"
+                        disabled={!shown.length}
+                        onClick={() => downloadCsv(shown, 'jadwal_' + activeTab)}
+                      >
+                        <ui.Icon name="download" /> Unduh CSV
+                      </button>
+                    </div>
+                  }
+                >
+                  <div className="filterbar v71-filters">
+                    <label className="v71-search-field">
+                      <span>Pencarian jadwal</span>
+                      <div className="v71-search-input">
+                        <ui.Icon name="search" />
+                        <input
+                          value={q}
+                          onChange={e => {
+                            setQ(e.target.value);
+                            setPage(1);
+                          }}
+                          placeholder="Nama mahasiswa, dosen, atau ruang…"
+                          aria-label="Cari jadwal"
+                        />
+                      </div>
+                    </label>
+                    {isDosen && (
+                      <select
+                        value={fPeran}
+                        onChange={e => {
+                          setFPeran(e.target.value);
+                          setPage(1);
+                        }}
+                        aria-label="Peran Anda"
+                      >
+                        <option value="">Semua peran saya</option>
+                        <option value="Pembimbing">Sebagai Pembimbing</option>
+                        <option value="Penguji">Sebagai Penguji</option>
+                      </select>
+                    )}
+                    <select
+                      value={fSesi}
+                      onChange={e => {
+                        setFSesi(e.target.value);
+                        setPage(1);
+                      }}
+                      aria-label="Sesi waktu"
+                    >
+                      <option value="">Semua sesi (Jumat)</option>
+                      <option value="Pagi">Pagi (08:00 - 10:00)</option>
+                      <option value="Siang">Siang (13:00 - 15:00)</option>
+                      <option value="Sore">Sore (15:30 - 17:30)</option>
+                    </select>
+                    <select
+                      value={fRuang}
+                      onChange={e => {
+                        setFRuang(e.target.value);
+                        setPage(1);
+                      }}
+                      aria-label="Ruangan"
+                    >
+                      <option value="">Semua ruangan</option>
+                      {unique(baseRows, 'Ruang').map(r => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={fJenis}
+                      onChange={e => {
+                        setFJenis(e.target.value);
+                        setPage(1);
+                      }}
+                      aria-label="Jenis ujian"
+                    >
+                      <option value="">Semua jenis</option>
+                      {unique(baseRows, 'Jenis').map(j => (
+                        <option key={j}>{j}</option>
+                      ))}
+                    </select>
+                    {hasFilter && (
+                      <button type="button" className="btn soft" onClick={resetF}>
+                        Reset filter
+                      </button>
+                    )}
+                  </div>
+
+                  <JadwalTable
+                    rows={shown.slice((p - 1) * PAGE, p * PAGE)}
+                    ui={ui}
+                    showStudent={showStudent}
+                    isDosen={isDosen}
+                    isAdmin={isAdmin && activeTab === 'real'}
+                    dosenNama={data.dosen_nama}
+                    offset={(p - 1) * PAGE}
+                    onDelete={isAdmin && activeTab === 'real' ? deleteSchedule : null}
+                    busyDeleteId={busyDeleteId}
+                  />
+                  <Pagination page={p} pages={pages} onChange={setPage} />
+                </ui.Card>
+
+                {/* Benchmark metode penjadwalan dipindahkan ke Audit Metodologi (Kajur) */}
+              </>
+            )}
+            </div>
+          </>
+        );
+      }}
+    </Loader>
+  );
+}
+
+/* -------------------------------------------------------- 6. profil dosen */
+export function Beban({ui, role}) {
+  const state = useSection('beban');
+  const [pick, setPick] = React.useState('');
+  const [q, setQ] = React.useState('');
+  const [statusF, setStatusF] = React.useState('');
+  const [kbkF, setKbkF] = React.useState('');
+  const [kuotaF, setKuotaF] = React.useState('');
+
+  return (
+    <Loader state={state}>
+      {data => {
+        const mine = data.profiles.find(p => p.saya);
+        const busyKeys = Object.keys(data.teaching_busy);
+        const sel = pick || mine?.key || busyKeys[0] || '';
+        const busy = data.teaching_busy[sel] || {};
+        const selName = data.profiles.find(p => p.key === sel)?.Dosen || sel;
+        const jam = [...new Set(Object.values(busy).flatMap(h => Object.keys(h)))].sort();
+
+        const overCount = data.profiles.filter(p => p.is_over).length;
+        const filtered = data.profiles.filter(p => {
+          if (statusF && p.Status !== statusF) return false;
+          if (kbkF && p.KBK !== kbkF) return false;
+          if (kuotaF === 'over' && !p.is_over) return false;
+          if (kuotaF === 'aman' && p.is_over) return false;
+          if (!q.trim()) return true;
+          const ql = q.trim().toLowerCase();
+          return (p.Dosen + ' ' + p.Kata + ' ' + p.KBK + ' ' + p.Status).toLowerCase().includes(ql);
+        });
+        const hasFilter = !!(q || statusF || kbkF || kuotaF);
+
+        if (role === 'dosen') {
+          if (!mine) {
+            return (
+              <ui.Card title={<><ui.Icon name="user" /> Profil &amp; Bobot Bimbingan Anda</>}>
+                <Empty ui={ui} icon="user" title="Profil bobot bimbingan belum tersedia">
+                  Akun Anda belum terhubung dengan data kuota dan bobot bimbingan dosen di sistem.
+                </Empty>
+              </ui.Card>
+            );
+          }
+          const bebanRows = [
+            ['Pembimbing 1 (Utama)', mine.P1, mine.Kapasitas_P1, mine.sisa_p1, mine.over_p1 || 0],
+            ['Pembimbing 2 (Pendamping)', mine.P2, mine.Kapasitas_P2, mine.sisa_p2, mine.over_p2 || 0],
+            ['Dosen Penguji', mine.Penguji, mine.Kapasitas_Penguji, mine.sisa_penguji, mine.over_penguji || 0],
+          ];
+          return (
+            <>
+              <ui.Card cls="v71-student-profile">
+                <div className="v71-person-hero">
+                  <div className="v71-person-avatar">{initials(mine.Dosen)}</div>
+                  <div className="v71-person-name">
+                    <span className="eyebrow">PROFIL DOSEN</span>
+                    <h2>{mine.Dosen}</h2>
+                    <p>
+                      {mine.Status} · {mine.MK} Mata Kuliah · {mine.Pub} Publikasi · {mine.TA} Riwayat TA
+                    </p>
+                    <div className="t1-cand-meta">
+                      <KbkBadge value={mine.KBK} />
+                      <Pill kind="success">Kuota Semester: Maks 8 P1 · 8 P2 · 12 Penguji</Pill>
+                      {mine.is_over && <span className="t1-over-pill">OVER KUOTA</span>}
+                    </div>
+                  </div>
+                </div>
+              </ui.Card>
+
+              <div className="stats">
+                <ui.Stat
+                  name="Bobot Pembimbing 1"
+                  v={num(mine.P1)}
+                  icon="users"
+                  color={(mine.over_p1 || 0) > 0 ? 'red' : mine.sisa_p1 === 0 ? 'gold' : 'blue'}
+                  sub={
+                    'dari kuota ' +
+                    num(mine.Kapasitas_P1) +
+                    ((mine.over_p1 || 0) > 0 ? ' · OVER +' + mine.over_p1 : ' · sisa ' + mine.sisa_p1)
+                  }
+                />
+                <ui.Stat
+                  name="Bobot Pembimbing 2"
+                  v={num(mine.P2)}
+                  icon="users"
+                  color={(mine.over_p2 || 0) > 0 ? 'red' : 'gold'}
+                  sub={
+                    'dari kuota ' +
+                    num(mine.Kapasitas_P2) +
+                    ((mine.over_p2 || 0) > 0 ? ' · OVER +' + mine.over_p2 : ' · sisa ' + mine.sisa_p2)
+                  }
+                />
+                <ui.Stat
+                  name="Bobot Penguji"
+                  v={num(mine.Penguji)}
+                  icon="file"
+                  color={(mine.over_penguji || 0) > 0 ? 'red' : mine.sisa_penguji === 0 ? 'gold' : 'blue'}
+                  sub={
+                    'dari kuota ' +
+                    num(mine.Kapasitas_Penguji) +
+                    ((mine.over_penguji || 0) > 0 ? ' · OVER +' + mine.over_penguji : ' · sisa ' + mine.sisa_penguji)
+                  }
+                />
+                <ui.Stat
+                  name="Bimbingan Lulus"
+                  v={num(mine.Lulus)}
+                  icon="cap"
+                  color="green"
+                  sub={mine.Pub + ' publikasi tercatat'}
+                />
+              </div>
+
+              <ui.Card
+                title={<><ui.Icon name="bars" /> Bobot &amp; Kapasitas Bimbingan Anda</>}
+                sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Melebihi kuota semester diberi tanda OVER. Data dosen lain tidak ditampilkan."
+              >
+                <ul className="t1-load-bars">
+                  {bebanRows.map(([lbl, used, cap, sisa, over]) => {
+                    const pct = cap ? Math.min(100, Math.round((used / cap) * 100)) : 0;
+                    const tone = used >= cap ? 'red' : pct >= 75 ? 'gold' : 'blue';
+                    return (
+                      <li key={lbl}>
+                        <div className="t1-load-name">
+                          <span className="t1-dosen-cell">
+                            <b>{lbl}</b>
+                            <OverTag used={used} cap={cap} />
+                          </span>
+                          <small className={over > 0 ? 'red-text' : ''}>
+                            {over > 0
+                              ? 'Melebihi kuota semester (+' + over + ' mahasiswa)'
+                              : 'Terisi ' + pct + '% · Sisa kuota ' + sisa + ' mahasiswa'}
+                          </small>
+                        </div>
+                        <div className={'progress t1-prog-' + tone}>
+                          <i style={{width: pct + '%'}} />
+                        </div>
+                        <em className={over > 0 ? 'red-text' : ''}>
+                          {used} / {cap}
+                        </em>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {mine.monitoring && (
+                  <p className="subtle">
+                    Pemantauan bimbingan terukur Anda: <b>{mine.monitoring.terukur} mahasiswa</b>,{' '}
+                    <b className={Number(mine.monitoring.melewati_batas) > 0 ? 'red-text' : ''}>
+                      {mine.monitoring.melewati_batas} melewati batas (90/180 hari)
+                    </b>
+                    , durasi terlama {num(mine.monitoring.terlama)} hari.
+                  </p>
+                )}
+              </ui.Card>
+
+              <ui.Card title={<><ui.Icon name="book" /> Bidang Keahlian &amp; Kata Kunci Riset Anda</>}>
+                <div className="v6-profile">
+                  <div>
+                    <small>Bidang Keahlian (KBK)</small>
+                    <b>{KBK_LABEL[mine.KBK] || mine.KBK}</b>
+                  </div>
+                  <div>
+                    <small>Riwayat Tugas Akhir</small>
+                    <b>{mine.TA} judul tercatat</b>
+                  </div>
+                  <div>
+                    <small>Mata Kuliah Diampu</small>
+                    <b>{mine.MK} mata kuliah</b>
+                  </div>
+                  <div>
+                    <small>Kata Kunci Riset Utama</small>
+                    <b>{mine.Kata}</b>
+                  </div>
+                </div>
+              </ui.Card>
+
+              {busyKeys.length > 0 && (
+                <ui.Card
+                  title={<><ui.Icon name="clock" /> Jadwal Mengajar Anda</>}
+                  sub={'Slot mengajar ' + mine.Dosen + '. Dipakai sistem agar jadwal ujian tidak bentrok.'}
+                >
+                  {jam.length ? (
+                    <ui.Table
+                      head={['Jam', ...HARI_KERJA]}
+                      rows={jam.map(j => [<b>{j}</b>, ...HARI_KERJA.map(h => busy[h]?.[j] || <span className="muted">—</span>)])}
+                    />
+                  ) : (
+                    <Empty ui={ui} icon="clock" title="Tidak ada jadwal mengajar">
+                      Data jadwal mengajar Anda belum tersedia.
+                    </Empty>
+                  )}
+                </ui.Card>
+              )}
+            </>
+          );
+        }
+
+        const exportRows = filtered.map(p => ({
+          Dosen: p.Dosen,
+          Status: p.Status,
+          KBK: p.KBK,
+          MK: p.MK,
+          Publikasi: p.Pub,
+          TA: p.TA,
+          P1: p.P1,
+          P2: p.P2,
+          Penguji: p.Penguji,
+          Lulus: p.Lulus,
+          Kata_Kunci: p.Kata,
+        }));
+
+        return (
+          <>
+            {mine ? (
+              <div className="stats">
+                <ui.Stat
+                  name="Kuota Pembimbing 1"
+                  v={mine.P1 + ' / ' + mine.Kapasitas_P1}
+                  icon="users"
+                  color={mine.sisa_p1 === 0 ? 'red' : 'blue'}
+                  sub={'Sisa ' + mine.sisa_p1 + ' mahasiswa'}
+                />
+                <ui.Stat
+                  name="Kuota Pembimbing 2"
+                  v={mine.P2 + ' / ' + mine.Kapasitas_P2}
+                  icon="users"
+                  color={mine.sisa_p2 === 0 ? 'red' : 'blue'}
+                  sub={'Sisa ' + mine.sisa_p2 + ' mahasiswa'}
+                />
+                <ui.Stat
+                  name="Kuota Penguji"
+                  v={mine.Penguji + ' / ' + mine.Kapasitas_Penguji}
+                  icon="file"
+                  color={mine.sisa_penguji === 0 ? 'red' : 'gold'}
+                  sub={'Sisa ' + mine.sisa_penguji + ' mahasiswa'}
+                />
+                <ui.Stat name="Bimbingan Lulus" v={num(mine.Lulus)} icon="cap" color="green" sub={mine.Pub + ' publikasi tercatat'} />
+              </div>
+            ) : role === 'dosen' ? (
+              <ui.Card title={<><ui.Icon name="user" /> Profil Kuota Anda</>}>
+                <Empty ui={ui} icon="user" title="Profil kuota belum terhubung">
+                  Akun Anda belum terhubung ke daftar 18 dosen pada data kuota TA. Anda tetap dapat melihat seluruh profil dosen di bawah.
+                </Empty>
+              </ui.Card>
+            ) : null}
+
+            <ui.Card
+              title={<><ui.Icon name="users" /> Profil &amp; Beban Dosen</>}
+              sub={'Menampilkan ' + num(filtered.length) + ' dari ' + num(data.profiles.length) + ' dosen kandidat'}
+              action={
+                <button className="btn soft small" type="button" onClick={() => downloadCsv(exportRows, 'profil_dosen')}>
+                  <ui.Icon name="download" /> Unduh CSV
+                </button>
+              }
+            >
+              <div className="filterbar v71-filters">
+                <label className="v71-search-field">
+                  <span>Pencarian dosen</span>
+                  <div className="v71-search-input">
+                    <ui.Icon name="search" />
+                    <input
+                      value={q}
+                      onChange={e => setQ(e.target.value)}
+                      placeholder="Nama dosen atau kata kunci keahlian…"
+                      aria-label="Cari dosen"
+                    />
+                  </div>
+                </label>
+                <select value={statusF} onChange={e => setStatusF(e.target.value)} aria-label="Status dosen">
+                  <option value="">Semua status dosen</option>
+                  {unique(data.profiles, 'Status').map(s => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+                <select value={kbkF} onChange={e => setKbkF(e.target.value)} aria-label="KBK">
+                  <option value="">Semua KBK</option>
+                  {unique(data.profiles, 'KBK').map(k => (
+                    <option key={k} value={k}>
+                      {KBK_LABEL[k] || k}
+                    </option>
+                  ))}
+                </select>
+                <select value={kuotaF} onChange={e => setKuotaF(e.target.value)} aria-label="Status kuota">
+                  <option value="">Semua status kuota</option>
+                  <option value="over">Status OVER ({overCount})</option>
+                  <option value="aman">Dalam batas ({data.profiles.length - overCount})</option>
+                </select>
+                {hasFilter && (
+                  <button
+                    type="button"
+                    className="btn soft"
+                    onClick={() => {
+                      setQ('');
+                      setStatusF('');
+                      setKbkF('');
+                      setKuotaF('');
+                    }}
+                  >
+                    Reset filter
+                  </button>
+                )}
+              </div>
+
+              <ui.Table
+                head={['Dosen', 'Status', 'KBK', 'MK', 'Publikasi', 'TA', 'P1 (Maks 8)', 'P2 (Maks 8)', 'Penguji (Maks 12)', 'Lulus', 'Kata Kunci']}
+                rows={filtered.map(p => [
+                  <span className="t1-dosen-cell">
+                    <b>{p.Dosen}</b>
+                    {p.saya && <Pill kind="success">Anda</Pill>}
+                  </span>,
+                  p.Status,
+                  <KbkBadge value={p.KBK} />,
+                  p.MK,
+                  p.Pub,
+                  p.TA,
+                  <Meter used={p.P1} cap={p.Kapasitas_P1} />,
+                  <Meter used={p.P2} cap={p.Kapasitas_P2} />,
+                  <Meter used={p.Penguji} cap={p.Kapasitas_Penguji} />,
+                  p.Lulus,
+                  dash(p.Kata),
+                ])}
+              />
+            </ui.Card>
+
+            <ui.Card
+              title={<><ui.Icon name="bars" /> Beban Pembimbing 1 per Semester (Kuota Seragam Maks. 8 · Soft Limit)</>}
+              sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Dosen dengan beban > 8 tetap dapat dipilih dan diberi tanda OVER."
+            >
+              <ul className="t1-load-bars">
+                {[...filtered]
+                  .sort((a, b) => b.P1 - a.P1)
+                  .map(row => {
+                    const pct = row.Kapasitas_P1 ? Math.min(100, Math.round((row.P1 / row.Kapasitas_P1) * 100)) : 0;
+                    const over = Math.max(0, row.P1 - row.Kapasitas_P1);
+                    const tone = row.P1 >= row.Kapasitas_P1 ? 'red' : pct >= 75 ? 'gold' : 'blue';
+                    return (
+                      <li key={row.key}>
+                        <div className="t1-load-name">
+                          <span className="t1-dosen-cell">
+                            <b>{row.Dosen}</b>
+                            <OverTag used={row.P1} cap={row.Kapasitas_P1} />
+                          </span>
+                          <small className={over > 0 ? 'red-text' : ''}>
+                            {(row.Homebase ? 'Homebase TI' : 'MIPA') +
+                              (over > 0 ? ' · Melebihi kuota (+' + over + ')' : ' · Sisa ' + Math.max(0, row.Kapasitas_P1 - row.P1))}
+                          </small>
+                        </div>
+                        <div className={'progress t1-prog-' + tone}>
+                          <i style={{width: pct + '%'}} />
+                        </div>
+                        <em className={over > 0 ? 'red-text' : ''}>
+                          {row.P1} / {row.Kapasitas_P1}
+                        </em>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </ui.Card>
+
+            {busyKeys.length > 0 && (
+              <ui.Card
+                title={<><ui.Icon name="clock" /> Jadwal Mengajar Dosen</>}
+                sub={'Slot mengajar ' + selName + '. Dipakai oleh sistem untuk menghindari bentrok jadwal ujian.'}
+                action={
+                  role === 'admin' ? (
+                    <select value={sel} onChange={e => setPick(e.target.value)} aria-label="Pilih dosen">
+                      {busyKeys.map(k => (
+                        <option key={k} value={k}>
+                          {data.profiles.find(p => p.key === k)?.Dosen || k}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null
+                }
+              >
+                {jam.length ? (
+                  <ui.Table
+                    head={['Jam', ...HARI_KERJA]}
+                    rows={jam.map(j => [<b>{j}</b>, ...HARI_KERJA.map(h => busy[h]?.[j] || <span className="muted">—</span>)])}
+                  />
+                ) : (
+                  <Empty ui={ui} icon="clock" title="Tidak ada jadwal mengajar">
+                    Data jadwal mengajar belum tersedia untuk dosen ini.
+                  </Empty>
+                )}
+              </ui.Card>
+            )}
+
+            {mine && (
+              <ui.Card title={<><ui.Icon name="book" /> Profil Bidang Keahlian Anda</>}>
+                <div className="v6-profile">
+                  <div>
+                    <small>Bidang Keahlian (KBK)</small>
+                    <b>{KBK_LABEL[mine.KBK] || mine.KBK}</b>
+                  </div>
+                  <div>
+                    <small>Riwayat Tugas Akhir</small>
+                    <b>{mine.TA} judul tercatat</b>
+                  </div>
+                  <div>
+                    <small>Mata Kuliah Diampu</small>
+                    <b>{mine.MK} mata kuliah</b>
+                  </div>
+                  <div>
+                    <small>Kata Kunci Riset Utama</small>
+                    <b>{mine.Kata}</b>
+                  </div>
+                </div>
+              </ui.Card>
+            )}
+          </>
+        );
+      }}
+    </Loader>
+  );
+}
+
+/* ----------------------------------------------------- 7. evaluasi model */
+function DynamicTable({rows, ui}) {
+  if (!rows || !rows.length) return <p className="muted">Tidak ada data.</p>;
+  const keys = Object.keys(rows[0]);
+  return (
+    <ui.Table
+      head={keys.map(k => k.replaceAll('_', ' '))}
+      rows={rows.map(r =>
+        keys.map(k => {
+          const v = r[k];
+          if (v === '' || v == null) return '—';
+          if (/^-?\d+\.\d{5,}$/.test(String(v))) return num(v, 4);
+          return v;
+        })
+      )}
+    />
+  );
+}
+
+export function Evaluasi({ui}) {
+  const state = useSection('evaluasi');
+  return (
+    <Loader state={state}>
+      {data => {
+        const {lite, original: o, scenarios = [], ablation = [], simulation = [], validation = [], latency = {}} = data.evaluation;
+        const compare = [
+          ...lite.map(r => ['Ringan (TF-IDF + BM25 + RRF)', r.skenario, r]),
+          ...scenarios.slice(0, 2).map((r, i) => ['MiniLM + leksikal (Model awal)', lite[i]?.skenario || r.skenario, r]),
+        ];
+
+        return (
+          <>
+            <ui.Card
+              cls="v7-overview v71-overview"
+              title={<><ui.Icon name="bars" /> Ringkasan Performa Evaluasi Temporal (Uji 2022)</>}
+            >
+              <div className="v71-overview-grid">
+                <div className="v71-rate">
+                  <div className="v71-ring" style={{'--rate': Math.max(0, Math.min(100, Number(o.Top3_pct) || 0)) + '%'}}>
+                    <div>
+                      <strong>{pctFmt(o.Top3_pct, 1)}</strong>
+                    </div>
+                  </div>
+                  <div className="v71-rate-label">
+                    Akurasi Top-3 (tanpa KBK)
+                    <ui.Info label="Arti akurasi Top-3">
+                      Proporsi judul TA 2022 di mana Pembimbing 1 aktual muncul dalam 3 peringkat teratas tanpa filter kuota.
+                    </ui.Info>
+                  </div>
+                </div>
+
+                <div className="v71-metric v71-metric-blue">
+                  <div className="v71-metric-top">
+                    <span className="v71-metric-icon">
+                      <ui.Icon name="file" />
+                    </span>
+                  </div>
+                  <strong>
+                    {o.hit3}
+                    <span className="v71-denominator"> / {o.N}</span>
+                  </strong>
+                  <b>Hit Top-3 tepat sasaran</b>
+                  <small>
+                    CI 95%: {pctFmt(o.lo3, 2)} – {pctFmt(o.hi3, 2)}
+                  </small>
+                </div>
+
+                <div className="v71-metric v71-metric-green">
+                  <div className="v71-metric-top">
+                    <span className="v71-metric-icon">
+                      <ui.Icon name="clock" />
+                    </span>
+                  </div>
+                  <strong>{num(latency.mean_ms, 1)} ms</strong>
+                  <b>Rerata latensi inferensi</b>
+                  <small>P95: {num(latency.p95_ms, 1)} ms (cache hangat)</small>
+                </div>
+
+                <div className="v71-metric v71-metric-red">
+                  <div className="v71-metric-top">
+                    <span className="v71-metric-icon">
+                      <ui.Icon name="info" />
+                    </span>
+                  </div>
+                  <strong>p = {num(o.p3, 4)}</strong>
+                  <b>Uji McNemar vs P1 tersering</b>
+                  <small>
+                    Tersering {pctFmt(o.freq3_pct, 1)} · Acak {pctFmt(o.acak3_pct, 1)}
+                  </small>
+                </div>
+              </div>
+              <div className="v71-overview-footer">
+                <span>
+                  <ui.Icon name="info" /> Uji temporal memakai riwayat hingga 2021 untuk memprediksi 89 judul TA angkatan 2022.
+                </span>
+              </div>
+            </ui.Card>
+
+            <ui.Card
+              title={<><ui.Icon name="target" /> Perbandingan Peringkat Pembimbing 1</>}
+              sub="Top-3 menghitung seberapa sering P1 aktual muncul di tiga peringkat pertama tanpa filter kuota."
+            >
+              <ui.Table
+                head={['Model', 'KBK', 'Top-1', 'Top-3', 'Top-5', 'MRR']}
+                rows={compare.map(([model, kbk, r]) => [
+                  <b>{model}</b>,
+                  kbk,
+                  r.hit1 + '/' + r.N + ' (' + pctFmt((r.hit1 * 100) / r.N, 2) + ')',
+                  r.hit3 + '/' + r.N + ' (' + pctFmt((r.hit3 * 100) / r.N, 2) + ')',
+                  r.hit5 + '/' + r.N + ' (' + pctFmt((r.hit5 * 100) / r.N, 2) + ')',
+                  num(r.MRR, 4),
+                ])}
+              />
+              <p className="subtle">
+                Aplikasi memakai model ringan (TF-IDF + BM25 + RRF), ditambah prioritas Homebase TI dan kuota khusus dosen MIPA (maks. 4) pada tahap operasional.
+              </p>
+            </ui.Card>
+
+            <ui.Card
+              title={<><ui.Icon name="clock" /> Benchmark Metode Penjadwalan Multi-Hari</>}
+              sub="Perbandingan metode penjadwalan lintas empat ruangan."
+            >
+              <ui.Table
+                head={['Metode', 'Status', 'Detik', 'Gap (%)', 'Terjadwal', 'Hari', 'Irisan Slot', 'Maks / Hari', 'Kelayakan']}
+                rows={data.benchmark.map(b => [
+                  <b>{b.Metode}</b>,
+                  STATUS_METODE[b.Status] || b.Status,
+                  b.Detik,
+                  b.Gap_Pct,
+                  b.Terjadwal,
+                  b.Hari,
+                  b.Bentrok_Slot,
+                  b.Maks_Per_Hari,
+                  b.Valid === 'True' ? <Pill kind="success">Valid</Pill> : <Pill kind="danger">Tidak valid</Pill>,
+                ])}
+              />
+            </ui.Card>
+
+            {[
+              ['Skenario P1 · model awal', scenarios],
+              ['Ablasi metode · model awal', ablation],
+              ['Simulasi kuota · model awal', simulation],
+              ['Validasi 2021 · model awal', validation],
+            ].map(([title, rows]) => (
+              <details className="card v6-card t1-accordion" key={title}>
+                <summary>
+                  <span>{title}</span>
+                  <svg className="t1-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </summary>
+                <div className="t1-accordion-body">
+                  <DynamicTable rows={rows} ui={ui} />
+                </div>
+              </details>
+            ))}
+
+            <NotesCard items={data.catatan} ui={ui} />
+          </>
+        );
+      }}
+    </Loader>
+  );
+}

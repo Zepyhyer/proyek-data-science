@@ -17,7 +17,7 @@ class InviteBox extends React.Component{
   const active=invites[0];const activeCount=invites.filter(x=>Number(x.is_active)===1).length;
   const isOpen=Boolean(active&&Number(active.is_active)===1);
   const full=active?location.origin+'/maba-form?token='+active.token:'';
-  return <Card title="Tautan Pengisian Minat" sub="Atur pembukaan dan penutupan formulir melalui akun mahasiswa. Link langsung mengarahkan mahasiswa ke login lalu ke form Minat &amp; Bakat.">
+  return <Card title="Tautan Pengisian Minat" sub="Atur pembukaan dan penutupan formulir. Mahasiswa dapat langsung membuka link dan mengisi formulir Minat &amp; Bakat tanpa harus login.">
    <div className="v71-invite-box">
     <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8}}>
      <span className={'pill '+(isOpen?'success':'danger')}>{active?(isOpen?'Dibuka':'Ditutup'):'Belum Ada Tautan'}</span>
@@ -186,8 +186,9 @@ export class Topic3StudentMinat extends React.Component{
 
 export class MabaFormPage extends React.Component{
  constructor(props){super(props);this.state={copied:false};}
+ applyPreset=(p)=>{const f=document.getElementById('t3-maba-minat-form');if(!f)return;const m=f.querySelector('[name="minat"]'),pr=f.querySelector('[name="prestasi_sma"]');if(m)m.value=p.kw;if(pr)pr.value=p.prs||'';}
  render(){
-  const {d,ui}=this.props;const {Card,Icon,Brand}=ui;
+  const {app,d,ui}=this.props;const {Card,Form,Icon,Brand,fmt}=ui;
   const inv=d.invite;
   if(d.invite_invalid||!inv){
    const inner=<div className="v71-maba-body">
@@ -198,19 +199,45 @@ export class MabaFormPage extends React.Component{
    return d.u?<Card title="Tautan Undangan Minat">{inner}</Card>:<main className="login-shell"><section className="v71-maba-card"><div className="v71-maba-head"><div><Brand/><p>Formulir Undangan Minat · TI UHO</p></div><a href="/" className="btn soft small">Kembali ke Login →</a></div>{inner}</section></main>;
   }
   const link=location.origin+'/maba-form?token='+inv.token;
-  return <Card title={inv.label||'Pratinjau Tautan Undangan Minat'} sub={'Target: '+inv.target_scope}>
-   <div className="flash" role="status">{d.invite_notice||'Tautan undangan aktif dan siap dibagikan ke mahasiswa.'}</div>
-   <div className="v71-invite-box" style={{marginBottom:14}}>
-    <div><span className="pill success">Tautan Aktif</span> <small style={{marginLeft:8}}>Saat mahasiswa membuka link ini, mereka diminta login akun mahasiswa lalu otomatis diarahkan ke form <b>Minat &amp; Bakat Saya</b>.</small></div>
+  const res=d.maba_result;
+  const isStaff=Boolean(d.u&&['admin','kajur','dosen'].includes(d.u.role));
+  const formContent=<div className={isStaff?'':'v71-maba-body'}>
+   {d.flash&&<div className="flash" role="status">{d.flash}</div>}
+   {d.invite_notice&&<div className="v71-guide-strip"><span>{d.invite_notice}</span></div>}
+   {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
+   {isStaff&&<div className="v71-invite-box" style={{marginBottom:14}}>
+    <div><span className="pill success">Tautan Aktif (Tanpa Login)</span> <small style={{marginLeft:8}}>Bagikan link di bawah ke Maba; formulir di bawah ini terbuka langsung tanpa login.</small></div>
     <div className="v71-invite-row">
      <code>{link}</code>
      <button type="button" className="btn soft small" onClick={()=>{navigator.clipboard?.writeText(link).catch(()=>{});this.setState({copied:true});setTimeout(()=>this.setState({copied:false}),2000)}}>{this.state.copied?'Tersalin!':'Salin Link'}</button>
     </div>
-   </div>
-   <div className="inline-form">
-    {['admin','kajur'].includes(d.u?.role)&&<a href="/minat-simulasi" className="btn primary">Buka Simulasi Minat <Icon name="arrow"/></a>}
-    <a href={d.u?.role==='dosen'?'/minat-bimbingan':'/minat-bakat'} className="btn soft">Kembali ke Pemetaan Minat</a>
-   </div>
-  </Card>;
+   </div>}
+   {res&&<Card title={'Hasil Pemetaan Minat · '+res.nama_mahasiswa} sub={res.nim+' · Angkatan '+res.angkatan+' · Fokus utama: '+res.kategori_utama}>
+    <div className="v71-chip-list" style={{marginBottom:10}}>{(res.top_keywords||[]).map(k=><span className="v71-chip" key={k}>#{k}</span>)}</div>
+    <RecBox recs={res.recommendations} fmt={fmt}/>
+   </Card>}
+   <div style={{marginBottom:4}}><small>Pilihan minat cepat:</small><div className="v71-chip-list">{T3_PRESETS.map(p=><button key={p.label} type="button" className="btn soft small" onClick={()=>this.applyPreset(p)}>{p.label}</button>)}</div></div>
+   <form id="t3-maba-minat-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/maba-form/submit',new FormData(e.currentTarget));}}>
+    <input type="hidden" name="csrf" value={d.csrf}/>
+    <input type="hidden" name="token" value={inv.token}/>
+    <div className="v75-form-grid">
+     <label>NIM / No. Registrasi<input name="nim" required maxLength={32} placeholder="Contoh: E1E126001" defaultValue={res?.nim||''}/></label>
+     <label>Nama Lengkap<input name="nama_lengkap" required maxLength={160} placeholder="Sesuai data pendaftaran" defaultValue={res?.nama_mahasiswa||''}/></label>
+     <label>Angkatan<input name="angkatan" type="number" min={2018} max={2030} defaultValue={res?.angkatan||2026}/></label>
+     <label>No. HP / WhatsApp (opsional)<input name="no_hp" maxLength={30} placeholder="08xxxxxxxxxx"/></label>
+    </div>
+    <label>Minat, Bakat &amp; Hobi<textarea name="minat" required rows="3" maxLength={3000} defaultValue={res?.keyword_minat||''} placeholder="Tuliskan minat, keahlian, hobi, atau organisasi yang diminati (mis. Python, desain UI/UX, fotografi, kewirausahaan)..."/></label>
+    <label>Prestasi Saat SMA / Sebelumnya (opsional)<input name="prestasi_sma" maxLength={2000} defaultValue={res?.prestasi_sma||''} placeholder="Kosongkan jika belum ada"/></label>
+    <div className="inline-form">
+     {isStaff
+      ?<><a href={d.u.role==='dosen'?'/minat-bimbingan':'/minat-bakat'} className="btn primary">Kembali ke Pemetaan Minat</a>{['admin','kajur'].includes(d.u.role)&&<a href="/minat-simulasi" className="btn soft">Uji Pemetaan Minat →</a>}<Form app={app} d={d} action="/logout" cls="inline-form"><button className="btn soft">Keluar untuk Uji Sebagai Maba</button></Form></>
+      :<button className="btn primary" disabled={Boolean(app?.state?.busy)}><Icon name="target"/>{app?.state?.busy?'Menyimpan…':'Kirim Minat & Lihat Rekomendasi'}</button>}
+    </div>
+   </form>
+  </div>;
+  if(isStaff){
+   return <Card title={inv.label||'Pratinjau Formulir Minat Mahasiswa'} sub={'Target: '+inv.target_scope}>{formContent}</Card>;
+  }
+  return <main className="login-shell"><section className="v71-maba-card"><div className="v71-maba-head"><div><Brand/><p>{inv.label||'Formulir Minat & Bakat Mahasiswa Baru'} · {inv.target_scope}</p></div><a href="/" className="btn soft small">Login Portal →</a></div>{formContent}</section></main>;
  }
 }

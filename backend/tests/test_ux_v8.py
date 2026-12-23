@@ -53,17 +53,59 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
     assert prev_dosen.status_code == 200 and prev_dosen.json()['invite_preview'] is True
     print('PASS /maba-form admin & dosen friendly preview')
 
-    # 3. Active invite while unauthenticated redirects to /login?next=... and after student login lands on /minat-saya
+    # 3. Active invite allows unauthenticated Maba submission directly (no login redirect) while protecting existing student names/accounts
     unauth = anon.get('/api/maba-form?token=ti-uho-minat-2026', follow_redirects=False)
-    assert unauth.status_code == 303 and '/login?next=' in unauth.headers['location']
+    assert unauth.status_code == 200
+    maba_data = unauth.json()
+    assert maba_data['page'] == 'maba-form' and maba_data['invite_invalid'] is False and maba_data['invite']['token'] == 'ti-uho-minat-2026'
+    maba_csrf = maba_data['csrf']
 
+    # Reject mismatched name for existing registered NIM
+    bad_name = anon.post('/api/maba-form/submit', data={
+        'csrf': maba_csrf,
+        'token': 'ti-uho-minat-2026',
+        'nim': 'E1E124001',
+        'nama_lengkap': 'Nama Palsu Tidak Cocok',
+        'angkatan': '2024',
+        'minat': 'Python machine learning',
+    }, follow_redirects=False)
+    assert bad_name.status_code == 400
+
+    # New/unregistered Maba can submit directly without logging in and sees instant recommendations
+    ok_maba = anon.post('/api/maba-form/submit', data={
+        'csrf': maba_csrf,
+        'token': 'ti-uho-minat-2026',
+        'nim': 'E1E126999',
+        'nama_lengkap': 'Siti Maba Baru',
+        'angkatan': '2026',
+        'no_hp': '081234567890',
+        'minat': 'Python machine learning dan UI/UX Figma',
+        'prestasi_sma': 'Juara 1 Lomba Desain Pelajar',
+    }, follow_redirects=True)
+    assert ok_maba.status_code == 200
+    res_json = ok_maba.json()
+    assert res_json['maba_result']['nim'] == 'E1E126999' and res_json['maba_result']['recommendations']
+    assert 'Siti Maba Baru' in str(admin.get('/api/minat-bakat?q=E1E126999').json()['topic3']['table_rows'])
+
+    # Portal-logged-in student flow remains protected against anonymous overwrite after saving via Portal Mahasiswa
     student_cred = next(x for x in creds['mahasiswa'] if x[0] == 'E1E124001')
     after_login = login(st, 'mahasiswa', student_cred, next_url='/maba-form?token=ti-uho-minat-2026')
     assert after_login.json()['page'] == 'minat-saya'
     sc = after_login.json()['csrf']
     saved = st.post('/api/minat/save', data={'csrf': sc, 'minat': 'Python machine learning dan UI/UX'}, follow_redirects=True)
     assert saved.status_code == 200 and saved.json()['topic3']['minat']['sumber_input'] == 'Tautan Undangan Minat'
-    print('PASS /maba-form invite redirect -> student login -> minat-saya')
+    saved_portal = st.post('/api/minat/save', data={'csrf': sc, 'minat': 'React TypeScript Web'}, follow_redirects=True)
+    assert saved_portal.status_code == 200 and saved_portal.json()['topic3']['minat']['sumber_input'] == 'Portal Mahasiswa'
+    blocked = anon.post('/api/maba-form/submit', data={
+        'csrf': maba_csrf,
+        'token': 'ti-uho-minat-2026',
+        'nim': 'E1E124001',
+        'nama_lengkap': saved_portal.json()['display_name'],
+        'angkatan': '2024',
+        'minat': 'Coba timpa akun portal',
+    }, follow_redirects=False)
+    assert blocked.status_code == 400
+    print('PASS /maba-form direct no-login submit + name/portal protection')
 
     # 4. Dosen minat-bimbingan & Admin optimasi-pa enriched payloads
     mb = dosen.get('/api/minat-bimbingan').json()

@@ -98,7 +98,7 @@ def strip_records(items,admin=False,kind=''):
     return clean
 def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements,pa_request_rows,filtered,req):
     # Only explicit page metadata and already role-scoped objects.
-    keys=('csrf','flash','snapshot','model_version','role_label','nav','u','page','title','query','display_name','selected','error','kajur_login','generated','profile','current','available','catalog','candidates','candidate_count','request_total','pending_count','pg','pages','audit_rows','total_filtered','accounts','reminder','pa_pending','next_url','invite','invite_invalid','invite_closed','invite_preview','invite_notice')
+    keys=('csrf','flash','snapshot','model_version','role_label','nav','u','page','title','query','display_name','selected','error','kajur_login','generated','profile','current','available','catalog','candidates','candidate_count','request_total','pending_count','pg','pages','audit_rows','total_filtered','accounts','reminder','pa_pending','next_url','invite','invite_invalid','invite_closed','invite_preview','invite_notice','maba_result')
     d={k:ctx[k] for k in keys if k in ctx};u=ctx.get('u')
     if 'audit_rows' in d:d['audit_rows']=[{**a,'before_display':audit_values(a.get('before_value')),'after_display':audit_values(a.get('after_value'))} for a in d['audit_rows']]
     if not u:d['page']='maba-form' if d.get('page')=='maba-form' else 'login';return d

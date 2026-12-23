@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v75-') as tmp:
     from backend.app.core import database as db
     from fastapi.testclient import TestClient
     from PIL import Image
-    from revision_helpers import display_status
+    from backend.app.modules.akademik.service import display_status
     count=0
     def check(ok,label):
         global count

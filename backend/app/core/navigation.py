@@ -1,5 +1,55 @@
 """Centralized role navigation configuration."""
-from integration import NAV as INTEGRATED_NAV, PAGES as INTEGRATED_PAGES
+
+T1_NAV = [
+    ("ta-beranda", "Ringkasan Tugas Akhir", "dashboard"),
+    ("ta-rekomendasi", "Seleksi Judul & Pembimbing", "users"),
+    ("ta-monitoring", "Monitoring Tugas Akhir", "chart"),
+    ("ta-jadwal", "Jadwal Ujian", "file"),
+    ("ta-beban", "Kuota & Beban Dosen", "users"),
+]
+T4_NAV = [
+    ("tren-topik", "Tren Topik TA", "chart"),
+    ("cek-kemiripan", "Cek Kemiripan Judul", "file"),
+    ("keselarasan-roadmap", "Roadmap Penelitian", "book"),
+    ("dosen-penguji", "Dosen & Penguji", "users"),
+    ("arsip-ta", "Arsip Tugas Akhir", "book"),
+]
+STAFF_NAV = (
+    T1_NAV
+    + [
+        ("minat-bakat", "Pemetaan Minat Bakat", "chart"),
+        ("minat-simulasi", "Uji Pemetaan Minat", "book"),
+        ("optimasi-pa", "Rekomendasi PA", "users"),
+        ("prestasi-detail", "Verifikasi Berkas Prestasi", "file"),
+    ]
+    + T4_NAV
+    + [
+        ("edom", "Rekap Mutu EDOM", "chart"),
+        ("edom-kelola", "Kelola & Rekap EDOM", "settings"),
+    ]
+)
+INTEGRATED_NAV = {
+    "admin": STAFF_NAV,
+    "kajur": STAFF_NAV,
+    "dosen": [
+        ("ta-tugas-akhir", "Tugas Akhir Bimbingan", "book"),
+        T1_NAV[3],
+        T1_NAV[4],
+        ("minat-bimbingan", "Minat Mahasiswa Bimbingan", "users"),
+    ]
+    + T4_NAV
+    + [("edom-saya", "Hasil EDOM Saya", "chart")],
+    "mahasiswa": [
+        ("ta-status", "Status Tugas Akhir", "book"),
+        ("ta-pengajuan", "Pengajuan Judul TA", "file"),
+        T1_NAV[3],
+        ("minat-saya", "Minat & Bakat Saya", "chart"),
+        ("prestasi-saya", "Laporan Bukti Prestasi", "file"),
+    ]
+    + T4_NAV[:3]
+    + [("edom-isi", "Isi Kuesioner EDOM", "file")],
+}
+INTEGRATED_PAGES = {p for nav in INTEGRATED_NAV.values() for p, _, _ in nav}
 
 ROLES = {
     "admin": "Administrator",

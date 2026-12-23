@@ -4,7 +4,7 @@ No old-course values, legacy probabilities, rank scores or synthetic targets are
 from urllib.parse import urlencode
 from datetime import datetime
 import json, math
-from revision_helpers import display_status, delay_factors, audit_values
+from backend.app.modules.akademik.service import display_status, delay_factors, audit_values
 from backend.app.core.database import MODEL, MANIFEST
 LOW='Dalam ambang';RISK='Melebihi ambang';OVERDUE='Lewat tenggat berjalan';PENDING='Belum diprediksi'
 def selected_sem(value):

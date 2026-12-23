@@ -44,7 +44,7 @@ def topik5_cluster_embeddings():
     y=model.predict(embeddings)
     return {'jumlah_embedding':len(y),'jumlah_cluster':len(set(y)),'jumlah_per_cluster':{int(k):int(v) for k,v in Counter(y).items()}}
 def demo():
-    from integration import init_integration
+    from backend.app.core.integration_bridge import init_integration
     init();init_integration()
     title='Klasifikasi mutu citra tanaman menggunakan convolutional neural network'
     a=topik1_rekomendasi(title)

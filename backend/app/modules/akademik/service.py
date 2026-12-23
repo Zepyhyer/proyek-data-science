@@ -98,3 +98,48 @@ def illustrative_achievement(row):
         titles=['Kompetisi Debat Mahasiswa Internasional','Festival Seni Mahasiswa Internasional','Kompetisi Fotografi Internasional']
     index=int(hashlib.sha256(str(row['id']).encode()).hexdigest()[:8],16)%len(titles)
     return titles[index]+' '+str(year)
+
+
+def status(s):
+    p=s['prediction']
+    if s['status_mahasiswa'].lower()!='aktif':return 'Lulus (data simulasi)' if s['status_mahasiswa'].lower()=='lulus' else 'DO (data simulasi)'
+    if p.get('melewati_batas_berjalan'):return 'Lewat tenggat berjalan'
+    if p.get('lama_studi_perkiraan_bulan') is None:return 'Belum diprediksi'
+    return 'Melebihi ambang' if p.get('melewati_ambang') else 'Dalam ambang'
+
+
+def stats(rows):
+    return dict(total=len(rows),active=sum(s['status_mahasiswa']=='aktif' for s in rows),ontime=sum(status(s)=='Dalam ambang' for s in rows),late=sum(status(s)=='Melebihi ambang' for s in rows),overdue=sum(status(s)=='Lewat tenggat berjalan' for s in rows),pending=sum(status(s)=='Belum diprediksi' for s in rows),unassigned=sum(not s['pembimbing_akademik'] for s in rows),graduated=sum(s['status_mahasiswa']=='lulus' for s in rows))
+
+
+def filtered(req,rows):
+    from backend.app.shared.portal_contract import selected_sem, legacy_status
+    q=req.query_params.get('q','').casefold().strip();year=req.query_params.get('year','');state=req.query_params.get('state','');status_filter=req.query_params.get('status','');pa=req.query_params.get('pa',req.query_params.get('advisor',''))
+    shown=[s for s in rows if (not q or q in (s['nim']+' '+s['nama_mahasiswa']).casefold()) and (not year or str(s['angkatan'])==year) and (not status_filter or (legacy_status(s)==status_filter or display_status(s)==status_filter)) and (not pa or (pa=='missing' and not s['pembimbing_akademik']) or s['pembimbing_akademik']==pa)]
+    if state in ('Dalam ambang','Melebihi ambang','Lewat tenggat berjalan','Belum diprediksi','Lulus (data simulasi)','DO (data simulasi)','Lulus','DO','Tepat Waktu','Telat Lulus','Belum Diprediksi'):shown=[s for s in shown if status(s)==state or display_status(s)==state]
+    sem=selected_sem(req.query_params.get('sem','4'));cond=req.query_params.get('condition','')
+    def delta(s):
+        v=s.get('ips_sem'+str(sem));old=s.get('ips_sem'+str(sem-1)) if sem>1 else None
+        return None if v is None or old is None else round(v-old,2)
+    if cond:
+        shown=[s for s in shown if {'up':lambda v:v is not None and v>0,'down':lambda v:v is not None and v<0,'stable':lambda v:v==0,'missing':lambda v:v is None}.get(cond,lambda v:True)(delta(s))]
+    sort=req.query_params.get('sort','')
+    if sort in ('low','high'):
+        shown.sort(key=lambda s:(s.get('ipk_terakhir_tersedia') is None,(s.get('ipk_terakhir_tersedia') or 0)*(1 if sort=='low' else -1),s['nim']))
+    return shown
+
+
+def paginate(req,rows,size=18):
+    from urllib.parse import urlencode
+    try:p=int(req.query_params.get('p','1'))
+    except ValueError:p=1
+    total=max(1,math.ceil(len(rows)/size));p=min(max(1,p),total)
+    return rows[(p-1)*size:p*size],p,total,lambda n:'?'+urlencode(dict(req.query_params)|{'p':n})
+
+
+def achievements(c,u):
+    if u['role']=='dosen':
+        w=' WHERE s.advisor=?';params=(u['ref'],)
+    elif u['role']=='mahasiswa':w=' WHERE a.nim=?';params=(u['ref'],)
+    else:w='';params=()
+    return [dict(r)|{'name':json.loads(r['data'])['nama_mahasiswa'],'illustrative_title':(r['seed_title']+' '+str(r['seed_year'])) if r['seed_title'] and r['detail_state']!='Terverifikasi' else None} for r in c.execute('SELECT a.*,s.data,s.cohort,ad.title AS detail_title,COALESCE(ad.period,CAST(am.year AS TEXT)) AS period,am.title AS seed_title,am.year AS seed_year,am.source_note AS seed_source,ad.evidence AS detail_evidence,ad.state AS detail_state,ad.review_note AS detail_review_note FROM achievements a JOIN students s ON a.nim=s.nim LEFT JOIN achievement_details ad ON ad.id=a.id LEFT JOIN achievement_seed_metadata am ON am.id=a.id'+w+' ORDER BY a.created DESC,a.id',params)]

@@ -79,6 +79,6 @@ instance/         database, sesi, unggahan (tidak masuk Git)
 - [x] 4. EDOM
 - [x] 5. Minat dan prestasi
 - [x] 6. Tugas akhir
-- [ ] 7. Akademik, bimbingan, administrasi, asisten
+- [x] 7. Akademik, bimbingan, administrasi, asisten
 - [ ] 8. Frontend
 - [ ] 9. Folder tests

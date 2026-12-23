@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v76-') as tmp:
     import app as portal
     from backend.app.core import database as db
     from fastapi.testclient import TestClient
-    from control_card import verification_token,KAJUR_NIP
+    from backend.app.modules.bimbingan.control_card import verification_token,KAJUR_NIP
     count=0
     def check(ok,label):
         global count

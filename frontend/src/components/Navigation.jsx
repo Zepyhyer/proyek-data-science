@@ -2,11 +2,61 @@ import React from 'react';
 import { Icon } from './CommonUI.jsx';
 
 export const NAV_GROUPS = [
-  ['Akademik & Bimbingan', 'cap', ['mahasiswa', 'dosen', 'optimasi-pa', 'pa', 'monitoring', 'prediksi', 'bimbingan', 'konfirmasi', 'prestasi']],
-  ['Minat & Prestasi', 'target', ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'minat-simulasi']],
-  ['Tugas Akhir & Riset', 'book', ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban', 'cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
-  ['Evaluasi Dosen (EDOM)', 'chart', ['edom-isi', 'edom-saya', 'edom-kelola', 'edom']],
-  ['Administrasi', 'settings', ['laporan', 'pengguna', 'audit', 'audit-model', 'pengaturan']],
+  [
+    'Akademik & Bimbingan',
+    'cap',
+    ['mahasiswa', 'dosen', 'optimasi-pa', 'pa', 'monitoring', 'prediksi', 'bimbingan', 'konfirmasi', 'prestasi'],
+    {
+      mahasiswa: ['monitoring', 'pa', 'bimbingan', 'konfirmasi'],
+      dosen: ['mahasiswa', 'pa', 'bimbingan', 'prestasi'],
+      admin: ['mahasiswa', 'dosen', 'pa', 'bimbingan'],
+      kajur: ['mahasiswa', 'dosen', 'pa', 'konfirmasi'],
+    },
+  ],
+  [
+    'Minat & Prestasi',
+    'target',
+    ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'minat-simulasi'],
+    {
+      mahasiswa: ['minat-saya', 'prestasi-saya'],
+      dosen: ['minat-bimbingan'],
+      admin: ['minat-bakat', 'prestasi-detail'],
+      kajur: ['minat-bakat', 'prestasi-detail'],
+    },
+  ],
+  [
+    'Tugas Akhir & Riset',
+    'book',
+    ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban', 'cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'],
+    {
+      mahasiswa: ['ta-status', 'ta-pengajuan', 'ta-jadwal', 'cek-kemiripan'],
+      dosen: ['ta-tugas-akhir', 'ta-jadwal', 'cek-kemiripan'],
+      admin: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal', 'cek-kemiripan'],
+      kajur: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal', 'cek-kemiripan'],
+    },
+  ],
+  [
+    'Evaluasi Dosen (EDOM)',
+    'chart',
+    ['edom-isi', 'edom-saya', 'edom-kelola', 'edom'],
+    {
+      mahasiswa: ['edom-isi'],
+      dosen: ['edom-saya'],
+      admin: ['edom', 'edom-kelola'],
+      kajur: ['edom', 'edom-kelola'],
+    },
+  ],
+  [
+    'Administrasi',
+    'settings',
+    ['laporan', 'pengguna', 'audit', 'audit-model', 'pengaturan'],
+    {
+      mahasiswa: ['pengaturan'],
+      dosen: ['laporan', 'pengaturan'],
+      admin: ['laporan', 'pengguna', 'pengaturan'],
+      kajur: ['laporan', 'pengguna', 'audit', 'pengaturan'],
+    },
+  ],
 ];
 
 export function groupDisplayTitle(title, role) {
@@ -30,7 +80,6 @@ export function Navigation({ d }) {
   React.useEffect(() => { if (activeGroup) setOpenGroup(activeGroup); }, [activeGroup]);
   const pinnedLinks = pinned.map(k => navMap[k]).filter(Boolean);
   const badgeText = d.unread > 99 ? '99+' : d.unread;
-  const edomShortcuts = (navMap['edom'] ? [['/edom?tab=dosen', 'Evaluasi per Dosen', 'users', 'dosen'], ['/edom?tab=perkuliahan', 'Perkuliahan & Kelas', 'clock', 'perkuliahan']] : []);
 
   return (
     <nav aria-label="Menu utama">
@@ -45,20 +94,16 @@ export function Navigation({ d }) {
         ))}
       </div>
       <div className="v8-nav-sec">Layanan Akademik</div>
-      {NAV_GROUPS.map(([title, groupIcon, allKeys]) => {
-        const shownKeys = d.u.role === 'mahasiswa'
-          ? allKeys.filter(k => k !== 'prestasi')
-          : allKeys.filter(k => k !== 'monitoring' && (!['admin', 'kajur'].includes(d.u.role) || k !== 'prestasi'));
+      {NAV_GROUPS.map(([title, groupIcon, allKeys, visibleByRole]) => {
+        const shownKeys = (visibleByRole && visibleByRole[d.u.role]) || allKeys;
         const links = shownKeys.map(k => navMap[k]).filter(Boolean);
         if (!links.length) return null;
         const displayTitle = groupDisplayTitle(title, d.u.role);
-        const hasShortcuts = title === 'Evaluasi Dosen (EDOM)' && edomShortcuts.length > 0;
-        const activeTab = d.query?.tab || 'ringkasan';
 
         // Single-item topic groups for a role render directly as a clean link instead of an unnecessary 1-item dropdown.
-        if (links.length === 1 && !hasShortcuts) {
+        if (links.length === 1) {
           const [p, l, ic] = links[0];
-          const isAct = d.page === p;
+          const isAct = allKeys.includes(d.page);
           return (
             <div className="v71-nav-group" key={title}>
               <a className={'nav-link ' + (isAct ? 'active' : '')} href={'/' + p} aria-current={isAct ? 'page' : undefined}>
@@ -82,18 +127,20 @@ export function Navigation({ d }) {
             {open && (
               <div className="nav-dropdown-list">
                 {links.map(([p, l, ic]) => {
-                  const isAct = p === 'edom' ? d.page === 'edom' && !['dosen', 'perkuliahan'].includes(activeTab) : d.page === p;
+                  const isAct =
+                    d.page === p ||
+                    (p === 'mahasiswa' && d.page === 'prediksi') ||
+                    (p === 'monitoring' && d.page === 'prediksi') ||
+                    (p === 'dosen' && d.page === 'optimasi-pa') ||
+                    (p === 'bimbingan' && d.page === 'konfirmasi' && ['admin', 'dosen'].includes(d.u.role)) ||
+                    (p === 'konfirmasi' && d.page === 'bimbingan' && d.u.role === 'kajur') ||
+                    (p === 'minat-bakat' && d.page === 'minat-simulasi') ||
+                    (p === 'ta-beranda' && d.page === 'ta-monitoring') ||
+                    (p === 'ta-jadwal' && d.page === 'ta-beban') ||
+                    (p === 'cek-kemiripan' && ['tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'].includes(d.page)) ||
+                    (p === 'audit' && d.page === 'audit-model');
                   return (
                     <a key={p} className={'nav-link ' + (isAct ? 'active' : '')} href={'/' + p} aria-current={isAct ? 'page' : undefined}>
-                      <Icon name={ic} />
-                      <span>{l}</span>
-                    </a>
-                  );
-                })}
-                {title === 'Evaluasi Dosen (EDOM)' && edomShortcuts.map(([href, l, ic, tid]) => {
-                  const isAct = d.page === 'edom' && activeTab === tid;
-                  return (
-                    <a key={href} className={'nav-link ' + (isAct ? 'active' : '')} href={href} aria-current={isAct ? 'page' : undefined}>
                       <Icon name={ic} />
                       <span>{l}</span>
                     </a>

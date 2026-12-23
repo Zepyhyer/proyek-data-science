@@ -171,6 +171,12 @@ function Pages({ app, d }) {
   } else if (p === 'detail' || p === 'profil') {
     body = (
       <>
+        {student && p === 'profil' && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn primary" href="/profil">Profil &amp; Biodata</a>
+            <a className="btn soft" href="/pengaturan">Kata Sandi &amp; Tampilan</a>
+          </div>
+        )}
         <Profile s={s} d={d} />
         <Profile360 d={d} />
         {p === 'detail' && <EditAcademicPanel app={app} d={d} s={s} />}
@@ -320,12 +326,10 @@ function Pages({ app, d }) {
   } else if (p === 'konfirmasi') {
     body = (
       <>
-        {['admin', 'dosen'].includes(d.u.role) && (
-          <div className="v6-tabs v8-subtabs">
-            <a className="btn soft" href="/bimbingan">Jadwal Bimbingan</a>
-            <a className="btn primary" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
-          </div>
-        )}
+        <div className="v6-tabs v8-subtabs">
+          <a className="btn soft" href="/bimbingan">Jadwal Bimbingan</a>
+          <a className="btn primary" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
+        </div>
         <Confirmations app={app} d={d} />
       </>
     );
@@ -344,11 +348,31 @@ function Pages({ app, d }) {
       </>
     );
   } else if (p === 'audit') {
-    body = <Audit app={app} d={d} />;
+    body = (
+      <>
+        {d.u.role === 'kajur' && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn primary" href="/audit">Riwayat Audit Sistem</a>
+            <a className="btn soft" href="/audit-model">Audit Metodologi &amp; Model</a>
+          </div>
+        )}
+        <Audit app={app} d={d} />
+      </>
+    );
   } else if (p === 'audit-model' && d.u.role === 'kajur') {
     body = <React.Suspense fallback={<Card title="Memuat audit model…" />}><AuditMetodologiPage d={d} /></React.Suspense>;
   } else if (p === 'pengaturan') {
-    body = <Password app={app} d={d} />;
+    body = (
+      <>
+        {student && (
+          <div className="v6-tabs v8-subtabs">
+            <a className="btn soft" href="/profil">Profil &amp; Biodata</a>
+            <a className="btn primary" href="/pengaturan">Kata Sandi &amp; Tampilan</a>
+          </div>
+        )}
+        <Password app={app} d={d} />
+      </>
+    );
   } else if (p === 'pengguna') {
     body = <Accounts app={app} d={d} />;
   } else if (p === 'panduan') {

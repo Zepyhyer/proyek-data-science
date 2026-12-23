@@ -570,13 +570,7 @@ class App extends React.Component {
     }
     const role = d.u.role;
     const roleShort = ROLE[role] || 'Pengguna';
-    const portalSub = role === 'mahasiswa'
-      ? (d.s?.NIM ? 'NIM · ' + d.s.NIM : 'Teknik Informatika UHO')
-      : role === 'dosen'
-        ? 'Dosen Pembimbing (PA)'
-        : role === 'kajur'
-          ? 'Super Admin Jurusan TI'
-          : 'Administrator Prodi TI';
+    const portalIcon = role === 'mahasiswa' ? 'cap' : role === 'dosen' ? 'user' : 'home';
     const activeGroupTitle = findNavGroup(d.page, role);
     const crumbPrefix = activeGroupTitle || ('Portal ' + roleShort);
     const searchPlaceholder = role === 'mahasiswa'
@@ -591,11 +585,8 @@ class App extends React.Component {
           <aside className="sidebar" id="sidebar">
             <a href="/dashboard"><Brand /></a>
             <div className={'portal-label v8-portal-badge role-' + role}>
-              <span className="v8-portal-dot" aria-hidden="true" />
-              <span className="v8-portal-text">
-                <strong>Portal {roleShort}</strong>
-                <small>{portalSub}</small>
-              </span>
+              <Icon name={portalIcon} />
+              <span>Portal {roleShort}</span>
             </div>
             <Navigation d={d} />
             <div className="sidebar-bottom">

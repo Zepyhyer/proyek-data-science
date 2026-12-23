@@ -1,14 +1,14 @@
 """Executable smoke/integration tests for the combined portal."""
 import os, json, tempfile, unittest,sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 os.environ['MONITOR_DB']=str(Path(tempfile.mkdtemp())/'integrated.db')
 os.environ.pop('DATABASE_URL',None)
 os.environ.pop('MONITOR_TEST_FIXTURES',None)
 from fastapi.testclient import TestClient
 import app
 from backend.app.core.database import connect
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[2]
 def login(c,role,identity,password):
  path='/kajur/login' if role=='kajur' else '/login'
  csrf=c.get('/api'+path).json()['csrf']

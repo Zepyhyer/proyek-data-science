@@ -1,7 +1,7 @@
 """Cross-topic consistency and authorization checks, run in fresh SQLite."""
 import json, tempfile, os, sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 os.environ['MONITOR_DB']=str(Path(tempfile.mkdtemp())/'portal-v8.db')
 os.environ.pop('DATABASE_URL',None)
 os.environ.pop('MONITOR_TEST_FIXTURES',None)
@@ -11,7 +11,7 @@ from backend.app.core.database import connect,student_rows
 from backend.app.modules.tugas_akhir.service import store
 from backend.app.modules.riset.router import _get_services
 from backend.app.shared.alerts import TOPIC_LINKS
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[2]
 credentials={}
 for line in (ROOT/'AKUN_UJI_LOKAL.txt').read_text().splitlines():
  parts=[x.strip() for x in line.split('|')]

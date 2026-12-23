@@ -30,6 +30,7 @@ import {
 import { Navigation } from './components/Navigation.jsx';
 import { Login } from './features/auth/LoginPage.jsx';
 import {
+  Predict,
   Graph,
   StudentTable,
   Filters,

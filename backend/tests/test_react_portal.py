@@ -1,7 +1,7 @@
 """API integration tests with the exact contract used by React; isolated DB."""
 import os,sys,tempfile,re,json
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 with tempfile.TemporaryDirectory(prefix='uho-v74-react-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ.pop('DATABASE_URL',None)

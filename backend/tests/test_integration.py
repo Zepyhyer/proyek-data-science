@@ -3,7 +3,7 @@ import os, sys, tempfile, re, json, io
 from pathlib import Path
 from datetime import datetime, timedelta, date
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ.pop('DATABASE_URL',None)

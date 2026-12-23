@@ -2,7 +2,7 @@
 import os,sys,tempfile,re,io,json
 from pathlib import Path
 from datetime import timedelta
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 with tempfile.TemporaryDirectory(prefix='uho-v75-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ['MONITOR_TEST_FIXTURES']='1'

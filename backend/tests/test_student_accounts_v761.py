@@ -1,7 +1,7 @@
 """Verify requested V7.6.1 accounts, upgrade, and password preservation."""
 from pathlib import Path
 import os,sys,tempfile,json
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 with tempfile.TemporaryDirectory(prefix='uho-v761-test-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ.pop('DATABASE_URL',None)

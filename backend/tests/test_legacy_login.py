@@ -4,7 +4,7 @@ The input is not bundled and passwords are never printed.
 """
 from pathlib import Path
 import os,sys,re,json,tempfile
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 source=Path(sys.argv[1])
 rows=[line.split(' | ') for line in source.read_text(encoding='utf-8-sig').splitlines() if line.startswith(('admin |','dosen |','mahasiswa |'))]
 if source.name=="AKUN_UJI_LOKAL.txt":rows=rows[:35]

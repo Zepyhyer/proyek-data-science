@@ -38,7 +38,7 @@ export function Navigation({ d }) {
       <div className="v71-nav-group">
         {pinnedLinks.map(([p, l, ic]) => (
           <a key={p} className={'nav-link ' + (d.page === p ? 'active' : '')} href={'/' + p} aria-current={d.page === p ? 'page' : undefined}>
-            <span className="v8-nav-ic"><Icon name={ic} /></span>
+            <Icon name={ic} />
             <span>{l}</span>
             {p === 'peringatan' && d.unread > 0 && <span className="nav-count">{badgeText}</span>}
           </a>
@@ -62,7 +62,7 @@ export function Navigation({ d }) {
           return (
             <div className="v71-nav-group" key={title}>
               <a className={'nav-link ' + (isAct ? 'active' : '')} href={'/' + p} aria-current={isAct ? 'page' : undefined}>
-                <span className="v8-nav-ic"><Icon name={ic || groupIcon} /></span>
+                <Icon name={ic || groupIcon} />
                 <span>{l}</span>
               </a>
             </div>
@@ -74,8 +74,8 @@ export function Navigation({ d }) {
         return (
           <div className={'v71-nav-group v71-nav-dropdown' + (open ? ' open' : '') + (hasActive ? ' has-active' : '')} key={title}>
             <button type="button" className={'nav-label nav-group-toggle' + (open ? ' open' : '')} aria-expanded={open} onClick={() => setOpenGroup(open ? '' : title)}>
-              <span className="v8-group-title"><span className="v8-nav-ic"><Icon name={groupIcon} /></span><span>{displayTitle}</span></span>
-              <svg className={'v8-chevron' + (open ? ' open' : '')} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <span className="v8-group-title"><Icon name={groupIcon} /><span>{displayTitle}</span></span>
+              <svg className={'v8-chevron' + (open ? ' open' : '')} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <polyline points="9 18 15 12 9 6" />
               </svg>
             </button>

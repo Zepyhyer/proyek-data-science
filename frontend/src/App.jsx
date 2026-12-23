@@ -577,7 +577,6 @@ class App extends React.Component {
         : role === 'kajur'
           ? 'Super Admin Jurusan TI'
           : 'Administrator Prodi TI';
-    const portalIcon = role === 'mahasiswa' ? 'cap' : role === 'kajur' ? 'database' : role === 'dosen' ? 'user' : 'home';
     const activeGroupTitle = findNavGroup(d.page, role);
     const crumbPrefix = activeGroupTitle || ('Portal ' + roleShort);
     const searchPlaceholder = role === 'mahasiswa'
@@ -592,7 +591,7 @@ class App extends React.Component {
           <aside className="sidebar" id="sidebar">
             <a href="/dashboard"><Brand /></a>
             <div className={'portal-label v8-portal-badge role-' + role}>
-              <span className="v8-portal-icon"><Icon name={portalIcon} /></span>
+              <span className="v8-portal-dot" aria-hidden="true" />
               <span className="v8-portal-text">
                 <strong>Portal {roleShort}</strong>
                 <small>{portalSub}</small>
@@ -600,8 +599,8 @@ class App extends React.Component {
             </div>
             <Navigation d={d} />
             <div className="sidebar-bottom">
-              <a className="help-panel" href="/panduan"><span className="v8-nav-ic"><Icon name="info" /></span><span>Panduan penggunaan</span><Icon name="arrow" /></a>
-              <Form app={this} d={d} action="/logout"><button className="nav-link logout"><span className="v8-nav-ic"><Icon name="logout" /></span><span>Keluar</span></button></Form>
+              <a className="help-panel" href="/panduan"><Icon name="info" /><span>Panduan penggunaan</span><Icon name="arrow" /></a>
+              <Form app={this} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" /><span>Keluar</span></button></Form>
             </div>
           </aside>
           <div className="main-shell">

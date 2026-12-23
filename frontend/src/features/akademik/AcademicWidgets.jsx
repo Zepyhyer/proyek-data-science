@@ -157,30 +157,44 @@ export function StudentTable({ rows = [], monitor = false }) {
 
 export function Filters({ app, d, monitor = false }) {
   const q = d.query || {};
+  const hasAdv = Boolean(q.status || q.sort || q.condition || (monitor && d.sem && String(d.sem) !== '4'));
   const hasFilter = Boolean(q.q || q.year || q.advisor || q.student_status || q.condition || q.status || q.sort);
+  const [more, setMore] = React.useState(hasAdv);
+  const advCount = [q.status, q.sort, monitor ? q.condition : null, monitor && d.sem && String(d.sem) !== '4' ? d.sem : null].filter(Boolean).length;
   return (
-    <Form app={app} d={d} action={'/' + d.page} method="get" cls="filterbar v71-filters">
-      <label className="v71-search-field">
-        <span>Pencarian mahasiswa</span>
-        <div className="v71-search-input">
-          <Icon name="search" />
-          <input name="q" defaultValue={q.q || ''} placeholder="Nama atau NIM" aria-label="Cari nama atau NIM" />
+    <Form app={app} d={d} action={'/' + d.page} method="get" cls="v8-filter-toolbar">
+      <div className={'v8-filter-row' + (d.advisors ? '' : ' no-advisor')}>
+        <label className="v71-search-field">
+          <span>Pencarian mahasiswa</span>
+          <div className="v71-search-input">
+            <Icon name="search" />
+            <input name="q" defaultValue={q.q || ''} placeholder="Cari nama atau NIM..." aria-label="Cari nama atau NIM" />
+          </div>
+        </label>
+        <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit /></label>
+        <label className="v71-filter-field"><span>Status studi</span><Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status" autoSubmit /></label>
+        {d.advisors && <label className="v71-filter-field"><span>Dosen PA</span><Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit /></label>}
+        <div className="v8-filter-actions">
+          <button type="button" className={'btn small ' + (more || advCount > 0 ? 'primary' : 'soft')} onClick={() => setMore(v => !v)} aria-expanded={more}>
+            {more ? 'Tutup Filter ▴' : `Filter Lainnya${advCount ? ' (' + advCount + ')' : ''} ▾`}
+          </button>
+          <button className="btn primary small">Terapkan</button>
+          {hasFilter && <a className="btn soft small" href={'/' + d.page}>Reset</a>}
         </div>
-      </label>
-      <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit /></label>
-      <label className="v71-filter-field"><span>Status studi</span><Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status studi" autoSubmit /></label>
-      {d.advisors && <label className="v71-filter-field"><span>Dosen PA</span><Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit /></label>}
-      {monitor ? (
-        <>
-          <label className="v71-filter-field"><span>Semester</span><Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit /></label>
-          <label className="v71-filter-field"><span>Perubahan IPS</span><Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit /></label>
-        </>
-      ) : (
-        <label className="v71-filter-field"><span>Prediksi</span><Select name="status" options={['Tepat Waktu', 'Telat Lulus', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit /></label>
+      </div>
+      {(more || hasAdv) && (
+        <div className="v8-filter-adv">
+          {monitor ? (
+            <>
+              <label className="v71-filter-field"><span>Semester</span><Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit /></label>
+              <label className="v71-filter-field"><span>Perubahan IPS</span><Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit /></label>
+            </>
+          ) : (
+            <label className="v71-filter-field"><span>Prediksi kelulusan</span><Select name="status" options={['Tepat Waktu', 'Telat Lulus', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit /></label>
+          )}
+          <label className="v71-filter-field"><span>Urutan</span><Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit /></label>
+        </div>
       )}
-      <label className="v71-filter-field"><span>Urutan</span><Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit /></label>
-      <button className="btn primary">Terapkan filter</button>
-      {hasFilter && <a className="btn soft" href={'/' + d.page}>Reset filter</a>}
     </Form>
   );
 }
@@ -767,16 +781,18 @@ export function Alerts({ app, d }) {
         </div>
       )}
       {isFull && (
-        <Form app={app} d={d} method="get" action={'/' + d.page} cls="filterbar portal-alert-filters">
+        <Form app={app} d={d} method="get" action={'/' + d.page} cls="v8-filter-toolbar">
           <input type="hidden" name="scope" value={scope} />
           <input type="hidden" name="unread" value={onlyUnread ? '1' : ''} />
-          <input name="q" defaultValue={d.query?.q || ''} placeholder="Cari nama / NIM" />
-          <Select name="topic" options={[[1, 'Tugas Akhir'], [2, 'Akademik & Bimbingan'], [3, 'Minat & Prestasi'], [4, 'Kemiripan Judul'], [5, 'Evaluasi Dosen (EDOM)']]} value={d.query?.topic} all="Semua layanan" autoSubmit />
-          <Select name="cohort" options={d.years || []} value={d.query?.cohort} all="Semua angkatan" autoSubmit />
-          <Select name="priority" options={['Tinggi', 'Sedang', 'Rendah']} value={d.query?.priority} all="Semua prioritas" autoSubmit />
-          <Select name="type" options={d.alert_types || []} value={d.query?.type} all="Semua jenis" autoSubmit />
-          <Select name="state" options={[...STATES, 'Telah Diajukan', 'Dikonfirmasi', 'Ditolak', 'Dibatalkan']} value={d.query?.state} all="Semua status" autoSubmit />
-          <button className="btn primary">Terapkan</button>
+          <div className="v71-filters" style={{ margin: 0 }}>
+            <label className="v71-search-field"><span>Cari nama / NIM</span><div className="v71-search-input"><Icon name="search" /><input name="q" defaultValue={d.query?.q || ''} placeholder="Cari nama atau NIM..." /></div></label>
+            <label className="v71-filter-field"><span>Layanan</span><Select name="topic" options={[[1, 'Tugas Akhir'], [2, 'Akademik & Bimbingan'], [3, 'Minat & Prestasi'], [4, 'Kemiripan Judul'], [5, 'Evaluasi Dosen (EDOM)']]} value={d.query?.topic} all="Semua layanan" autoSubmit /></label>
+            <label className="v71-filter-field"><span>Angkatan</span><Select name="cohort" options={d.years || []} value={d.query?.cohort} all="Semua angkatan" autoSubmit /></label>
+            <label className="v71-filter-field"><span>Prioritas</span><Select name="priority" options={['Tinggi', 'Sedang', 'Rendah']} value={d.query?.priority} all="Semua prioritas" autoSubmit /></label>
+            <label className="v71-filter-field"><span>Jenis peringatan</span><Select name="type" options={d.alert_types || []} value={d.query?.type} all="Semua jenis" autoSubmit /></label>
+            <label className="v71-filter-field"><span>Status tindak lanjut</span><Select name="state" options={[...STATES, 'Telah Diajukan', 'Dikonfirmasi', 'Ditolak', 'Dibatalkan']} value={d.query?.state} all="Semua status" autoSubmit /></label>
+            <div className="v8-filter-actions"><button className="btn primary">Terapkan</button></div>
+          </div>
         </Form>
       )}
       {list.map(a => (

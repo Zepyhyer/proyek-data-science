@@ -10,23 +10,23 @@ export function Topic3KajurPrestasi({app,d,ui}){
    <Stat name="Terverifikasi" v={tp.terverifikasi} icon="check" color="green"/>
    <Stat name="Ditolak" v={tp.ditolak} icon="alert" color="red"/>
   </div>
-  <Card title="Filter &amp; Ekspor Prestasi" action={<a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a>}>
-   <Form app={app} d={d} action="/prestasi-detail" method="get" cls="filterbar v71-filters">
-    <label className="v71-search-field"><span>Cari prestasi / NIM / nama / pembimbing</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Nama kegiatan, mahasiswa, atau NIM"/></div></label>
-    <Select name="tahun" options={tp.years||[]} value={q.tahun} all="Semua tahun" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-    <Select name="jenjang" options={['Saat Kuliah','Saat SMA']} value={q.jenjang} all="Semua jenjang" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-    <Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value={q.tingkat} all="Semua tingkat" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-    <Select name="status" options={['Menunggu Verifikasi Kajur','Terverifikasi Admin Prodi','Terverifikasi Kajur','Ditolak']} value={q.status} all="Semua status" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-    <button className="btn primary">Terapkan</button><a className="btn soft" href="/prestasi-detail">Reset</a>
-   </Form>
-  </Card>
-  <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti dan tentukan status verifikasi. Prestasi kuliah semester 1–4 yang disetujui otomatis memperbarui estimasi lama studi.">
+  <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti dan tentukan status verifikasi. Prestasi kuliah semester 1–4 yang disetujui otomatis memperbarui estimasi lama studi." action={<a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a>}>
    <div className="v71-chip-list" style={{marginBottom:12}}>
     <a className={'v71-chip-btn '+(!q.status?'active':'')} href={url('/prestasi-detail',{...q,status:'',p:1})}>Semua ({tp.total})</a>
     <a className={'v71-chip-btn '+(q.status==='Menunggu Verifikasi Kajur'?'active':'')} href={url('/prestasi-detail',{...q,status:'Menunggu Verifikasi Kajur',p:1})}>Menunggu Verifikasi ({tp.menunggu})</a>
     <a className={'v71-chip-btn '+(q.status==='Terverifikasi'?'active':'')} href={url('/prestasi-detail',{...q,status:'Terverifikasi',p:1})}>Terverifikasi ({tp.terverifikasi})</a>
     <a className={'v71-chip-btn '+(q.status==='Ditolak'?'active':'')} href={url('/prestasi-detail',{...q,status:'Ditolak',p:1})}>Ditolak ({tp.ditolak})</a>
    </div>
+   <Form app={app} d={d} action="/prestasi-detail" method="get" cls="v8-filter-toolbar">
+    <div className="v71-filters" style={{margin:0}}>
+     <label className="v71-search-field"><span>Cari prestasi / NIM / pembimbing</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Nama kegiatan, mahasiswa, atau NIM"/></div></label>
+     <label className="v71-filter-field"><span>Tahun</span><Select name="tahun" options={tp.years||[]} value={q.tahun} all="Semua tahun" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+     <label className="v71-filter-field"><span>Jenjang</span><Select name="jenjang" options={['Saat Kuliah','Saat SMA']} value={q.jenjang} all="Semua jenjang" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+     <label className="v71-filter-field"><span>Tingkat</span><Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value={q.tingkat} all="Semua tingkat" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+     <label className="v71-filter-field"><span>Status</span><Select name="status" options={['Menunggu Verifikasi Kajur','Terverifikasi Admin Prodi','Terverifikasi Kajur','Ditolak']} value={q.status} all="Semua status" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+     <div className="v8-filter-actions"><button className="btn primary">Terapkan</button>{Boolean(q.q||q.tahun||q.jenjang||q.tingkat||q.status)&&<a className="btn soft" href="/prestasi-detail">Reset</a>}</div>
+    </div>
+   </Form>
    <Table cls="v71-table-spacious" head={['Mahasiswa','Kegiatan & Berkas','Jenjang & Tingkat','Capaian & Pembimbing','Status','Tindakan']} rows={(tp.table_rows||[]).map(r=>{const isVer=String(r.status_verifikasi||'').startsWith('Terverifikasi');const fileChip=(f,lbl)=>f?(String(f).startsWith('contoh_')?<span className="pill neutral" style={{fontSize:11}}>{lbl} (Sampel)</span>:<a className="v71-chip" href={String(f).startsWith('http')?f:'/topic3-uploads/'+f} target="_blank" rel="noreferrer">{lbl}</a>):null;return [
     <div className="person"><span className="avatar">{String(r.nama_mahasiswa||'?')[0]}</span><div><b><a href={'/detail/'+r.nim}>{r.nama_mahasiswa}</a></b><small>{r.nim} · Angk. {r.angkatan}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,
     <div><b>{r.nama_kegiatan}</b><small>{r.tempat_pelaksanaan} · {r.waktu_kegiatan}</small><div className="v71-chip-list">{fileChip(r.surat_tugas,'Surat Tugas')}{fileChip(r.bukti_keikutsertaan,'Bukti Kegiatan')}{fileChip(r.sertifikat,'Sertifikat')}</div></div>,

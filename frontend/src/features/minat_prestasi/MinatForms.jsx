@@ -80,24 +80,23 @@ export class Topic3KajurMinat extends React.Component{
      </Form>
     </Card>
    </div>
-   <Card title="Cari &amp; Filter Minat" sub="Saring berdasarkan kata kunci minat, rekomendasi, status, atau angkatan.">
-    <Form app={app} d={d} action="/minat-bakat" method="get" cls="filterbar v71-filters">
-     <label className="v71-search-field"><span>Cari nama, NIM, atau minat</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Cari nama, NIM, atau minat..."/></div></label>
-     <Select name="status" options={[['sudah','Sudah Mengisi'],['belum','Belum Mengisi']]} value={q.status} all="Semua status" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value==='belum'){if(fm.rec)fm.rec.value='';if(fm.sumber)fm.sumber.value=''}fm.requestSubmit()}}/>
-     <Select name="year" options={t3.years||[]} value={q.year} all="Semua angkatan" onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-     <Select name="rec" options={t3.categories||[]} value={q.rec||q.kategori} all="Semua rekomendasi" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value&&fm.status?.value==='belum')fm.status.value='';fm.requestSubmit()}}/>
-     <Select name="sumber" options={t3.sources||[]} value={q.sumber} all="Semua sumber" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value&&fm.status?.value==='belum')fm.status.value='';fm.requestSubmit()}}/>
-     <Select name="sort" options={[['angkatan_desc','Angkatan terbaru'],['skor_desc','Skor tertinggi'],['nama_asc','Nama A–Z']]} value={q.sort||'angkatan_desc'} onChange={e=>e.currentTarget.form?.requestSubmit()}/>
-     <button className="btn primary">Terapkan</button>
-     <a className="btn soft" href="/minat-bakat">Reset</a>
+   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={hasFilter?<a className="btn soft small" href="/minat-bakat">Reset Filter</a>:null}>
+    <Form app={app} d={d} action="/minat-bakat" method="get" cls="v8-filter-toolbar">
+     <div className="v71-filters" style={{margin:0}}>
+      <label className="v71-search-field"><span>Cari nama, NIM, atau minat</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Cari nama, NIM, atau minat..."/></div></label>
+      <label className="v71-filter-field"><span>Status pengisian</span><Select name="status" options={[['sudah','Sudah Mengisi'],['belum','Belum Mengisi']]} value={q.status} all="Semua status" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value==='belum'){if(fm.rec)fm.rec.value='';if(fm.sumber)fm.sumber.value=''}fm.requestSubmit()}}/></label>
+      <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={t3.years||[]} value={q.year} all="Semua angkatan" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+      <label className="v71-filter-field"><span>Rekomendasi</span><Select name="rec" options={t3.categories||[]} value={q.rec||q.kategori} all="Semua rekomendasi" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value&&fm.status?.value==='belum')fm.status.value='';fm.requestSubmit()}}/></label>
+      <label className="v71-filter-field"><span>Sumber</span><Select name="sumber" options={t3.sources||[]} value={q.sumber} all="Semua sumber" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value&&fm.status?.value==='belum')fm.status.value='';fm.requestSubmit()}}/></label>
+      <label className="v71-filter-field"><span>Urutan</span><Select name="sort" options={[['angkatan_desc','Angkatan terbaru'],['skor_desc','Skor tertinggi'],['nama_asc','Nama A–Z']]} value={q.sort||'angkatan_desc'} onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
+      <div className="v8-filter-actions"><button className="btn primary">Terapkan</button></div>
+     </div>
+     <div className="v71-chip-list">
+      <small style={{alignSelf:'center',marginRight:4}}>Minat populer:</small>
+      <a className={'v71-chip-btn '+(!q.tag?'active':'')} href="/minat-bakat">Semua ({t3.total_mhs})</a>
+      {popTerms.slice(0,8).map(item=><a key={item.term} className={'v71-chip-btn '+(q.tag===item.term?'active':'')} href={url('/minat-bakat',{...q,tag:q.tag===item.term?'':item.term,p:1})}>#{item.label} ({item.count})</a>)}
+     </div>
     </Form>
-    <div className="v71-chip-list" style={{marginTop:10}}>
-     <small style={{alignSelf:'center',marginRight:4}}>Minat populer:</small>
-     <a className="v71-chip" href="/minat-bakat">Semua ({t3.total_mhs})</a>
-     {popTerms.slice(0,8).map(item=><a key={item.term} className="v71-chip" style={q.tag===item.term?{background:'#2158cf',color:'#fff',borderColor:'#2158cf'}:undefined} href={url('/minat-bakat',{...q,tag:q.tag===item.term?'':item.term,p:1})}>#{item.label} ({item.count})</a>)}
-    </div>
-   </Card>
-   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={hasFilter?<a className="btn soft small" href="/minat-bakat">Hapus Filter</a>:null}>
     <Table cls="v71-table-spacious" head={['Mahasiswa','Minat & Kata Kunci','Rekomendasi & Skor','Prestasi SMA','Aksi']} rows={(t3.table_rows||[]).map(r=>[
      <div className="person"><span className="avatar">{String(r.nama||'?')[0]}</span><div style={{minWidth:0}}><b>{r.nama}</b><small style={{whiteSpace:'nowrap'}}>{r.nim} · {r.angkatan}</small><small>{r.sumber_input}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,
      <div style={{maxWidth:290}}><span>{r.minat||r.keyword_minat||'—'}</span>{r.top_keywords?.length>0&&<div className="v71-chip-list">{r.top_keywords.slice(0,4).map(t=><span key={t} className="v71-chip">#{t}</span>)}</div>}</div>,

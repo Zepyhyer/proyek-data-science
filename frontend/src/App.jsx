@@ -269,16 +269,22 @@ function Pages({ app, d }) {
         )}
         {p === 'mahasiswa' && <ManageStudentsPanel app={app} d={d} />}
         {p === 'prediksi' && <ManualPredict app={app} d={d} />}
-        <Card title="Filter data" action={<a className="btn soft" href={url('/export', d.query)} download><Icon name="download" /> CSV</a>}>
-          <Filters app={app} d={d} monitor={p === 'monitoring'} />
-        </Card>
         {p === 'monitoring' && (
           <div className="two-col">
             <Graph data={d.chart} />
             <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
           </div>
         )}
-        <Card title={d.title} action={p === 'laporan' ? <button className="btn soft" onClick={() => window.print()}>Cetak</button> : null}>
+        <Card
+          title={d.title + (d.total_filtered != null ? ' (' + d.total_filtered + ')' : '')}
+          action={
+            <div className="inline-form">
+              <a className="btn soft small" href={url('/export', d.query)} download><Icon name="download" /> CSV</a>
+              {p === 'laporan' && <button type="button" className="btn soft small" onClick={() => window.print()}>Cetak</button>}
+            </div>
+          }
+        >
+          <Filters app={app} d={d} monitor={p === 'monitoring'} />
           <StudentTable rows={d.table_rows} monitor={p === 'monitoring'} />
           <Paging d={d} />
         </Card>

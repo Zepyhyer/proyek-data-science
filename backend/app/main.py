@@ -645,7 +645,7 @@ async def read_notifications(req:Request):
 
 from topik1.router import create_topik1_router
 from backend.app.modules.riset.router import router as topik4_router
-from topic3_router import create_topic3_router
+from backend.app.modules.minat_prestasi.router import create_topic3_router
 from backend.app.modules.edom.router import create_topic5_router
 from integration import router as integrated_router
 app.include_router(create_topik1_router(user,csrf))

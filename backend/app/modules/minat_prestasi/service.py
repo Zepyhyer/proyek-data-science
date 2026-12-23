@@ -13,10 +13,10 @@ from collections import Counter
 from functools import lru_cache
 import json
 import math
-from pathlib import Path
 import re
 
-ROOT = Path(__file__).resolve().parent
+from backend.app.core.config import ROOT
+
 CATALOG_PATH = ROOT / "model" / "topik3_catalog.json"
 
 EMPTY_MARKERS = {

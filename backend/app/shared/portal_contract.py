@@ -121,7 +121,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p in ('detail','profil') and (p=='detail' or raw):
         nim_d=ctx['s']['nim'] if p=='detail' else raw[0]['nim']
         if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
-        from topics_ui import ensure_topic_tables
+        from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
         ensure_topic_tables(c)
         m3=c.execute("SELECT keyword_minat,kategori_utama,skor_kecocokan,top_keywords_json,sumber_input FROM topic3_minat WHERE nim=?",(nim_d,)).fetchone()
         p3=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(nim_d,))]
@@ -156,7 +156,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     from .alerts import cards
     if p in ('dashboard','profil','detail','peringatan','notifikasi'):d['topic_cards']=cards(u,alerts,c,raw)
     if p=='dashboard':
-        from topics_ui import ensure_topic_tables
+        from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
         ensure_topic_tables(c)
         from topik1.service import store
         ta_store=store()
@@ -189,10 +189,10 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p=='profil' and u['role']=='mahasiswa':d['profile_achievements']=[{k:a.get(k) for k in ('id','kind','category','level','title','detail_title','detail_state','illustrative_title','result','semester','period','state')} for a in ctx.get('profile_achievements',[])]
     if p=='prestasi':
         d['achievements']=strip_records(ctx.get('achievements',[]))
-        from topics_ui import ensure_topic_tables
+        from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
         ensure_topic_tables(c)
         if u['role']=='mahasiswa':
-            from topics_ui import build_topic3_student_context
+            from backend.app.modules.minat_prestasi.ui_context import build_topic3_student_context
             d['topic3']=build_topic3_student_context(c,u['ref'])
             d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(u['ref'],))]
         elif u['role']=='dosen':

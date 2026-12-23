@@ -4,8 +4,9 @@ from pathlib import Path
 from collections import Counter,defaultdict
 from fastapi import APIRouter,Request,HTTPException
 from backend.app.core.database import ROOT,connect,stamp,lock_student,student_rows,recalculate,now
-from topics_ui import ensure_topic_tables,_seed_preview_topic3,build_topic3_student_context
-from topic3_router import build_topic3_admin_extra
+from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables,_seed_preview_topic3,build_topic3_student_context
+from backend.app.modules.minat_prestasi.router import build_topic3_admin_extra
+from backend.app.modules.minat_prestasi.sync import report_semester,sync_report,seed_topic3_sources,minat_bimbingan_payload
 from backend.app.modules.edom import (
     QUESTIONS,
     EDOM_DIMENSIONS,
@@ -32,16 +33,9 @@ def init_integration():
   CREATE TABLE IF NOT EXISTS edom_assignments(id TEXT PRIMARY KEY,code TEXT NOT NULL REFERENCES edom_periods(code),nim TEXT NOT NULL REFERENCES students(nim),course TEXT NOT NULL,lecturer TEXT NOT NULL,submitted INTEGER NOT NULL DEFAULT 0,UNIQUE(code,nim,course,lecturer));
   CREATE TABLE IF NOT EXISTS edom_responses(id TEXT PRIMARY KEY,code TEXT NOT NULL REFERENCES edom_periods(code),course TEXT NOT NULL,lecturer TEXT NOT NULL,scores TEXT NOT NULL,comment TEXT);
   """)
-  ensure_topic_tables(c)
   from topik1.service import ensure_pengajuan_table
   ensure_pengajuan_table(c)
-  if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topik3-source'").fetchone():
-   _seed_preview_topic3(c)
-   for r in c.execute("SELECT nim,data,cohort FROM students").fetchall():
-    name=json.loads(r["data"])["nama_mahasiswa"]
-    c.execute("UPDATE topic3_minat SET nama_mahasiswa=?,angkatan=? WHERE nim=?",(name,r["cohort"],r["nim"]))
-    c.execute("UPDATE topic3_prestasi SET nama_mahasiswa=?,angkatan=? WHERE nim=?",(name,r["cohort"],r["nim"]))
-   c.execute("INSERT INTO integrated_migrations VALUES('topik3-source')")
+  seed_topic3_sources(c)
   if os.getenv('MONITOR_TEST_FIXTURES')!='1':
    for r in json.loads((ROOT/'seed/akun_2024_hash.json').read_text()):
     if c.execute("SELECT 1 FROM students WHERE nim=? AND cohort=2024",(r['nim'],)).fetchone():
@@ -54,32 +48,6 @@ def init_integration():
    c.execute("INSERT INTO integrated_migrations VALUES('edom-demo')")
   from backend.app.shared.alerts import init_portal
   init_portal(c)
-def report_semester(f,jenjang,cohort):
- if jenjang=='Saat SMA':return 0
- try:sem=int(f.get('semester',''))
- except ValueError:raise HTTPException(400,'Semester wajib diisi.')
- maxsem=min(24,max(0,(now().year-int(cohort or now().year))*12+now().month-8)//6+1)
- if not 1<=sem<=maxsem:raise HTTPException(400,f'Semester saat kuliah harus 1–{maxsem} sesuai semester berjalan mahasiswa.')
- return sem
-def sync_report(c,row):
- # Archived reports without an explicit semester never alter the original prediction dataset.
- meta=c.execute("SELECT * FROM integrated_reports WHERE id=?",(row['id'],)).fetchone()
- if not meta or not meta['semester']:return
- nim=row['nim'];lock_student(c,nim);sem=meta['semester'];title=row['nama_kegiatan']
- existing=c.execute("SELECT a.id FROM achievements a LEFT JOIN achievement_details d ON d.id=a.id LEFT JOIN achievement_seed_metadata m ON m.id=a.id WHERE a.nim=? AND a.semester=? AND a.state<>'Ditolak' AND (lower(a.title)=lower(?) OR lower(d.title)=lower(?) OR lower(m.title)=lower(?))",(nim,sem,title,title,title)).fetchone()
- if not existing:
-  existing=c.execute("SELECT id FROM achievements WHERE nim=? AND semester=? AND verified=1 AND lower(replace(category,'-',' '))=lower(replace(?,'-',' ')) AND lower(level)=lower(?) AND lower(result)=lower(?)",(nim,sem,row['jenis_prestasi'],row['tingkat'],row['prestasi_diraih'])).fetchone()
- if existing:
-  aid=existing['id']
-  c.execute("UPDATE achievements SET verified=1,state='Terverifikasi' WHERE id=? AND state='Menunggu verifikasi' AND source='lokal'",(aid,))
-  recalculate(c,[nim])
- else:
-  aid='t3-'+str(row['id'])
-  result=row['prestasi_diraih']
-  kind='prestasi' if re.search(r'juara|finalis|lolos|lulus|medali|harapan|penghargaan|pendanaan|pemenang',result,re.I) else 'kegiatan'
-  c.execute("INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,evidence,created) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)",(aid,nim,aid,kind,row['jenis_prestasi'],row['tingkat'],result,sem,'Terverifikasi','lokal',title,'Laporan bukti prestasi #'+str(row['id']),stamp()))
-  recalculate(c,[nim])
- c.execute("UPDATE integrated_reports SET achievement_id=? WHERE id=?",(aid,row['id']))
 def payload(c,u,p,q):
  if p in ('minat-bakat','minat-simulasi','prestasi-detail'):
   try:pg=max(1,int(q.get('p',q.get('page',1))))
@@ -87,13 +55,7 @@ def payload(c,u,p,q):
   return build_topic3_admin_extra(c,p,q,pg,math)
  if p in ('minat-saya','prestasi-saya'):return {'topic3':build_topic3_student_context(c,u['ref'])}
  if p=='minat-bimbingan':
-  rows=[]
-  for r in c.execute("SELECT s.nim,s.data,s.cohort,m.keyword_minat,m.prestasi_sma,m.kategori_utama,m.skor_kecocokan,m.top_keywords_json,m.distribusi_json,m.sumber_input FROM students s LEFT JOIN topic3_minat m ON s.nim=m.nim WHERE s.advisor=? ORDER BY s.cohort DESC,s.nim",(u['ref'],)):
-   d=dict(r);sd=json.loads(d.pop('data'))
-   kw=json.loads(d.pop('top_keywords_json') or '[]') if d.get('keyword_minat') else []
-   recs=json.loads(d.pop('distribusi_json') or '[]') if d.get('keyword_minat') else []
-   rows.append({**d,'name':sd['nama_mahasiswa'],'status_mahasiswa':sd.get('status_mahasiswa','aktif'),'top_keywords':kw,'recommendations':recs if isinstance(recs,list) else []})
-  return {'interest_rows':rows,'interest_years':sorted({r['cohort'] for r in rows},reverse=True)}
+  return minat_bimbingan_payload(c,u)
  if p=='optimasi-pa':
   rows=student_rows(c);nim=q.get('nim','');chosen=next((r for r in rows if r['nim']==nim and r['status_mahasiswa']=='aktif'),None)
   result=[];chosen_minat=None

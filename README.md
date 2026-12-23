@@ -77,7 +77,7 @@ instance/         database, sesi, unggahan (tidak masuk Git)
 - [x] 2. Core dan shared
 - [x] 3. Riset
 - [x] 4. EDOM
-- [ ] 5. Minat dan prestasi
+- [x] 5. Minat dan prestasi
 - [ ] 6. Tugas akhir
 - [ ] 7. Akademik, bimbingan, administrasi, asisten
 - [ ] 8. Frontend

@@ -12,8 +12,11 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
-from topic3_runtime import analyze_interest_tfidf, format_term_label
-from topics_ui import (
+from backend.app.core.config import ROOT
+from backend.app.core.database import lock_student
+from .service import analyze_interest_tfidf, format_term_label
+from .sync import report_semester, sync_report
+from .ui_context import (
     TOPICS_CATALOG,
     _extract_year,
     _normalize_hp,
@@ -26,7 +29,6 @@ from topics_ui import (
     preview_classify_text,
 )
 
-ROOT = Path(__file__).resolve().parent
 UPLOAD_DIR_T3 = ROOT / "instance" / "uploads"
 UPLOAD_DIR_T3.mkdir(parents=True, exist_ok=True)
 
@@ -390,7 +392,6 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             ensure_topic_tables(c)
             st = owned(c, u, u["ref"])
             nama = st["nama_mahasiswa"]
-            from integration import report_semester
             sem=report_semester(f,jenjang,st["angkatan"])
             c.execute(
                 """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
@@ -475,7 +476,6 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                     u["ref"],
                 ),
             )
-            from integration import report_semester
             sem=report_semester(f,jenjang,row["angkatan"])
             c.execute("INSERT INTO integrated_reports(id,semester) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET semester=excluded.semester",(pid,sem))
         flash(req, f"Laporan prestasi #{pid} berhasil diperbarui dan menunggu verifikasi.")
@@ -513,8 +513,6 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             status = "Terverifikasi Admin Prodi"
         with connect() as c:
             ensure_topic_tables(c)
-            from integration import sync_report
-            from backend.app.core.database import lock_student
             row=c.execute("SELECT * FROM topic3_prestasi WHERE id=?",(pid,)).fetchone()
             if not row: raise HTTPException(404)
             lock_student(c,row["nim"])

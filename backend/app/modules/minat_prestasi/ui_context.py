@@ -11,12 +11,10 @@ import csv
 from datetime import datetime, timezone
 import io
 import json
-from pathlib import Path
 import re
 
-from topic3_runtime import analyze_interest_tfidf, format_term_label
-
-ROOT_DIR = Path(__file__).resolve().parent
+from backend.app.core.config import ROOT as ROOT_DIR
+from .service import analyze_interest_tfidf, format_term_label
 
 TOPICS_CATALOG = [
     {
@@ -184,6 +182,7 @@ def ensure_topic_tables(c) -> None:
         """
     )
     # Seed only once, through the central application migration.
+
 
 def _seed_preview_topic3(c) -> None:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")

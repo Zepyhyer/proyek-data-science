@@ -13,9 +13,9 @@ if str(ROOT_DIR) not in sys.path:
 import pandas as pd
 from sqlalchemy import text
 
-from topik4.config import DATABASE_URL, ML_BASE_PATH
-from topik4.database_conn import engine, is_db_available
-from topik4.services.data_service import DataRepository
+from backend.app.modules.riset.config import DATABASE_URL, ML_BASE_PATH
+from backend.app.modules.riset.database_conn import engine, is_db_available
+from backend.app.modules.riset.data_service import DataRepository
 
 
 def _py_val(val, cast=None):

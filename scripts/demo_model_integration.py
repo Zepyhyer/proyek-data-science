@@ -13,8 +13,8 @@ from backend.app.core.dataset_loader import source_frame
 from model.model_runtime_revisi import prediksi_dari_berkas,hasil_ke_json_records
 from topik1.service import store
 from topic3_runtime import analyze_interest_tfidf
-from topik4.services.data_service import DataRepository
-from topik4.services.ml_service import SimilarityService
+from backend.app.modules.riset.data_service import DataRepository
+from backend.app.modules.riset.ml_service import SimilarityService
 from topic5_runtime import load_edom_data
 
 def topik1_rekomendasi(judul,abstrak=''):

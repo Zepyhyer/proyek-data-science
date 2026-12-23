@@ -3,8 +3,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-TOPIK4_DIR = Path(__file__).resolve().parent
-ROOT_DIR = TOPIK4_DIR.parent
+from backend.app.core.config import ROOT as ROOT_DIR
 
 load_dotenv(ROOT_DIR / ".env")
 

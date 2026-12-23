@@ -11,7 +11,7 @@ from backend.app.core.database import connect,student_rows
 from topik1.service import store
 from topic5_runtime import load_edom_data
 from integration import aggregates
-from topik4.utils.text_utils import safe_read_table
+from backend.app.modules.riset.text_utils import safe_read_table
 
 def cell(v):
  if isinstance(v,(dict,list,tuple)):return json.dumps(v,ensure_ascii=False,default=str)

@@ -644,7 +644,7 @@ async def read_notifications(req:Request):
     flash(req,'Peringatan yang tersedia telah ditandai dibaca.');return redirect(nxt or '/notifikasi')
 
 from topik1.router import create_topik1_router
-from topik4.router import router as topik4_router
+from backend.app.modules.riset.router import router as topik4_router
 from topic3_router import create_topic3_router
 from topic5_router import create_topic5_router
 from integration import router as integrated_router

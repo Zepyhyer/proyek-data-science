@@ -1,21 +1,35 @@
-from fastapi import APIRouter, HTTPException, Query, Depends, Request
+import secrets
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from backend.app.core.database import connect
+from backend.app.core.security import csrf, need
+from backend.app.shared.alerts import record_title
+
 from .config import ML_BASE_PATH, MODEL_PATH
+from .data_service import DataRepository
+from .ml_service import SimilarityService
 from .schemas import SimilarityRequest
-from .services.data_service import DataRepository
-from .services.ml_service import SimilarityService
+
 
 def anonymize(value):
-    if isinstance(value,list):return [anonymize(x) for x in value]
-    if isinstance(value,dict):return {k:(None if k.casefold() in ("nim","nama_mahasiswa","nama_mhs") else anonymize(v)) for k,v in value.items()}
+    if isinstance(value, list):
+        return [anonymize(x) for x in value]
+    if isinstance(value, dict):
+        return {
+            k: (None if k.casefold() in ("nim", "nama_mahasiswa", "nama_mhs") else anonymize(v))
+            for k, v in value.items()
+        }
     return value
 
+
 def guard(req: Request):
-    from backend.app.core.security import need
-    return need(req,"mahasiswa","dosen","admin","kajur")
+    return need(req, "mahasiswa", "dosen", "admin", "kajur")
+
 
 def staff(req: Request):
-    from backend.app.core.security import need
-    return need(req,"dosen","admin","kajur")
+    return need(req, "dosen", "admin", "kajur")
+
 
 router = APIRouter(prefix="/topik4", dependencies=[Depends(guard)], tags=["Topik 4 - Tren & Kemiripan TA"])
 
@@ -39,8 +53,6 @@ def health():
         "module": "topik4",
         "db_mode": repo.db_mode,
         "ml_mode": sim_service.mode_label,
-        
-        
         "counts": {
             "ta": len(repo.ta_df),
             "publikasi": len(repo.pub_df),
@@ -73,18 +85,15 @@ def get_topik(kk: str = Query("ALL")):
 @router.post("/kemiripan")
 def check_kemiripan(payload: SimilarityRequest, req: Request):
     _, sim_service = _get_services()
-    result=sim_service.check_similarity(
+    result = sim_service.check_similarity(
         judul=payload.judul.strip(),
         abstrak=(payload.abstrak or "").strip(),
         top_k=payload.top_k,
     )
     # Without CSRF this endpoint remains a read-only calculation (legacy API).
-    from backend.app.core.security import csrf,need
-    import secrets
-    if secrets.compare_digest(req.headers.get('x-csrf-token',''),csrf(req)):
-        from backend.app.core.database import connect
-        from backend.app.shared.alerts import record_title
-        with connect() as c:record_title(c,need(req),result)
+    if secrets.compare_digest(req.headers.get("x-csrf-token", ""), csrf(req)):
+        with connect() as c:
+            record_title(c, need(req), result)
     return anonymize(result)
 
 
@@ -105,7 +114,7 @@ def get_peluang():
     }
 
 
-@router.get("/dosen",dependencies=[Depends(staff)])
+@router.get("/dosen", dependencies=[Depends(staff)])
 def get_dosen(
     search: str = Query(""),
     filter_mode: str = Query("all", description="all|internal|penguji|eksternal|no_pub|no_nip"),
@@ -114,7 +123,7 @@ def get_dosen(
     return repo.get_lecturers(search=search, filter_mode=filter_mode)
 
 
-@router.get("/dosen/{identifier}",dependencies=[Depends(staff)])
+@router.get("/dosen/{identifier}", dependencies=[Depends(staff)])
 def get_dosen_detail(identifier: str):
     repo, _ = _get_services()
     detail = repo.get_lecturer_detail(identifier)
@@ -123,7 +132,7 @@ def get_dosen_detail(identifier: str):
     return detail
 
 
-@router.get("/explore",dependencies=[Depends(staff)])
+@router.get("/explore", dependencies=[Depends(staff)])
 def explore_data(
     dataset: str = Query("ta", description="ta|publikasi|roadmap"),
     q: str = Query(""),

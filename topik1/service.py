@@ -700,7 +700,7 @@ class Store:
         sim_skor = None
         sim_status = ""
         try:
-            from topik4.router import _get_services
+            from backend.app.modules.riset.router import _get_services
             _, sim_svc = _get_services()
             sim_res = sim_svc.check_similarity(judul=judul, abstrak=abstrak, top_k=1)
             top_hit = (sim_res.get("hasil") or [{}])[0]

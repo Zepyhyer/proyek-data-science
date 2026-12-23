@@ -6,14 +6,14 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from ..config import (
+from .config import (
     DEFAULT_AMBANG_DOMAIN,
     DEFAULT_AMBANG_ROADMAP,
     DEFAULT_AMBANG_UTAMA,
     MODEL_PATH,
 )
-from ..utils.text_utils import clean_text, pecah_judul
 from .data_service import DataRepository
+from .text_utils import clean_text, pecah_judul
 
 try:
     from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory

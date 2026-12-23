@@ -122,7 +122,7 @@ def cards(u,alerts,c=None,rows=None):
     cards[1]['metric']=('Estimasi '+str(rows[0]['prediction']['lama_studi_perkiraan_bulan'])+' bulan' if rows and rows[0]['prediction'].get('lama_studi_perkiraan_bulan') is not None else 'Estimasi belum tersedia') if role=='mahasiswa' else str(sum(x['prediction'].get('lama_studi_perkiraan_bulan') is not None for x in rows))+' estimasi tersedia'
     interest=[dict(r) for r in c.execute('SELECT nim,kategori_utama FROM topic3_minat') if r['nim'] in ids]
     cards[2]['metric']=(interest[0]['kategori_utama'] if interest else 'Minat belum diisi') if role=='mahasiswa' else str(len(interest))+' profil minat'
-    from topik4.router import _get_services
+    from backend.app.modules.riset.router import _get_services
     repo,_=_get_services()
     cards[3]['metric']=str(len(repo.ta_df))+' arsip TA'
     if role=='mahasiswa':
@@ -173,7 +173,7 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
             pending=sum(r['nim'] in ids for r in c.execute("SELECT nim FROM topic3_prestasi WHERE lower(status_verifikasi) LIKE 'menunggu%'"))
             return resp(f'{len(m)} dari {len(ids)} mahasiswa aktif memiliki data minat. '+(', '.join(f'{k}: {v}' for k,v in counts.most_common(4)) if counts else 'Belum ada pemetaan minat.')+f'. {pending} laporan prestasi menunggu verifikasi.',links)
         if topic==4:
-            from topik4.router import _get_services
+            from backend.app.modules.riset.router import _get_services
             repo,svc=_get_services();n=len(repo.ta_df)
             checks=[r for r in c.execute("SELECT * FROM portal_title_checks WHERE uid=?",(u['id'],))]
             high=sum(r['score']>=r['threshold'] for r in checks)

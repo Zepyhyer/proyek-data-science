@@ -576,7 +576,7 @@ class App extends React.Component {
             <Navigation d={d} />
             <div className="sidebar-bottom">
               <a className="help-panel" href="/panduan"><Icon name="info" /><span>Panduan penggunaan →</span></a>
-              <Form app={app} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" />Keluar</button></Form>
+              <Form app={this} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" />Keluar</button></Form>
             </div>
           </aside>
           <div className="main-shell">
@@ -659,7 +659,7 @@ class App extends React.Component {
                   <p className={'ai-bubble ' + (m.mine ? 'mine' : '')}>{m.message}</p>
                   {m.items?.map((x, j) => <a className="v6-ai-result" key={j} href={x.url}><b>{x.title}</b><small>{x.subtitle}</small></a>)}
                   {m.action?.kind === 'predict' && (
-                    <Form app={app} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
+                    <Form app={this} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
                       <input type="hidden" name="year" value={m.action.year} />
                       <button className="btn primary small">{m.action.label}</button>
                     </Form>

@@ -6,7 +6,8 @@ with tempfile.TemporaryDirectory(prefix='uho-v74-react-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ.pop('DATABASE_URL',None)
     os.environ["MONITOR_TEST_FIXTURES"]="1"
-    import app as portal, db
+    import app as portal
+    from backend.app.core import database as db
     from fastapi.testclient import TestClient
     from PIL import Image
     from io import BytesIO

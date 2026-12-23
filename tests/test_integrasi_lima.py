@@ -7,7 +7,7 @@ os.environ.pop('DATABASE_URL',None)
 os.environ.pop('MONITOR_TEST_FIXTURES',None)
 from fastapi.testclient import TestClient
 import app
-from db import connect
+from backend.app.core.database import connect
 ROOT=Path(__file__).resolve().parents[1]
 def login(c,role,identity,password):
  path='/kajur/login' if role=='kajur' else '/login'
@@ -28,7 +28,7 @@ def test_combined_portal():
   with connect() as c:
    assert c.execute("SELECT COUNT(*) FROM students WHERE cohort=2024").fetchone()[0]==82
    assert c.execute("SELECT COUNT(*) FROM students s JOIN users u ON u.ref=s.nim AND u.role='mahasiswa' WHERE s.cohort=2024").fetchone()[0]==82
-   from db import verify_password
+   from backend.app.core.database import verify_password
    wanted={r['nim'] for r in json.loads((ROOT/'seed/akun_2024_hash.json').read_text())}
    passwords=dict(creds['mahasiswa'])
    for nim in wanted:

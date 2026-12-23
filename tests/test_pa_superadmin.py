@@ -7,7 +7,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 with tempfile.TemporaryDirectory(prefix='uho-v73-pa-test-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db');os.environ.pop('DATABASE_URL',None)
     os.environ["MONITOR_TEST_FIXTURES"]="1"
-    import app as portal,db
+    import app as portal
+    from backend.app.core import database as db
     from fastapi.testclient import TestClient
     passed=[]
     def check(ok,label):
@@ -94,14 +95,14 @@ with tempfile.TemporaryDirectory(prefix='uho-v73-pa-test-') as tmp:
         check(post(kajur,'/pa/assign',{'nim':n1,'advisor':'PA rekaan','expected_pa':pa,'reason':'uji'}).status_code==400,'Kajur hanya menetapkan dosen dari katalog SK')
         # Preserve history and cancel pending sessions on reassignment.
         t=datetime(2026,12,25,10,0,tzinfo=db.TZ)
-        with patch('app.now',return_value=t),patch('db.now',return_value=t):
+        with patch('app.now',return_value=t),patch('backend.app.core.database.now',return_value=t):
             start=t+timedelta(days=1);end=start+timedelta(hours=1)
             d={'start':start.strftime('%Y-%m-%dT%H:%M'),'end':end.strftime('%Y-%m-%dT%H:%M'),'topic':'Sesi PA lama'}
             check(post(m1,'/bimbingan/request',d).status_code==303,'Mahasiswa yang baru mendapat PA bisa ajukan jadwal')
             mid=rows('SELECT id FROM mentoring WHERE nim=?',(n1,))[0]['id']
             check(post(kajur,'/bimbingan/'+mid+'/action',{'action':'approve','response':''}).status_code==400,'Kajur perlu alasan tindakan bimbingan')
             check(post(kajur,'/bimbingan/'+mid+'/action',{'action':'approve','response':'Uji persetujuan supervisi'}).status_code==303,'Kajur dapat mengelola persetujuan jadwal')
-        with patch('app.now',return_value=end+timedelta(hours=1)),patch('db.now',return_value=end+timedelta(hours=1)):
+        with patch('app.now',return_value=end+timedelta(hours=1)),patch('backend.app.core.database.now',return_value=end+timedelta(hours=1)):
             check(post(dosen,'/bimbingan/'+mid+'/action',{'action':'complete'}).status_code==303,'Sesi PA lama diselesaikan')
             start2=end+timedelta(days=1);end2=start2+timedelta(hours=1)
             check(post(m1,'/bimbingan/request',{'start':start2.strftime('%Y-%m-%dT%H:%M'),'end':end2.strftime('%Y-%m-%dT%H:%M'),'topic':'Jadwal terbuka'}).status_code==303,'Jadwal terbuka sebelum perubahan PA')

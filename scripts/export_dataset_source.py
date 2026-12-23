@@ -6,8 +6,8 @@ import sys,json,math,csv,datetime,os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import pandas as pd
-from data_pipeline import ROOT,DATA,REGISTRY,ACA,RES
-from db import connect,student_rows
+from backend.app.core.dataset_loader import ROOT,DATA,REGISTRY,ACA,RES
+from backend.app.core.database import connect,student_rows
 from topik1.service import store
 from topic5_runtime import load_edom_data
 from integration import aggregates

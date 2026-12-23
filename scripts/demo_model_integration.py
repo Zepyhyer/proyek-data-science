@@ -8,8 +8,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
-from db import ROOT,MODEL,MANIFEST,SNAPSHOT,connect,student_rows,init
-from data_pipeline import source_frame
+from backend.app.core.database import ROOT,MODEL,MANIFEST,SNAPSHOT,connect,student_rows,init
+from backend.app.core.dataset_loader import source_frame
 from model.model_runtime_revisi import prediksi_dari_berkas,hasil_ke_json_records
 from topik1.service import store
 from topic3_runtime import analyze_interest_tfidf

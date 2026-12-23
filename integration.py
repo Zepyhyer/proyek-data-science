@@ -3,7 +3,7 @@ import json,os,re,math,uuid,secrets
 from pathlib import Path
 from collections import Counter,defaultdict
 from fastapi import APIRouter,Request,HTTPException
-from db import ROOT,connect,stamp,lock_student,student_rows,recalculate,now
+from backend.app.core.database import ROOT,connect,stamp,lock_student,student_rows,recalculate,now
 from topics_ui import ensure_topic_tables,_seed_preview_topic3,build_topic3_student_context
 from topic3_router import build_topic3_admin_extra
 from topic5_runtime import load_edom_data,validate_semester_code,list_semesters,_predikat
@@ -42,7 +42,7 @@ def init_integration():
    for i,r in enumerate(c.execute("SELECT nim FROM students WHERE cohort=2024 ORDER BY nim").fetchall()):
     if lecturers:c.execute("INSERT INTO edom_assignments(id,code,nim,course,lecturer) VALUES(?,?,?,?,?)",(uuid.uuid4().hex,'uji-edom-2024',r['nim'],'Mata kuliah simulasi',lecturers[i%len(lecturers)]))
    c.execute("INSERT INTO integrated_migrations VALUES('edom-demo')")
-  from portal_services import init_portal
+  from backend.app.shared.alerts import init_portal
   init_portal(c)
 def report_semester(f,jenjang,cohort):
  if jenjang=='Saat SMA':return 0

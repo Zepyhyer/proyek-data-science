@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from datetime import datetime
 import json, math
 from revision_helpers import display_status, delay_factors, audit_values
-from db import MODEL, MANIFEST
+from backend.app.core.database import MODEL, MANIFEST
 LOW='Dalam ambang';RISK='Melebihi ambang';OVERDUE='Lewat tenggat berjalan';PENDING='Belum diprediksi'
 def selected_sem(value):
     try:return max(1,min(4,int(value)))
@@ -86,7 +86,7 @@ def base_alerts(c,u,rows,reminder_fn):
             notices.append(dict(id=aid,nim=m['nim'],name=stu['nama_mahasiswa'],advisor=m['advisor'],status=st,reason='Jadwal bimbingan · '+m['start_at'][:16].replace('T',' ')+' WITA',duration=None,unread=aid not in read,kind='jadwal',target='/bimbingan'))
     return notices+out
 def alerts_for(c,u,rows,reminder_fn):
-    from portal_services import alerts
+    from .alerts import alerts
     return alerts(c,u,rows,base_alerts(c,u,rows,reminder_fn))
 def strip_records(items,admin=False,kind=''):
     clean=[]
@@ -153,7 +153,7 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     d['urgent_total']=sum(a.get('urgent',True) for a in alerts)
     d['info_total']=sum(not a.get('urgent',True) for a in alerts)
     d['urgent_unread']=sum(a['unread'] and a.get('urgent',True) for a in alerts)
-    from portal_services import cards
+    from .alerts import cards
     if p in ('dashboard','profil','detail','peringatan','notifikasi'):d['topic_cards']=cards(u,alerts,c,raw)
     if p=='dashboard':
         from topics_ui import ensure_topic_tables

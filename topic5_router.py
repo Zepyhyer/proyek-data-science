@@ -80,7 +80,7 @@ def create_topic5_router(user_fn, csrf_fn, v6_status_fn, render_fn, default_nav=
         _require_edom_access(req, user_fn)
         sem = _safe_semester(semester)
         data = load_edom_data(sem)
-        from db import connect
+        from backend.app.core.database import connect
         from integration import aggregates
         with connect() as c:
             data["portal_aggregates"] = aggregates(c)

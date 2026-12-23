@@ -9,7 +9,7 @@ os.environ.pop('MONITOR_TEST_FIXTURES', None)
 
 from fastapi.testclient import TestClient
 import app
-from db import connect
+from backend.app.core.database import connect
 
 ROOT = Path(__file__).resolve().parents[1]
 creds = {}

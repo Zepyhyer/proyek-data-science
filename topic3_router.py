@@ -514,7 +514,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         with connect() as c:
             ensure_topic_tables(c)
             from integration import sync_report
-            from db import lock_student
+            from backend.app.core.database import lock_student
             row=c.execute("SELECT * FROM topic3_prestasi WHERE id=?",(pid,)).fetchone()
             if not row: raise HTTPException(404)
             lock_student(c,row["nim"])

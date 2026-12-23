@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
     os.environ.pop('DATABASE_URL',None)
     os.environ["MONITOR_TEST_FIXTURES"]="1"
     import app as portal
-    import db
+    from backend.app.core import database as db
     from fastapi.testclient import TestClient
     from PIL import Image
     checks=[]
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
         check(post(m,'/profil',files={'photo':('fake.png',b'<script>bad</script>','image/png')}).status_code==400,'Berkas foto palsu ditolak')
         # Mentoring controlled test clock; no fake meetings in delivered archive.
         t=datetime(2026,12,22,8,0,tzinfo=db.TZ)
-        with patch('app.now',return_value=t),patch('db.now',return_value=t):
+        with patch('app.now',return_value=t),patch('backend.app.core.database.now',return_value=t):
             with db.connect() as c:
                 db.lock_student(c,nim);c.execute('UPDATE students SET reminder_anchor=? WHERE nim=?',('2026-08-22',nim))
                 check(db.reminders(c,db.student_rows(c,'WHERE nim=?',(nim,)),t.date())[nim]['overdue'],'Pengingat empat bulan tepat tanggal')
@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
         for index in range(4):
             start=t+timedelta(days=index*2+1);end=start+timedelta(hours=1)
             begin=start-timedelta(hours=3)
-            with patch('app.now',return_value=begin),patch('db.now',return_value=begin):
+            with patch('app.now',return_value=begin),patch('backend.app.core.database.now',return_value=begin):
                 data={'start':start.strftime('%Y-%m-%dT%H:%M'),'end':end.strftime('%Y-%m-%dT%H:%M'),'topic':'Sesi uji '+str(index+1)}
                 check(post(m,'/bimbingan/request',data).status_code==303,f'Ajukan sesi {index+1}')
                 check(post(m,'/bimbingan/request',data).status_code==409,f'Bentrok permintaan sesi {index+1} ditolak')
@@ -84,7 +84,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
                 meetings.append(mid)
                 check(post(outsider,'/bimbingan/'+mid+'/action',{'action':'cancel'}).status_code==404,'Aksi bimbingan lintas mahasiswa ditolak')
                 check(post(pa,'/bimbingan/'+mid+'/action',{'action':'approve'}).status_code==303,f'PA setujui sesi {index+1}')
-            with patch('app.now',return_value=end+timedelta(minutes=1)),patch('db.now',return_value=end+timedelta(minutes=1)):
+            with patch('app.now',return_value=end+timedelta(minutes=1)),patch('backend.app.core.database.now',return_value=end+timedelta(minutes=1)):
                 check(post(pa,'/bimbingan/'+mid+'/action',{'action':'complete'}).status_code==303,f'PA selesaikan sesi {index+1}')
                 check(post(pa,'/bimbingan/'+mid+'/action',{'action':'complete'}).status_code==409,'Sesi tidak dihitung dua kali')
                 with db.connect() as c:count=c.execute('SELECT COUNT(*) FROM confirmations WHERE nim=?',(nim,)).fetchone()[0]

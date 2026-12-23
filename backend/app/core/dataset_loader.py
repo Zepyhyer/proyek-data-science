@@ -4,8 +4,7 @@ The workbook source sheets are immutable inputs. SQLite is the operational sourc
 from pathlib import Path
 from functools import lru_cache
 import pandas as pd
-ROOT=Path(__file__).resolve().parent
-DATA=ROOT/'data'
+from .config import ROOT, DATA_DIR as DATA
 ACA='Dataset_Akademik_TI_UHO.xlsx'
 RES='Dataset_Penelitian_EDOM_TI_UHO.xlsx'
 REGISTRY={

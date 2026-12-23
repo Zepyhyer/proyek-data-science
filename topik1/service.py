@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from db import connect
+from backend.app.core.database import connect
 from .engine import Engine, norm
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,7 +194,7 @@ class Store:
                 "Data Topik 1 belum tersedia. Salin data.json dan index.bin ke folder data/topik1/."
             )
         self.d = json.loads(data_file.read_text(encoding="utf-8"))
-        from data_pipeline import source_frame
+        from backend.app.core.dataset_loader import source_frame
         monitor=source_frame(data_file,'monitor',as_text=True)
         if monitor is not None:self.d['monitor']=monitor.fillna('').to_dict('records')
         self.engine = Engine(index_file)
@@ -215,7 +215,7 @@ class Store:
 
     def _load_friday_milp(self):
         """Muat jadwal Jumat hasil optimasi model MILP (SciPy HiGHS) jika tersedia."""
-        from db import DB
+        from backend.app.core.database import DB
         live_file=DB.parent/"jadwal_jumat_live.json"
         milp_file = live_file if live_file.is_file() else DATA_DIR / "jadwal_jumat_milp.json"
         if milp_file.is_file():
@@ -1140,7 +1140,7 @@ class Store:
     def all_exam_candidates(self):
         """Gabungkan pengajuan judul aktif mahasiswa + kandidat ujian siap jadwal dari data prodi."""
         grad = self.graduated_map()
-        from db import student_rows
+        from backend.app.core.database import student_rows
         with connect() as c:inactive={r["nim"] for r in student_rows(c) if r["status_mahasiswa"]!="aktif"}
         grad={**grad,**{nim:{} for nim in inactive}}
         subs = self.list_pengajuan("admin", "")
@@ -1386,7 +1386,7 @@ class Store:
     def scoped_schedule(self, role, ref):
         admin_rows = self.list_admin_jadwal()
         grad=self.graduated_map()
-        from db import student_rows
+        from backend.app.core.database import student_rows
         with connect() as c:inactive={r["nim"] for r in student_rows(c) if r["status_mahasiswa"]!="aktif"}
         grad={**grad,**{nim:{} for nim in inactive}}
         sched = [s for s in self.friday_schedule if norm_nim(s.get("NIM")) not in grad]

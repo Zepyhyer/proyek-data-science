@@ -3,28 +3,14 @@ from pathlib import Path
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
-import os, json, hashlib, secrets, calendar
+import os,json,hashlib,secrets,calendar
 import pandas as pd
-from data_pipeline import academic_excel
-from storage import connection
+from .config import (ROOT, DB, MODEL, MANIFEST, LEGACY_ACCOUNTS, EXTRA_STUDENT_ACCOUNTS, SNAPSHOT, TZ, MODEL_VERSION)
+from .dataset_loader import academic_excel
+from .storage import connection
 from model.model_runtime_revisi import (
     normalisasi_kolom, agregasi_prestasi, prediksi_dari_berkas, hasil_ke_json_records, load_bundle
 )
-ROOT=Path(__file__).resolve().parent
-DB=Path(os.environ.get('MONITOR_DB', ROOT/'instance/monitor_v72.db'))
-MODEL=ROOT/'model/model_lama_studi_siap_integrasi.joblib'
-MANIFEST=ROOT/'model/manifest_model_revisi.json'
-LEGACY_ACCOUNTS=ROOT/'seed/akun_v6_hash.json'
-EXTRA_STUDENT_ACCOUNTS={
-    'E1E124019':'THALIA DWI PUSPITA AYU',
-    'E1E124021':'WA ODE INDAH NURRAMADHANI',
-    'E1E124037':'GILANG SYAH FITRAH RAMADHAN',
-    'E1E124003':'AQNY DANU UTAMI',
-    'E1E124022':'WA RAHMIYANTI',
-}
-SNAPSHOT='2026-08-31'
-TZ=ZoneInfo('Asia/Makassar')
-MODEL_VERSION='V7.2 · Ridge Regression'
 def now():
     return datetime.now(TZ)
 def stamp():

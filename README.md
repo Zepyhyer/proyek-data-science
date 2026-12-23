@@ -74,7 +74,7 @@ instance/         database, sesi, unggahan (tidak masuk Git)
 
 - [x] 0. Baseline dan sinkronisasi
 - [x] 1. Dokumen dan skrip
-- [ ] 2. Core dan shared
+- [x] 2. Core dan shared
 - [ ] 3. Riset
 - [ ] 4. EDOM
 - [ ] 5. Minat dan prestasi

@@ -7,10 +7,10 @@ os.environ.pop('DATABASE_URL',None)
 os.environ.pop('MONITOR_TEST_FIXTURES',None)
 from fastapi.testclient import TestClient
 import app
-from db import connect,student_rows
+from backend.app.core.database import connect,student_rows
 from topik1.service import store
 from topik4.router import _get_services
-from portal_services import TOPIC_LINKS
+from backend.app.shared.alerts import TOPIC_LINKS
 ROOT=Path(__file__).resolve().parents[1]
 credentials={}
 for line in (ROOT/'AKUN_UJI_LOKAL.txt').read_text().splitlines():

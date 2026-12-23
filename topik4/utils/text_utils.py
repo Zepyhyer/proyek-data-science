@@ -262,7 +262,7 @@ def pecah_judul(judul: str) -> Dict[str, str]:
 
 def safe_read_table(path) -> Optional[pd.DataFrame]:
     p = Path(path)
-    from data_pipeline import source_frame
+    from backend.app.core.dataset_loader import source_frame
     from_workbook=source_frame(p)
     if from_workbook is not None:return from_workbook
     if not p.exists():

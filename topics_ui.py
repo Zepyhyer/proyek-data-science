@@ -190,7 +190,7 @@ def _seed_preview_topic3(c) -> None:
     minat_csv = ROOT_DIR / "data" / "topik3_minat_2022_simulasi.csv"
     minat_rows = []
     if minat_csv.is_file():
-        from data_pipeline import source_csv_rows
+        from backend.app.core.dataset_loader import source_csv_rows
         for idx, row in enumerate(source_csv_rows(minat_csv)):
                 nim = str(row.get("nim") or "").strip().upper()
                 minat_txt = str(row.get("minat") or "").strip()
@@ -254,7 +254,7 @@ def _seed_preview_topic3(c) -> None:
         prestasi_csv = ROOT_DIR / "data" / "topik3_prestasi_2022_simulasi.csv"
         prs_rows = []
         if prestasi_csv.is_file():
-            from data_pipeline import source_csv_rows
+            from backend.app.core.dataset_loader import source_csv_rows
             for row in source_csv_rows(prestasi_csv):
                     nim = str(row.get("nim") or "").strip().upper()
                     keg = str(row.get("nama_kegiatan") or "").strip()

@@ -7,7 +7,8 @@ with tempfile.TemporaryDirectory(prefix='uho-v76-') as tmp:
     os.environ['MONITOR_DB']=str(Path(tmp)/'test.db')
     os.environ['MONITOR_TEST_FIXTURES']='1'
     os.environ.pop('DATABASE_URL',None)
-    import app as portal,db
+    import app as portal
+    from backend.app.core import database as db
     from fastapi.testclient import TestClient
     from control_card import verification_token,KAJUR_NIP
     count=0

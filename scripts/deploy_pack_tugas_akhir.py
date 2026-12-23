@@ -59,7 +59,7 @@ def verify_deploy(verbose=True):
     milp_dict = json.loads((DATA_DIR / "jadwal_jumat_milp.json").read_text(encoding="utf-8"))
 
     # Verifikasi engine & store FastAPI
-    from db import connect
+    from backend.app.core.database import connect
     from topik1 import create_topik1_router
     from topik1.service import SLOT_UJIAN, UNIFORM_CAPACITY, ensure_pengajuan_table, store
 

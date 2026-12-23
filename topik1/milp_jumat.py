@@ -506,7 +506,7 @@ def main():
     import sys
     if "--operational" in sys.argv:
         sys.path.insert(0,str(root))
-        from db import DB,now
+        from backend.app.core.database import DB,now
         from topik1.service import store
         service=store()
         already={r['NIM'] for r in service.list_admin_jadwal()}

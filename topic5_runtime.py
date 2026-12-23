@@ -120,7 +120,7 @@ def _read_csv(filename: str, semester: str = DEFAULT_SEMESTER) -> list[dict]:
     path = resolve_data_file(filename, semester)
     if not path.is_file():
         return []
-    from data_pipeline import source_csv_rows
+    from backend.app.core.dataset_loader import source_csv_rows
     return source_csv_rows(path)
 
 

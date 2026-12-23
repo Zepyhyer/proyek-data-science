@@ -2,7 +2,7 @@
 import hashlib,json,re
 from datetime import date
 from collections import Counter
-from db import ROOT,stamp,student_rows,now
+from backend.app.core.database import ROOT,stamp,student_rows,now
 
 TOPIC_LINKS={
 1:('Tugas Akhir',{'admin':'ta-monitoring','kajur':'ta-monitoring','dosen':'ta-tugas-akhir','mahasiswa':'ta-status'}),
@@ -148,7 +148,7 @@ def assistant(q,u,c,rows,all_alerts,page,legacy,nav):
     for t,words in [(5,('edom','evaluasi dosen','umpan balik')), (4,('kemiripan','roadmap','tren topik','arsip ta')), (3,('minat','bakat','optimasi pa','bukti prestasi')), (1,('tugas akhir','ujian','penguji','pembimbing ta','judul ta','skripsi'))]:
         if f'topik {t}' in text or any(w in text for w in words):topic=t;break
     if 'topik 2' in text:
-        from react_contract import summary
+        from .portal_contract import summary
         r=summary(rows)
         return resp(f'{r["predicted"]} dari {r["total"]} mahasiswa dalam cakupan akun memiliki estimasi. {r["risk"]} memerlukan pendampingan.',[topic_link(2,u)])
     if topic:

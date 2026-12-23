@@ -10,11 +10,11 @@ def anonymize(value):
     return value
 
 def guard(req: Request):
-    from app import need
+    from backend.app.core.security import need
     return need(req,"mahasiswa","dosen","admin","kajur")
 
 def staff(req: Request):
-    from app import need
+    from backend.app.core.security import need
     return need(req,"dosen","admin","kajur")
 
 router = APIRouter(prefix="/topik4", dependencies=[Depends(guard)], tags=["Topik 4 - Tren & Kemiripan TA"])
@@ -79,11 +79,11 @@ def check_kemiripan(payload: SimilarityRequest, req: Request):
         top_k=payload.top_k,
     )
     # Without CSRF this endpoint remains a read-only calculation (legacy API).
-    from app import csrf,need
+    from backend.app.core.security import csrf,need
     import secrets
     if secrets.compare_digest(req.headers.get('x-csrf-token',''),csrf(req)):
-        from db import connect
-        from portal_services import record_title
+        from backend.app.core.database import connect
+        from backend.app.shared.alerts import record_title
         with connect() as c:record_title(c,need(req),result)
     return anonymize(result)
 

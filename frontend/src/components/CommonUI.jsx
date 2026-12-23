@@ -113,20 +113,20 @@ export class MotionNumber extends React.Component {
   }
 }
 
-export function MotionToggle({ app }) {
+export function MotionToggle({ app, compact = false }) {
   const enabled = app.state.motion && !app.state.reduced;
   return (
     <button
       type="button"
-      className="motion-toggle v61-toggle"
+      className={'motion-toggle v61-toggle' + (compact ? ' v8-motion-compact' : '')}
       aria-label={enabled ? 'Matikan animasi' : 'Aktifkan animasi'}
       aria-pressed={enabled}
       disabled={app.state.reduced}
-      title={app.state.reduced ? 'Animasi dimatikan oleh pengaturan aksesibilitas perangkat' : 'Aktifkan / matikan animasi'}
+      title={app.state.reduced ? 'Animasi dimatikan oleh pengaturan aksesibilitas perangkat' : (enabled ? 'Animasi UI aktif · Klik untuk kurangi' : 'Animasi UI nonaktif · Klik untuk aktifkan')}
       onClick={() => app.setState(st => ({ motion: !st.motion }), app.motion)}
     >
       <span aria-hidden="true">{enabled ? '✦' : '○'}</span>
-      <span className="motion-label">Animasi {enabled ? 'aktif' : 'nonaktif'}</span>
+      <span className="motion-label">{compact ? 'Animasi' : ('Animasi ' + (enabled ? 'aktif' : 'nonaktif'))}</span>
     </button>
   );
 }

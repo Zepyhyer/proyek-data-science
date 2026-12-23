@@ -27,7 +27,7 @@ import {
   Form,
   Paging,
 } from './components/CommonUI.jsx';
-import { Navigation } from './components/Navigation.jsx';
+import { Navigation, findNavGroup } from './components/Navigation.jsx';
 import { Login } from './features/auth/LoginPage.jsx';
 import {
   Predict,
@@ -568,17 +568,30 @@ class App extends React.Component {
       }
       return <><Login app={this} d={d} />{modalEl}{toastEl}{error && <div className="v6-toast">{error}</div>}</>;
     }
+    const role = d.u.role;
+    const roleShort = ROLE[role] || 'Pengguna';
+    const portalBadge = role === 'admin' ? 'Admin Prodi' : role === 'kajur' ? 'Super Admin' : (role === 'mahasiswa' && d.s?.NIM ? d.s.NIM : '');
+    const activeGroupTitle = findNavGroup(d.page, role);
+    const crumbPrefix = activeGroupTitle || ('Portal ' + roleShort);
+    const searchPlaceholder = role === 'mahasiswa'
+      ? 'Cari layanan atau tanya asisten…'
+      : role === 'dosen'
+        ? 'Cari NIM/nama mhs bimbingan atau tanya asisten…'
+        : 'Cari NIM/nama mahasiswa atau tanya asisten…';
     return (
       <>
         <a className="v71-skip" href="#main-content">Lewati ke konten utama</a>
         <div className={'app-shell ' + (collapsed ? 'collapsed ' : '') + (mobile ? 'mobile-open' : '')}>
           <aside className="sidebar" id="sidebar">
             <a href="/dashboard"><Brand /></a>
-            <div className="portal-label"><Icon name="home" />Portal {ROLE[d.u.role]}</div>
+            <div className={'portal-label v8-portal-badge role-' + role}>
+              <span className="v8-portal-left"><Icon name="home" /><span>Portal {roleShort}</span></span>
+              {portalBadge && <span className="v8-portal-pill">{portalBadge}</span>}
+            </div>
             <Navigation d={d} />
             <div className="sidebar-bottom">
-              <a className="help-panel" href="/panduan"><Icon name="info" /><span>Panduan penggunaan →</span></a>
-              <Form app={this} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" />Keluar</button></Form>
+              <a className="help-panel" href="/panduan"><Icon name="info" /><span>Panduan penggunaan</span><Icon name="arrow" /></a>
+              <Form app={this} d={d} action="/logout"><button className="nav-link logout"><Icon name="logout" /><span>Keluar</span></button></Form>
             </div>
           </aside>
           <div className="main-shell">
@@ -592,7 +605,7 @@ class App extends React.Component {
               >
                 <Icon name="menu" />
               </button>
-              <span className="crumb">Portal {ROLE[d.u.role]} / <b>{d.title}</b></span>
+              <span className="crumb"><span className="v8-crumb-root">{crumbPrefix}</span><span className="v8-crumb-sep" aria-hidden="true">/</span><b>{d.title}</b></span>
               <div className="top-actions">
                 <form
                   className="global-search"
@@ -601,26 +614,28 @@ class App extends React.Component {
                     const q = String(new FormData(e.currentTarget).get('q') || '').trim();
                     e.currentTarget.reset();
                     if (!q) return;
-                    const nimM = q.match(/\b(e1e1\d{5})\b/i);
-                    if (nimM) { this.go('/detail/' + nimM[1].toUpperCase()); return; }
-                    if (['admin', 'dosen', 'kajur'].includes(d.u.role) && !/^(bagaimana|ringkasan|status|hasil|prediksi|estimasi|apa|kapan|jadwal|peringatan)/i.test(q) && q.split(/\s+/).length <= 3 && !/\?$/.test(q)) {
-                      this.go(url('/mahasiswa', { q }));
-                      return;
+                    if (role !== 'mahasiswa') {
+                      const nimM = q.match(/\b(e1e1\d{5})\b/i);
+                      if (nimM) { this.go('/detail/' + nimM[1].toUpperCase()); return; }
+                      if (!/^(bagaimana|ringkasan|status|hasil|prediksi|estimasi|apa|kapan|jadwal|peringatan)/i.test(q) && q.split(/\s+/).length <= 3 && !/\?$/.test(q)) {
+                        this.go(url('/mahasiswa', { q }));
+                        return;
+                      }
                     }
                     this.ask(q);
                   }}
                 >
-                  <input required name="q" maxLength="300" placeholder="Cari NIM/nama atau tanya asisten…" aria-label="Cari mahasiswa atau tanya TI Assistant" />
-                  <button className="icon-button"><Icon name="search" /></button>
+                  <input required name="q" maxLength="300" placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
+                  <button className="icon-button" aria-label="Kirim pencarian"><Icon name="search" /></button>
                 </form>
-                <a className="bell" href="/notifikasi" aria-label="Notifikasi">
+                <a className="bell" href="/notifikasi" aria-label="Notifikasi" title={d.unread > 0 ? d.unread + ' peringatan butuh tindak lanjut' : 'Pusat notifikasi'}>
                   <Icon name="bell" />
                   {d.unread > 0 && <sup>{d.unread > 99 ? '99+' : d.unread}</sup>}
                 </a>
-                <MotionToggle app={this} />
-                <a className="v7-profile-link" href="/pengaturan">
-                  <span className="v7-avatar">{(d.display_name || ROLE[d.u.role]).charAt(0).toUpperCase()}</span>
-                  <span className="profile-name">{d.display_name}<small>{ROLE[d.u.role]}</small></span>
+                <MotionToggle app={this} compact />
+                <a className="v7-profile-link" href="/pengaturan" title={'Profil & Pengaturan Akun (' + roleShort + ')'}>
+                  <span className="v7-avatar">{(d.display_name || roleShort).charAt(0).toUpperCase()}</span>
+                  <span className="profile-name">{d.display_name}<small>{roleShort}</small></span>
                 </a>
               </div>
             </header>

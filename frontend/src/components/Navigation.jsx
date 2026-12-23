@@ -1,17 +1,31 @@
 import React from 'react';
 import { Icon } from './CommonUI.jsx';
 
+export const NAV_GROUPS = [
+  ['Akademik & Bimbingan', 'cap', ['mahasiswa', 'dosen', 'optimasi-pa', 'pa', 'monitoring', 'prediksi', 'bimbingan', 'konfirmasi', 'prestasi']],
+  ['Minat & Prestasi', 'target', ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'minat-simulasi']],
+  ['Tugas Akhir & Riset', 'book', ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban', 'cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
+  ['Evaluasi Dosen (EDOM)', 'chart', ['edom-isi', 'edom-saya', 'edom-kelola', 'edom']],
+  ['Administrasi', 'settings', ['laporan', 'pengguna', 'audit', 'audit-model', 'pengaturan']],
+];
+
+export function groupDisplayTitle(title, role) {
+  if (title === 'Administrasi') {
+    if (role === 'mahasiswa') return 'Akun & Pengaturan';
+    if (role === 'dosen') return 'Laporan & Akun';
+  }
+  return title;
+}
+
+export function findNavGroup(page, role) {
+  const hit = NAV_GROUPS.find(([, , keys]) => keys.includes(page));
+  return hit ? groupDisplayTitle(hit[0], role) : '';
+}
+
 export function Navigation({ d }) {
   const pinned = ['dashboard', 'peringatan', 'profil'];
-  const groups = [
-    ['Akademik & Bimbingan', ['mahasiswa', 'dosen', 'optimasi-pa', 'pa', 'monitoring', 'prediksi', 'bimbingan', 'konfirmasi', 'prestasi'], ['mahasiswa', 'dosen', 'pa', 'monitoring', 'bimbingan', 'prestasi']],
-    ['Minat & Prestasi', ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'minat-simulasi'], ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail']],
-    ['Tugas Akhir & Riset', ['cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban', 'dosen-penguji', 'arsip-ta'], ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-jadwal', 'cek-kemiripan']],
-    ['Evaluasi Dosen (EDOM)', ['edom-isi', 'edom-saya', 'edom-kelola', 'edom'], ['edom-isi', 'edom-saya', 'edom-kelola', 'edom']],
-    ['Administrasi', ['laporan', 'pengguna', 'audit', 'audit-model', 'pengaturan'], ['laporan', 'pengguna', 'audit', 'audit-model', 'pengaturan']],
-  ];
   const navMap = Object.fromEntries((d.nav || []).map(x => [x[0], x]));
-  const activeGroup = (groups.find(([, allKeys]) => allKeys.includes(d.page)) || [])[0] || '';
+  const activeGroup = (NAV_GROUPS.find(([, , allKeys]) => allKeys.includes(d.page)) || [])[0] || '';
   const [openGroup, setOpenGroup] = React.useState(activeGroup);
   React.useEffect(() => { if (activeGroup) setOpenGroup(activeGroup); }, [activeGroup]);
   const pinnedLinks = pinned.map(k => navMap[k]).filter(Boolean);
@@ -29,20 +43,37 @@ export function Navigation({ d }) {
           </a>
         ))}
       </div>
-      {groups.map(([title, allKeys, visibleKeys]) => {
+      <div className="v8-nav-divider" aria-hidden="true" />
+      {NAV_GROUPS.map(([title, groupIcon, allKeys]) => {
         const shownKeys = d.u.role === 'mahasiswa'
-          ? visibleKeys.filter(k => k !== 'prestasi')
-          : visibleKeys.filter(k => k !== 'monitoring' && (!['admin', 'kajur'].includes(d.u.role) || k !== 'prestasi'));
+          ? allKeys.filter(k => k !== 'prestasi')
+          : allKeys.filter(k => k !== 'monitoring' && (!['admin', 'kajur'].includes(d.u.role) || k !== 'prestasi'));
         const links = shownKeys.map(k => navMap[k]).filter(Boolean);
         if (!links.length) return null;
-        const displayTitle = title === 'Administrasi' && d.u.role === 'mahasiswa' ? 'Akun & Pengaturan' : title;
+        const displayTitle = groupDisplayTitle(title, d.u.role);
+        const hasShortcuts = title === 'Evaluasi Dosen (EDOM)' && edomShortcuts.length > 0;
+        const activeTab = d.query?.tab || 'ringkasan';
+
+        // Single-item topic groups for a role render directly as a clean link instead of an unnecessary 1-item dropdown.
+        if (links.length === 1 && !hasShortcuts) {
+          const [p, l, ic] = links[0];
+          const isAct = d.page === p;
+          return (
+            <div className="v71-nav-group" key={title}>
+              <a className={'nav-link ' + (isAct ? 'active' : '')} href={'/' + p} aria-current={isAct ? 'page' : undefined}>
+                <Icon name={ic || groupIcon} />
+                <span>{l}</span>
+              </a>
+            </div>
+          );
+        }
+
         const open = openGroup === title;
         const hasActive = allKeys.includes(d.page);
-        const activeTab = d.query?.tab || 'ringkasan';
         return (
           <div className={'v71-nav-group v71-nav-dropdown' + (open ? ' open' : '') + (hasActive ? ' has-active' : '')} key={title}>
             <button type="button" className={'nav-label nav-group-toggle' + (open ? ' open' : '')} aria-expanded={open} onClick={() => setOpenGroup(open ? '' : title)}>
-              <span>{displayTitle}</span>
+              <span className="v8-group-title"><Icon name={groupIcon} /><span>{displayTitle}</span></span>
               <span className="nav-chevron">{open ? '▾' : '▸'}</span>
             </button>
             {open && (

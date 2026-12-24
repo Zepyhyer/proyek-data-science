@@ -446,7 +446,7 @@ export function ManualPredict({ app, d }) {
           {isStudent && <><input type="hidden" name="nim" value={nim} /><p><b>{selected.Nama_Mahasiswa}</b> · {selected.NIM}</p></>}
           {!isStudent && mode === 'student' && (
             <div className="v75-form-grid">
-              <label>Cari nama / NIM<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Ketik nama atau NIM" /></label>
+              <label>Cari nama / NIM<input type="search" name="manual_student_q" value={query} onChange={e => setQuery(e.target.value)} placeholder="Ketik nama atau NIM" /></label>
               <label>
                 Mahasiswa
                 <select name="nim" required value={nim} onChange={e => setNim(e.target.value)}>
@@ -461,7 +461,7 @@ export function ManualPredict({ app, d }) {
             <label>
               Angkatan
               {mode === 'student' ? (
-                <><input readOnly value={selected?.Angkatan || ''} /><input type="hidden" name="angkatan" value={selected?.Angkatan || ''} /></>
+                <><input name="manual_angkatan_preview" readOnly value={selected?.Angkatan || ''} /><input type="hidden" name="angkatan" value={selected?.Angkatan || ''} /></>
               ) : (
                 <Select name="angkatan" options={d.years || [2022, 2023, 2024, 2025, 2026]} value={s?.Angkatan || 2024} />
               )}

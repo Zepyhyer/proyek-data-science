@@ -93,7 +93,7 @@ async def account_gate(req: Request, call_next):
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=keyfile.read_text(),
+    secret_key=os.getenv("MONITOR_SESSION_SECRET", "").strip() or keyfile.read_text(),
     same_site="lax",
     https_only=os.getenv("MONITOR_HTTPS") == "1",
     max_age=8 * 3600,

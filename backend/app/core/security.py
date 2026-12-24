@@ -57,7 +57,7 @@ def local_allowed(req: Request, strict: bool = False) -> bool:
         req.headers.get(k)
         for k in ("x-forwarded-host", "x-forwarded-for", "cf-connecting-ip", "cf-ray")
     )
-    if strict:
+    if strict or os.environ.get("MONITOR_PRODUCTION") == "1":
         return (
             loopback
             and req.client is not None

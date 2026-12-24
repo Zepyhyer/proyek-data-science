@@ -558,6 +558,7 @@ export function Jadwal({app, d, ui, role}) {
                   <label>
                     Mahasiswa (Pembimbing &amp; Penguji lengkap)
                     <select
+                      name="jadwal_kandidat"
                       value={cand?.cid || ''}
                       onChange={e => {
                         const next = cands.find(c => c.cid === e.target.value);
@@ -575,7 +576,7 @@ export function Jadwal({app, d, ui, role}) {
                   </label>
                   <label>
                     Jenis ujian
-                    <select value={jenisUjian} onChange={e => setJenisUjian(e.target.value)}>
+                    <select name="jadwal_jenis" value={jenisUjian} onChange={e => setJenisUjian(e.target.value)}>
                       {(data.jenis_list || ['Proposal', 'Hasil', 'Skripsi', 'Tugas Akhir', 'Sidang']).map(jn => (
                         <option value={jn} key={jn}>
                           {jn}
@@ -600,6 +601,7 @@ export function Jadwal({app, d, ui, role}) {
                       )}
                     </span>
                     <input
+                      name="jadwal_tanggal"
                       type="date"
                       value={tgl}
                       onChange={e => {
@@ -611,6 +613,7 @@ export function Jadwal({app, d, ui, role}) {
                   <label>
                     Sesi waktu resmi (Jumat)
                     <select
+                      name="jadwal_jam"
                       value={jam}
                       onChange={e => {
                         setJam(e.target.value);
@@ -627,6 +630,7 @@ export function Jadwal({app, d, ui, role}) {
                   <label>
                     Ruangan (4 ruang paralel)
                     <select
+                      name="jadwal_ruang"
                       value={ruang}
                       onChange={e => {
                         setRuang(e.target.value);
@@ -802,6 +806,7 @@ export function Jadwal({app, d, ui, role}) {
                       <div className="v71-search-input">
                         <ui.Icon name="search" />
                         <input
+                          name="jadwal_q"
                           value={q}
                           onChange={e => {
                             setQ(e.target.value);
@@ -814,6 +819,7 @@ export function Jadwal({app, d, ui, role}) {
                     </label>
                     {isDosen && (
                       <select
+                        name="jadwal_peran"
                         value={fPeran}
                         onChange={e => {
                           setFPeran(e.target.value);
@@ -827,6 +833,7 @@ export function Jadwal({app, d, ui, role}) {
                       </select>
                     )}
                     <select
+                      name="jadwal_sesi"
                       value={fSesi}
                       onChange={e => {
                         setFSesi(e.target.value);
@@ -840,6 +847,7 @@ export function Jadwal({app, d, ui, role}) {
                       <option value="Sore">Sore (15:30 - 17:30)</option>
                     </select>
                     <select
+                      name="jadwal_filter_ruang"
                       value={fRuang}
                       onChange={e => {
                         setFRuang(e.target.value);
@@ -853,6 +861,7 @@ export function Jadwal({app, d, ui, role}) {
                       ))}
                     </select>
                     <select
+                      name="jadwal_filter_jenis"
                       value={fJenis}
                       onChange={e => {
                         setFJenis(e.target.value);
@@ -1154,6 +1163,7 @@ export function Beban({ui, role}) {
                   <div className="v71-search-input">
                     <ui.Icon name="search" />
                     <input
+                      name="beban_q"
                       value={q}
                       onChange={e => setQ(e.target.value)}
                       placeholder="Nama dosen atau kata kunci keahlian…"
@@ -1161,13 +1171,13 @@ export function Beban({ui, role}) {
                     />
                   </div>
                 </label>
-                <select value={statusF} onChange={e => setStatusF(e.target.value)} aria-label="Status dosen">
+                <select name="beban_status" value={statusF} onChange={e => setStatusF(e.target.value)} aria-label="Status dosen">
                   <option value="">Semua status dosen</option>
                   {unique(data.profiles, 'Status').map(s => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
-                <select value={kbkF} onChange={e => setKbkF(e.target.value)} aria-label="KBK">
+                <select name="beban_kbk" value={kbkF} onChange={e => setKbkF(e.target.value)} aria-label="KBK">
                   <option value="">Semua KBK</option>
                   {unique(data.profiles, 'KBK').map(k => (
                     <option key={k} value={k}>
@@ -1175,7 +1185,7 @@ export function Beban({ui, role}) {
                     </option>
                   ))}
                 </select>
-                <select value={kuotaF} onChange={e => setKuotaF(e.target.value)} aria-label="Status kuota">
+                <select name="beban_kuota" value={kuotaF} onChange={e => setKuotaF(e.target.value)} aria-label="Status kuota">
                   <option value="">Semua status kuota</option>
                   <option value="over">Status OVER ({overCount})</option>
                   <option value="aman">Dalam batas ({data.profiles.length - overCount})</option>
@@ -1258,7 +1268,7 @@ export function Beban({ui, role}) {
                 sub={'Slot mengajar ' + selName + '. Dipakai oleh sistem untuk menghindari bentrok jadwal ujian.'}
                 action={
                   role === 'admin' ? (
-                    <select value={sel} onChange={e => setPick(e.target.value)} aria-label="Pilih dosen">
+                    <select name="beban_ajar_dosen" value={sel} onChange={e => setPick(e.target.value)} aria-label="Pilih dosen">
                       {busyKeys.map(k => (
                         <option key={k} value={k}>
                           {data.profiles.find(p => p.key === k)?.Dosen || k}

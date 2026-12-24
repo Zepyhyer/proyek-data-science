@@ -381,7 +381,7 @@ export function OptimasiPaView({ app, d, ui }) {
         <F app={app} d={d} action="/optimasi-pa" method="get" cls="filterbar v71-filters">
           <label className="v71-search-field">
             <span>Cari cepat NIM / nama</span>
-            <input type="search" value={paQ} onChange={e => setPaQ(e.target.value)} placeholder="Ketik NIM atau nama untuk menyaring daftar..." />
+            <input type="search" name="pa_student_q" value={paQ} onChange={e => setPaQ(e.target.value)} placeholder="Ketik NIM atau nama untuk menyaring daftar..." />
           </label>
           <label>
             <span>Pilih mahasiswa aktif</span>

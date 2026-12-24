@@ -89,6 +89,7 @@ export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf 
             <label htmlFor="t5-up-tahun">Tahun Akademik (4 digit)</label>
             <input
               id="t5-up-tahun"
+              name="tahun"
               type="text"
               inputMode="numeric"
               maxLength={4}
@@ -102,6 +103,7 @@ export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf 
             <label htmlFor="t5-up-periode">Periode Semester</label>
             <select
               id="t5-up-periode"
+              name="periode"
               value={periode}
               onChange={(e) => setPeriode(e.target.value)}
             >
@@ -110,7 +112,7 @@ export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf 
             </select>
           </div>
           <div className="t5-upload-field">
-            <label>Kode Semester Tujuan</label>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>Kode Semester Tujuan</span>
             <div className="t5-upload-preview">
               <b>{previewCode}</b>
               <span>{previewLabel}</span>
@@ -124,6 +126,7 @@ export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf 
           </label>
           <input
             id="t5-up-files"
+            name="files"
             type="file"
             multiple
             accept=".csv,.xlsx"

@@ -223,6 +223,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
             <div className="v71-search-input">
               <T5Icon name="search" />
               <input
+                name="kelas_q"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Contoh: Deep Learning, EEA61012, Isnawaty..."
@@ -230,7 +231,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
               />
             </div>
           </label>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status ujian">
+          <select name="kelas_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status ujian">
             <option value="all">Semua status kelas</option>
             <option value="uts_yes">Sudah UTS</option>
             <option value="uts_no">Belum UTS</option>
@@ -239,7 +240,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
             <option value="zero">Pertemuan kosong / 0</option>
             <option value="nomethod">Metode belum diisi</option>
           </select>
-          <select value={metodeFilter} onChange={(e) => setMetodeFilter(e.target.value)} aria-label="Filter metode ujian">
+          <select name="kelas_metode" value={metodeFilter} onChange={(e) => setMetodeFilter(e.target.value)} aria-label="Filter metode ujian">
             <option value="all">Semua metode</option>
             {metodeOpts.map((m) => (
               <option key={m} value={m}>
@@ -576,6 +577,7 @@ export function DosenActivityView({ edom }) {
             <div className="v71-search-input">
               <T5Icon name="search" />
               <input
+                name="dosen_q"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Contoh: Rizal, Isnawaty, Deep Learning..."
@@ -583,12 +585,12 @@ export function DosenActivityView({ edom }) {
               />
             </div>
           </label>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
+          <select name="dosen_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
             <option value="all">Semua status ({dosenAll.length})</option>
             <option value="memadai">Memadai (n≥5)</option>
             <option value="indikatif">Indikatif (n&lt;5)</option>
           </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
+          <select name="dosen_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
             <option value="skor">Skor terbaik (Memadai n≥5 dulu)</option>
             <option value="aktif">Paling aktif (MK &amp; isian)</option>
             <option value="pertemuan">Total pertemuan terbanyak</option>
@@ -832,6 +834,7 @@ export function MataKuliahKelasView({ edom }) {
           <div className="v71-search-input">
             <T5Icon name="search" />
             <input
+              name="mk_q"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={mode === 'mk' ? 'Contoh: Machine Learning, Metode Riset...' : 'Contoh: Cloud Computing, Sutardi...'}
@@ -839,12 +842,12 @@ export function MataKuliahKelasView({ edom }) {
             />
           </div>
         </label>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
+        <select name="mk_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
           <option value="all">Semua status</option>
           <option value="memadai">Memadai (n≥5)</option>
           <option value="indikatif">Indikatif (n&lt;5)</option>
         </select>
-        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan mata kuliah">
+        <select name="mk_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan mata kuliah">
           <option value="isian">Isian terbanyak</option>
           <option value="high">Skor tertinggi</option>
           <option value="low">Skor terendah</option>

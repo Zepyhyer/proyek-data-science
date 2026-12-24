@@ -194,6 +194,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
           </label>
           <select
             id="t5-sem-select"
+            name="semester"
             value={sem}
             onChange={(e) => onSemesterChange && onSemesterChange(e.target.value)}
           >
@@ -519,6 +520,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
               <div className="v71-search-input">
                 <T5Icon name="search" />
                 <input
+                  name="aspect_q"
                   value={aspectQ}
                   onChange={(e) => setAspectQ(e.target.value)}
                   placeholder="Contoh: Q6, tugas, ujian, RPS..."
@@ -526,7 +528,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                 />
               </div>
             </label>
-            <select value={aspectSort} onChange={(e) => setAspectSort(e.target.value)} aria-label="Urutkan aspek">
+            <select name="aspect_sort" value={aspectSort} onChange={(e) => setAspectSort(e.target.value)} aria-label="Urutkan aspek">
               <option value="code">Urut butir Q1–Q15</option>
               <option value="rank">Urut peringkat skor</option>
               <option value="high">Skor tertinggi</option>
@@ -627,6 +629,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                 <div className="v71-search-input">
                   <T5Icon name="search" />
                   <input
+                    name="comment_q"
                     value={commentQ}
                     onChange={(e) => setCommentQ(e.target.value)}
                     placeholder="Contoh: deep learning, tugas, mudah dipahami..."
@@ -635,6 +638,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                 </div>
               </label>
               <select
+                name="cluster_filter"
                 value={selectedCluster === null ? '' : String(selectedCluster)}
                 onChange={(e) => setSelectedCluster(e.target.value === '' ? null : Number(e.target.value))}
                 aria-label="Filter klaster topik"

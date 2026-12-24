@@ -767,7 +767,7 @@ class App extends React.Component {
               {assistantSuggestions(d).map(q => <button className="btn soft small" key={q} onClick={() => this.ask(q)}>{q}</button>)}
             </div>
             <form className="filterbar" onSubmit={e => { e.preventDefault(); this.ask(this.state.q); }}>
-              <input aria-label="Pertanyaan akademik" maxLength="300" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan informasi akademik…" />
+              <input name="assistant_q" aria-label="Pertanyaan akademik" maxLength="300" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan informasi akademik…" />
               <button className="btn primary" aria-label="Kirim pertanyaan" disabled={this.state.aiBusy}><Icon name="arrow" /></button>
             </form>
             <small className="v71-ai-disclaimer">Asisten informasi terpadu · Sesuai hak akses akun</small>

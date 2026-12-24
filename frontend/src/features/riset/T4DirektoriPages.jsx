@@ -46,6 +46,7 @@ export function T4DosenPage() {
         title={`Daftar Dosen &amp; Penguji (${data.items?.length || 0})`}
         action={
           <input
+            name="dosen_search"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -126,6 +127,7 @@ export function T4ArsipPage() {
               </button>
             ))}
             <input
+              name="arsip_q"
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}

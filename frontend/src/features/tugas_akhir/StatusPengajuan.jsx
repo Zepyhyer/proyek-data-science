@@ -569,6 +569,7 @@ export function PengajuanJudul({app, d, ui}) {
                     Abstrak / ringkasan rencana penelitian <span className="muted">(opsional)</span>
                   </span>
                   <textarea
+                    name="abstrak"
                     rows={4}
                     maxLength={5000}
                     placeholder="Jelaskan singkat latar belakang, metode, dan data yang direncanakan."
@@ -581,7 +582,7 @@ export function PengajuanJudul({app, d, ui}) {
                   <span>
                     Kelompok bidang keahlian (KBK) <span className="muted">(opsional)</span>
                   </span>
-                  <select value={kbk} onChange={e => setKbk(e.target.value)}>
+                  <select name="kbk" value={kbk} onChange={e => setKbk(e.target.value)}>
                     <option value="">Biarkan sistem mendeteksi otomatis dari judul</option>
                     {(data.kbk || []).map(k => (
                       <option key={k} value={k}>
@@ -988,6 +989,7 @@ export function TugasAkhirDosen({d, ui}) {
                     <div className="v71-search-input">
                       <ui.Icon name="search" />
                       <input
+                        name="ta_dosen_q"
                         value={q}
                         onChange={e => {
                           setQ(e.target.value);
@@ -999,6 +1001,7 @@ export function TugasAkhirDosen({d, ui}) {
                     </div>
                   </label>
                   <select
+                    name="ta_dosen_peran"
                     value={peranF}
                     onChange={e => {
                       setPeranF(e.target.value);
@@ -1012,6 +1015,7 @@ export function TugasAkhirDosen({d, ui}) {
                     <option value="Penguji">Penguji ({num(s.total_penguji_tercatat)})</option>
                   </select>
                   <select
+                    name="ta_dosen_status"
                     value={aktifF}
                     onChange={e => {
                       setAktifF(e.target.value);

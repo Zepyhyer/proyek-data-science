@@ -158,6 +158,7 @@ export function T4KemiripanPage({initialTitle="",csrf="",role=""}) {
           <label>
             Rencana Judul Tugas Akhir *
             <input
+              name="judul"
               type="text"
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
@@ -168,6 +169,7 @@ export function T4KemiripanPage({initialTitle="",csrf="",role=""}) {
           <label>
             Abstrak / Ringkasan Singkat (Opsional)
             <textarea
+              name="abstrak"
               rows="3"
               value={abstrak}
               onChange={(e) => setAbstrak(e.target.value)}
@@ -176,7 +178,7 @@ export function T4KemiripanPage({initialTitle="",csrf="",role=""}) {
           </label>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
             <div className="portal-similarity-actions">
-              <select value={topK} onChange={(e) => setTopK(Number(e.target.value))} aria-label="Jumlah pembanding">
+              <select name="top_k" value={topK} onChange={(e) => setTopK(Number(e.target.value))} aria-label="Jumlah pembanding">
                 <option value={5}>5 pembanding</option>
                 <option value={10}>10 pembanding</option>
                 <option value={15}>15 pembanding</option>

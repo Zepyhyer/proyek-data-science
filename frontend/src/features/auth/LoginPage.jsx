@@ -39,7 +39,7 @@ export function Login({ app, d }) {
             <input type="hidden" name="next" value={d.next_url || ''} />
             {!kajur && (
               <>
-                <label>Masuk sebagai</label>
+                <span className="v71-field-title" style={{ fontWeight: 600, fontSize: 13 }}>Masuk sebagai</span>
                 <div className="role-choice">
                   {['dosen', 'mahasiswa', 'admin'].map(r => (
                     <button

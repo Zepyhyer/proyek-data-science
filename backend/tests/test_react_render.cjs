@@ -39,6 +39,10 @@ for(const {path:p,d} of data){
       const allowed=new Set([...(d.nav||[]).map(([k])=>'/'+k),'/dashboard','/notifikasi','/pa','/panduan','/export']);
       const staffRole=['admin','kajur','dosen'].includes(d.u.role);
       for(const chunk of [html,navHtml]){
+        for(const m of chunk.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/g)){
+          const [full,attrs,body]=m;
+          assert(/for="/.test(attrs)||/<(input|select|textarea)\b/.test(body),`Orphan <label> rendered on page "${d.page}" for role "${d.u.role}": ${full}`);
+        }
         for(const m of chunk.matchAll(/href="(\/[^"#?]*)/g)){
           const target=m[1];
           const ok=allowed.has(target)

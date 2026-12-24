@@ -27,7 +27,8 @@ Portal berbasis peran untuk Mahasiswa, Dosen, Admin Prodi, dan Ketua Jurusan.
 2. Jika frontend diubah, buka folder `frontend/`, lalu jalankan `npm run build`.
 
 ## Cara Menguji
-1. Jalankan `UJI_WINDOWS.bat` untuk menjalankan seluruh 12 suite (11 tes Python termasuk `test_ux_v8.py` dan render React `test_react_render.cjs`).
+1. Jalankan `UJI_WINDOWS.bat` untuk menjalankan seluruh 13 suite (12 tes Python termasuk `test_ux_v8.py` & `test_production_postgres.py`, render React `test_react_render.cjs`, dan `npm run lint`).
+2. Untuk deploy server & PostgreSQL, lihat [DEPLOY_POSTGRESQL.md](docs/DEPLOY_POSTGRESQL.md) dan [.env.example](.env.example).
 
 ## Struktur Folder
 

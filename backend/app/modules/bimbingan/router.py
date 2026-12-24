@@ -1,6 +1,7 @@
 """FastAPI routes for Modul Bimbingan: jadwal, konfirmasi 4 sesi, PDF kartu kontrol, dan PA."""
 from datetime import datetime, timedelta
 from html import escape
+import os
 import re
 import secrets
 
@@ -116,6 +117,8 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
             else:
                 raise HTTPException(409, "Perubahan status ini tidak diizinkan.")
             early_demo = state == "Selesai" and cur_now < datetime.fromisoformat(r["end_at"])
+            if early_demo and (os.getenv("MONITOR_PRODUCTION") == "1" or os.getenv("MONITOR_ALLOW_EARLY_DEMO") == "0"):
+                raise HTTPException(400, "Sesi bimbingan hanya dapat ditandai selesai setelah jadwal berakhir.")
             c.execute(
                 "UPDATE mentoring SET state=?,response=?,completed_at=?,completed_date=? WHERE id=?",
                 (

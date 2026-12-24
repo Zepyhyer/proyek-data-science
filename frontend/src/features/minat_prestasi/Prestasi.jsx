@@ -58,8 +58,8 @@ export class Topic3StudentPrestasi extends React.Component{
    <Card title="Lapor Prestasi" sub="Lengkapi data prestasi beserta berkas pendukung. Prestasi saat kuliah semester 1–4 yang terverifikasi Kajur ikut memperbarui prediksi kelulusan.">
     <Form app={app} d={d} action="/prestasi-bukti/lapor" multipart={true} cls="form-stack">
      <div className="v71-form-grid">
-      <label>Nama Mahasiswa<input readOnly value={t3.nama||''}/></label>
-      <label>NIM<input readOnly value={t3.nim||''}/></label>
+      <label>Nama Mahasiswa<input name="student_name" readOnly value={t3.nama||''}/></label>
+      <label>NIM<input name="student_nim" readOnly value={t3.nim||''}/></label>
       <label>No. HP / WhatsApp<input name="no_hp" required defaultValue={t3.minat?.no_hp||''} placeholder="Nomor WhatsApp"/></label>
       <label>Jenjang Prestasi<select name="jenjang_prestasi" value={this.state.jenjang} onChange={e=>this.setState({jenjang:e.target.value})}><option value="Saat Kuliah">Saat Kuliah</option><option value="Saat SMA">Saat SMA</option></select></label>
       <label>Semester saat kejadian{isSma?<><input type="number" name="semester" value="0" readOnly/><small>Prestasi SMA otomatis tercatat sebagai semester 0.</small></>:<input name="semester" type="number" min="1" max="20" defaultValue="1" required/>}</label>

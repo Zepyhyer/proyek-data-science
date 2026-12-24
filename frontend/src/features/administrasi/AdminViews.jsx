@@ -59,8 +59,8 @@ export function CredentialResult({ d }) {
           : 'Akun berhasil dibuat.'} Sampaikan kredensial secara privat.
       </div>
       <div className="form-stack">
-        <label>Username<input readOnly value={d.generated.login} onFocus={e => e.target.select()} /></label>
-        <label>Password sementara<input readOnly value={d.generated.password} onFocus={e => e.target.select()} /></label>
+        <label>Username<input name="generated_login" readOnly value={d.generated.login} onFocus={e => e.target.select()} /></label>
+        <label>Password sementara<input name="generated_password" readOnly value={d.generated.password} onFocus={e => e.target.select()} /></label>
         <div className="v76-mode">
           <button type="button" className="btn primary" onClick={copy}>Salin username &amp; password</button>
           <a href="/pengguna" className="btn soft">Kembali</a>

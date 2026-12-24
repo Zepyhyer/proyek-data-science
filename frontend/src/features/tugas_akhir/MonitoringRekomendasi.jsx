@@ -357,6 +357,7 @@ export function Rekomendasi({d, ui}) {
                       <label className="t1-field">
                         <span>Pembimbing 1 (Utama)</span>
                         <select
+                          name="edit_p1"
                           value={editForm.p1}
                           onChange={e => {
                             const v = e.target.value;
@@ -382,6 +383,7 @@ export function Rekomendasi({d, ui}) {
                       <label className="t1-field">
                         <span>Pembimbing 2 (Pendamping)</span>
                         <select
+                          name="edit_p2"
                           value={editForm.p2}
                           onChange={e => {
                             const v = e.target.value;
@@ -412,7 +414,7 @@ export function Rekomendasi({d, ui}) {
                         return (
                           <label className="t1-field" key={idx}>
                             <span>Penguji {idx + 1}</span>
-                            <select value={curVal} onChange={e => setEditPengujiSlot(idx, e.target.value)}>
+                            <select name={'edit_penguji_' + (idx + 1)} value={curVal} onChange={e => setEditPengujiSlot(idx, e.target.value)}>
                               <option value="">(Kosongkan)</option>
                               {profiles
                                 .filter(p => !taken.has(p.key))
@@ -432,6 +434,7 @@ export function Rekomendasi({d, ui}) {
                         Catatan untuk mahasiswa <span className="muted">(opsional)</span>
                       </span>
                       <input
+                        name="edit_catatan"
                         type="text"
                         maxLength={1000}
                         value={editForm.catatan}
@@ -594,6 +597,7 @@ export function Rekomendasi({d, ui}) {
                   <div className="v71-search-input">
                     <ui.Icon name="search" />
                     <input
+                      name="sub_q"
                       value={qSub}
                       onChange={e => {
                         setQSub(e.target.value);
@@ -605,6 +609,7 @@ export function Rekomendasi({d, ui}) {
                   </div>
                 </label>
                 <select
+                  name="sub_filter"
                   value={subFilter}
                   onChange={e => {
                     setSubFilter(e.target.value);
@@ -618,6 +623,7 @@ export function Rekomendasi({d, ui}) {
                   <option value="Ditolak">Ditolak Prodi ({rejectCount})</option>
                 </select>
                 <select
+                  name="sub_kbk"
                   value={kbkSub}
                   onChange={e => {
                     setKbkSub(e.target.value);
@@ -989,6 +995,7 @@ export function Monitoring({d, ui, role}) {
                   <div className="v71-search-input">
                     <ui.Icon name="search" />
                     <input
+                      name="mon_q"
                       value={f.q}
                       onChange={e => set('q', e.target.value)}
                       placeholder="Nama, NIM, nomor HP, atau pembimbing…"
@@ -996,19 +1003,19 @@ export function Monitoring({d, ui, role}) {
                     />
                   </div>
                 </label>
-                <select value={f.kategori} onChange={e => set('kategori', e.target.value)} aria-label="Status durasi">
+                <select name="mon_kategori" value={f.kategori} onChange={e => set('kategori', e.target.value)} aria-label="Status durasi">
                   <option value="">Semua status durasi</option>
                   {unique(allRows, 'kategori').map(x => (
                     <option key={x}>{x}</option>
                   ))}
                 </select>
-                <select value={f.tahap} onChange={e => set('tahap', e.target.value)} aria-label="Tahap">
+                <select name="mon_tahap" value={f.tahap} onChange={e => set('tahap', e.target.value)} aria-label="Tahap">
                   <option value="">Semua tahap</option>
                   {unique(allRows, 'tahap').map(x => (
                     <option key={x}>{x}</option>
                   ))}
                 </select>
-                <select value={f.angkatan} onChange={e => set('angkatan', e.target.value)} aria-label="Angkatan">
+                <select name="mon_angkatan" value={f.angkatan} onChange={e => set('angkatan', e.target.value)} aria-label="Angkatan">
                   <option value="">Semua angkatan</option>
                   {data.angkatan.map(a => (
                     <option key={a}>{a}</option>
@@ -1041,6 +1048,7 @@ export function Monitoring({d, ui, role}) {
                   r.angkatan,
                   role === 'admin' && r.tahap !== 'Wisuda' && r.tahap !== 'DO' ? (
                     <select
+                      name={'tahap_' + r.nim}
                       aria-label={'Ubah tahap ' + r.nim}
                       value={['Belum Proposal', 'Proposal', 'Hasil', 'Skripsi'].includes(r.tahap) ? r.tahap : 'Proposal'}
                       disabled={busyNim === r.nim}

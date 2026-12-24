@@ -20,9 +20,9 @@ export function MinatBimbinganView({ d, ui }) {
         <div className="filterbar v71-filters" style={{ marginBottom: 12 }}>
           <label className="v71-search-field">
             <span>Cari nama, NIM, atau minat</span>
-            <input value={mbQ} onChange={e => setMbQ(e.target.value)} placeholder="Cari nama, NIM, atau kata kunci..." />
+            <input name="mb_q" value={mbQ} onChange={e => setMbQ(e.target.value)} placeholder="Cari nama, NIM, atau kata kunci..." />
           </label>
-          <select value={mbYear} onChange={e => setMbYear(e.target.value)} aria-label="Filter angkatan">
+          <select name="mb_year" value={mbYear} onChange={e => setMbYear(e.target.value)} aria-label="Filter angkatan">
             <option value="">Semua angkatan</option>
             {(d.interest_years || []).map(y => <option key={y} value={y}>{y}</option>)}
           </select>

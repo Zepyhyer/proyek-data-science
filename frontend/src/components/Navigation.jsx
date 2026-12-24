@@ -3,6 +3,28 @@ import { Icon } from './CommonUI.jsx';
 
 export const NAV_GROUPS = [
   [
+    'Riset & Kemiripan TA',
+    'search',
+    ['cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'],
+    {
+      mahasiswa: ['cek-kemiripan'],
+      dosen: ['cek-kemiripan'],
+      admin: ['cek-kemiripan'],
+      kajur: ['cek-kemiripan'],
+    },
+  ],
+  [
+    'Tugas Akhir',
+    'book',
+    ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban'],
+    {
+      mahasiswa: ['ta-status', 'ta-pengajuan', 'ta-jadwal'],
+      dosen: ['ta-tugas-akhir', 'ta-jadwal'],
+      admin: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal'],
+      kajur: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal'],
+    },
+  ],
+  [
     'Akademik & Bimbingan',
     'cap',
     ['mahasiswa', 'dosen', 'optimasi-pa', 'pa', 'monitoring', 'prediksi', 'bimbingan', 'konfirmasi', 'prestasi'],
@@ -22,17 +44,6 @@ export const NAV_GROUPS = [
       dosen: ['minat-bimbingan'],
       admin: ['minat-bakat', 'prestasi-detail'],
       kajur: ['minat-bakat', 'prestasi-detail'],
-    },
-  ],
-  [
-    'Tugas Akhir & Riset',
-    'book',
-    ['ta-beranda', 'ta-rekomendasi', 'ta-pengajuan', 'ta-status', 'ta-tugas-akhir', 'ta-monitoring', 'ta-jadwal', 'ta-beban', 'cek-kemiripan', 'tren-topik', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'],
-    {
-      mahasiswa: ['ta-status', 'ta-pengajuan', 'ta-jadwal', 'cek-kemiripan'],
-      dosen: ['ta-tugas-akhir', 'ta-jadwal', 'cek-kemiripan'],
-      admin: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal', 'cek-kemiripan'],
-      kajur: ['ta-beranda', 'ta-rekomendasi', 'ta-jadwal', 'cek-kemiripan'],
     },
   ],
   [

@@ -95,6 +95,26 @@ def test_production_guards():
             assert c_pa.post(f"/api/bimbingan/{mid}/action", data={"csrf": dc, "action": "approve"}, follow_redirects=False).status_code == 303
             r_early = c_pa.post(f"/api/bimbingan/{mid}/action", data={"csrf": dc, "action": "complete"}, follow_redirects=False)
             assert r_early.status_code == 400
+
+            # Admin reset under MONITOR_PRODUCTION=1 clears local_initial so generated password works behind reverse proxy
+            adm_cred = next(x for x in creds if x[0] == "admin")
+            adm_pw = "UhoAdm!ResetProd2026"
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE users SET password=?,local_initial=0,auth_version=auth_version+1 WHERE role='admin'",
+                    (db.hash_password(adm_pw),),
+                )
+            with TestClient(portal.app, base_url="https://example.up.railway.app", headers={"x-forwarded-for": "203.0.113.10"}) as c_adm_ext:
+                tk_adm = c_adm_ext.get("/api/login").json()["csrf"]
+                assert c_adm_ext.post("/api/login", data={"role": "admin", "identity": adm_cred[1], "password": adm_pw, "csrf": tk_adm}, follow_redirects=False).status_code == 303
+                ac_ext = c_adm_ext.get("/api/pengguna").json()["csrf"]
+                uid_pa = next(a["id"] for a in c_adm_ext.get("/api/pengguna").json()["accounts"] if a["login"] == pa_cred[1])
+                r_rst = c_adm_ext.post(f"/api/pengguna/{uid_pa}/reset", data={"csrf": ac_ext, "confirm": "yes"})
+                assert r_rst.status_code == 200
+                new_pa_pw = r_rst.json()["generated"]["password"]
+            with TestClient(portal.app, base_url="https://example.up.railway.app", headers={"x-forwarded-for": "203.0.113.10"}) as c_pa_ext:
+                tk_pa = c_pa_ext.get("/api/login").json()["csrf"]
+                assert c_pa_ext.post("/api/login", data={"role": "dosen", "identity": pa_cred[1], "password": new_pa_pw, "csrf": tk_pa}, follow_redirects=False).status_code == 303
     finally:
         os.environ.pop("MONITOR_PRODUCTION", None)
         os.environ.pop("MONITOR_DEMO_ONLINE", None)

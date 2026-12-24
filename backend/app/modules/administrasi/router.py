@@ -1,4 +1,5 @@
 """FastAPI routes for Modul Administrasi: manajemen pengguna, ubah sandi, dan audit log."""
+import os
 import secrets
 from fastapi import APIRouter, HTTPException, Request
 
@@ -56,6 +57,8 @@ def create_administrasi_router(render) -> APIRouter:
         try:
             with connect() as c:
                 ident, pw = create_account(c, role, ref, login)
+                if os.getenv("MONITOR_PRODUCTION") == "1":
+                    c.execute("UPDATE users SET local_initial=0 WHERE role=? AND lower(login)=lower(?)", (role, ident))
                 audit(c, u, "Buat akun", ident, None, {"role": role})
         except ValueError as e:
             raise HTTPException(400, str(e))
@@ -82,9 +85,10 @@ def create_administrasi_router(render) -> APIRouter:
             if r["role"] == "kajur" or (u["role"] == "admin" and r["role"] == "admin"):
                 raise HTTPException(403, "Reset akun berprivilege tidak diizinkan.")
             pw = secrets.token_urlsafe(15)
+            is_local_initial = 0 if os.getenv("MONITOR_PRODUCTION") == "1" else 1
             c.execute(
-                "UPDATE users SET password=?,local_initial=1,auth_version=auth_version+1 WHERE id=?",
-                (hash_password(pw), uid),
+                "UPDATE users SET password=?,local_initial=?,auth_version=auth_version+1 WHERE id=?",
+                (hash_password(pw), is_local_initial, uid),
             )
             audit(c, u, "Reset kata sandi", r["login"], None, {"role": r["role"]})
         return render(

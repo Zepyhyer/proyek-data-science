@@ -11,7 +11,7 @@ import {
   exportUrl,
   fNum,
   fPct,
-} from './EdomPrimitives.jsx';
+} from './EdomUI.jsx';
 
 export function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const [search, setSearch] = React.useState('');

@@ -1,6 +1,6 @@
 import React from 'react';
-import { T4KemiripanPage, T4RoadmapPage, T4TrenPage } from './T4AnalisisPages.jsx';
-import { T4ArsipPage, T4DosenPage } from './T4DirektoriPages.jsx';
+import { T4KemiripanPage, T4RoadmapPage, T4TrenPage } from './RisetAnalisisView.jsx';
+import { T4ArsipPage, T4DosenPage } from './RisetDirektoriView.jsx';
 
 export const TOPIC4_PAGES = ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'];
 

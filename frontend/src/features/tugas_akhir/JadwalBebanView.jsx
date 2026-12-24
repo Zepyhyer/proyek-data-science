@@ -23,7 +23,7 @@ import {
   pctFmt,
   unique,
   useSection,
-} from './shared.jsx';
+} from './TugasAkhirShared.jsx';
 
 /* ------------------------------------------- 5. jadwal ujian & cek bentrok */
 function highlightDosen(text, dosenNama) {

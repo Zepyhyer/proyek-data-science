@@ -1,9 +1,9 @@
 import React from 'react';
-import './topic1.css';
-import {EYEBROW, GROUP_LABEL, SUB_BY_ROLE, TOPIC1_PAGES} from './shared.jsx';
-import {BerandaTA, PengajuanJudul, StatusSaya, TugasAkhirDosen} from './StatusPengajuan.jsx';
-import {Monitoring, Rekomendasi} from './MonitoringRekomendasi.jsx';
-import {Beban, Jadwal} from './JadwalBeban.jsx';
+import './tugas_akhir.css';
+import {EYEBROW, GROUP_LABEL, SUB_BY_ROLE, TOPIC1_PAGES} from './TugasAkhirShared.jsx';
+import {BerandaTA, PengajuanJudul, StatusSaya, TugasAkhirDosen} from './PengajuanStatusView.jsx';
+import {Monitoring, Rekomendasi} from './SeleksiMonitoringView.jsx';
+import {Beban, Jadwal} from './JadwalBebanView.jsx';
 
 export {TOPIC1_PAGES};
 

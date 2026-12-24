@@ -4,11 +4,11 @@ import {
  Topic3KajurMinat,
  Topic3Simulasi,
  Topic3StudentMinat,
-} from './MinatForms.jsx';
+} from './MinatPortalView.jsx';
 import {
  Topic3KajurPrestasi,
  Topic3StudentPrestasi,
-} from './Prestasi.jsx';
+} from './PrestasiView.jsx';
 import { MinatBimbinganView } from './MinatBimbinganView.jsx';
 
 export {MabaFormPage, MinatBimbinganView};

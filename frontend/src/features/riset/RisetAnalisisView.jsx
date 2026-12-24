@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table, pctFmt } from './T4Primitives.jsx';
+import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table, pctFmt } from './RisetUI.jsx';
 
 export function T4TrenPage() {
   const [kk, setKk] = useState('ALL');

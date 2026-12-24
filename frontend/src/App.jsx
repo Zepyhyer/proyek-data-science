@@ -1,4 +1,4 @@
-import './features/tugas_akhir/topic1.css';
+import './features/tugas_akhir/tugas_akhir.css';
 import React from 'react';
 import {
   TOPIC1_PAGES,
@@ -50,21 +50,19 @@ import {
   RiskBreakdownCard,
   ManageStudentsPanel,
   EditAcademicPanel,
-} from './features/akademik/AcademicWidgets.jsx';
-import {
   ProfileAchievements,
   Profile,
   Profile360,
   ProfileEdit,
   Achievements,
-} from './features/akademik/ProfileAndAchievements.jsx';
+} from './features/akademik/index.jsx';
 import {
   Reminder,
   PA,
   Mentoring,
   Confirmations,
   OptimasiPaView,
-} from './features/bimbingan/BimbinganViews.jsx';
+} from './features/bimbingan/index.jsx';
 import {
   Password,
   Accounts,

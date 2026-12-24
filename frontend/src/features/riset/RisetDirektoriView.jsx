@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table } from './T4Primitives.jsx';
+import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table } from './RisetUI.jsx';
 
 const T4_FILTERS = [
   ['all', 'Semua'],

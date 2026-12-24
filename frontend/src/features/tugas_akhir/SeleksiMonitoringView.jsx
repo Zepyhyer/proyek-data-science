@@ -19,7 +19,7 @@ import {
   num,
   unique,
   useSection,
-} from './shared.jsx';
+} from './TugasAkhirShared.jsx';
 
 /* ------------------------------------------- 3. rekomendasi dosen (admin) */
 export function Rekomendasi({d, ui}) {

@@ -24,7 +24,7 @@ import {
   pctFmt,
   stepIndex,
   useSection,
-} from './shared.jsx';
+} from './TugasAkhirShared.jsx';
 
 /* ----------------------------------------------------- 1. beranda ta (admin) */
 export function BerandaTA({ui}) {

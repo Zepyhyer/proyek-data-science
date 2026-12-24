@@ -1,15 +1,17 @@
-export { T5_TABS, validT5Tab } from './EdomPrimitives.jsx';
+export { T5_TABS, validT5Tab } from './EdomUI.jsx';
 export {
   EdomModelAuditView,
+  EdomKelolaView,
+} from './EdomKelolaView.jsx';
+export {
   EdomGroups,
   EdomIsiView,
   EdomSayaView,
-  EdomKelolaView,
   EdomPortalPages,
-} from './EdomKelola.jsx';
+} from './EdomPersonalView.jsx';
 export {
   EdomSidebarDropdown,
   EdomDashboard,
   EdomStandaloneShell,
   IntegratedEdom,
-} from './EdomDashboard.jsx';
+} from './EdomRekapView.jsx';

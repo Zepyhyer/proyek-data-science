@@ -12,14 +12,14 @@ import {
   fNum,
   fPct,
   validT5Tab,
-} from './EdomPrimitives.jsx';
+} from './EdomUI.jsx';
 import {
   DosenActivityView,
   LaporanAiView,
   MataKuliahKelasView,
   PerkuliahanUjianView,
-} from './EdomTabs.jsx';
-import { SemesterUploadPanel } from './EdomKelola.jsx';
+} from './EdomDetailTabs.jsx';
+import { SemesterUploadPanel } from './EdomKelolaView.jsx';
 
 export function EdomSidebarDropdown({ label = 'Evaluasi EDOM', isActive, activeTab, onSelectTab }) {
   const [open, setOpen] = React.useState(Boolean(isActive));

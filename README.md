@@ -251,7 +251,7 @@ proyek-data-science/
 ├── scripts/                            # Skrip cek frontend, sinkronisasi dataset, & demo model
 ├── docs/
 │   ├── panduan/                        # Panduan aktif (DEPLOY_POSTGRESQL.md, integrasi Topik 1 & 4)
-│   └── arsip/                          # Laporan audit/uji historis & notebook referensi
+│   └── arsip/                          # Laporan audit/uji historis, notebook referensi, & arsip UI lama (`legacy_ui/`)
 └── instance/                           # Runtime lokal: SQLite DB, session.key, unggahan (diabaikan Git)
 ```
 

@@ -677,8 +677,10 @@ function PerkuliahanUjianView({ edom }) {
   const s = perk.summary || {};
   const kelasAll = perk.kelas || [];
   const dosenAll = perk.dosen || [];
-  const topDosen = dosenAll.slice(0, 10);
-  const maxMeet = Math.max(1, ...topDosen.map((d) => d.total_pertemuan || 0));
+  const topDosen = [...dosenAll]
+    .sort((a, b) => (b.rata_pertemuan_kelas_terisi || 0) - (a.rata_pertemuan_kelas_terisi || 0) || (b.jumlah_kelas_terisi || 0) - (a.jumlah_kelas_terisi || 0))
+    .slice(0, 10);
+  const maxMeet = Math.max(1, ...topDosen.map((d) => d.rata_pertemuan_kelas_terisi || 0));
 
   const metodeOpts = (perk.metode || []).map((m) => m.metode);
   const filteredKelas = kelasAll.filter((k) => {
@@ -804,38 +806,44 @@ function PerkuliahanUjianView({ edom }) {
       </div>
 
       <T5Card
-        title="Top 10 Dosen Paling Aktif (Total Pertemuan)"
-        sub="Total tatap muka Offline + Online yang tercatat di seluruh kelas (nama sudah dinormalisasi dengan pemetaan_nama.csv)"
+        title="Top 10 Dosen Paling Aktif (Rata-rata Pertemuan / Kelas Terpenuhi)"
+        sub="Dihitung dari total pertemuan dibagi jumlah kelas yang sudah terpenuhi (pertemuan > 0); nama dinormalisasi dengan pemetaan_nama.csv"
       >
         <div className="t5-stack-legend">
           <span>
-            <i style={{ background: '#2563eb' }} /> Pertemuan Offline
+            <i style={{ background: '#2563eb' }} /> Porsi Offline
           </span>
           <span>
-            <i style={{ background: '#0c947c' }} /> Pertemuan Online
+            <i style={{ background: '#0c947c' }} /> Porsi Online
           </span>
         </div>
         <div className="t5-hbar-list">
-          {topDosen.map((d, idx) => (
-            <div className="t5-hbar-item" key={d.dosen}>
-              <div className="t5-hbar-head">
-                <b>
-                  <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
-                </b>
-                <span>
-                  {d.total_pertemuan} pertemuan ({d.total_offline} off / {d.total_online} on)
-                </span>
+          {topDosen.map((d, idx) => {
+            const avg = d.rata_pertemuan_kelas_terisi || 0;
+            const tot = d.total_pertemuan || 0;
+            const offShare = tot > 0 ? (d.total_offline / tot) * avg : 0;
+            const onShare = tot > 0 ? (d.total_online / tot) * avg : 0;
+            return (
+              <div className="t5-hbar-item" key={d.dosen}>
+                <div className="t5-hbar-head">
+                  <b>
+                    <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
+                  </b>
+                  <span>
+                    {fNum(avg, 1)} pert./kelas ({d.jumlah_kelas_terisi}/{d.jumlah_kelas} kelas terpenuhi)
+                  </span>
+                </div>
+                <div className="t5-stack-track">
+                  <div className="t5-stack-off" style={{ width: `${(offShare / maxMeet) * 100}%` }} />
+                  <div className="t5-stack-on" style={{ width: `${(onShare / maxMeet) * 100}%` }} />
+                </div>
+                <div className="t5-hbar-sub">
+                  Total {d.total_pertemuan} pertemuan ({d.total_offline} off / {d.total_online} on) · {d.jumlah_mk} MK
+                  {d.edom_rata_rata != null && ` · Skor EDOM ${fNum(d.edom_rata_rata, 2)} (${d.edom_status})`}
+                </div>
               </div>
-              <div className="t5-stack-track">
-                <div className="t5-stack-off" style={{ width: `${(d.total_offline / maxMeet) * 100}%` }} />
-                <div className="t5-stack-on" style={{ width: `${(d.total_online / maxMeet) * 100}%` }} />
-              </div>
-              <div className="t5-hbar-sub">
-                {d.jumlah_kelas} kelas · {d.jumlah_mk} MK · Rata-rata {fNum(d.rata_pertemuan_per_kelas, 1)} pertemuan/kelas
-                {d.edom_rata_rata != null && ` · Skor EDOM ${fNum(d.edom_rata_rata, 2)} (${d.edom_status})`}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </T5Card>
 
@@ -1018,12 +1026,19 @@ function DosenActivityView({ edom }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [sortBy, setSortBy] = React.useState('aktif');
-  const [chartMetric, setChartMetric] = React.useState('mk');
+  const [chartMetric, setChartMetric] = React.useState('avg_terisi');
   const [expanded, setExpanded] = React.useState(null);
+  const [selectedDosenQ, setSelectedDosenQ] = React.useState('');
 
   const dosenAll = edom.dosen || [];
+  const aspekAll = [...(edom.aspek || [])].sort((a, b) => {
+    const na = Number(String(a.pertanyaan || '').replace(/\D/g, '')) || 0;
+    const nb = Number(String(b.pertanyaan || '').replace(/\D/g, '')) || 0;
+    return na - nb;
+  });
   const sum = edom.summary || {};
   const mapSum = edom.pemetaan_summary || {};
+  const activeDosenQ = dosenAll.find((d) => d.dosen === selectedDosenQ) || dosenAll[0] || null;
 
   if (!dosenAll.length) {
     return (
@@ -1046,6 +1061,7 @@ function DosenActivityView({ edom }) {
       return inName || inMk;
     })
     .sort((a, b) => {
+      if (sortBy === 'avg_terisi') return (b.rata_pertemuan_kelas_terisi || 0) - (a.rata_pertemuan_kelas_terisi || 0) || (b.jumlah_kelas_terisi || 0) - (a.jumlah_kelas_terisi || 0);
       if (sortBy === 'pertemuan') return (b.total_pertemuan || 0) - (a.total_pertemuan || 0) || (b.jumlah_mk || 0) - (a.jumlah_mk || 0);
       if (sortBy === 'isian') return (b.n_isian || 0) - (a.n_isian || 0) || (b.jumlah_mk || 0) - (a.jumlah_mk || 0);
       if (sortBy === 'skor') {
@@ -1058,8 +1074,9 @@ function DosenActivityView({ edom }) {
       return (a.peringkat_aktif || 999) - (b.peringkat_aktif || 999);
     });
 
-  const topChart = [...(chartMetric === 'skor' ? dosenAll.filter((d) => d.status_data === 'Memadai') : dosenAll)]
+  const topChart = [...(chartMetric === 'skor' ? dosenAll.filter((d) => d.status_data === 'Memadai') : chartMetric === 'avg_terisi' ? dosenAll.filter((d) => (d.jumlah_kelas_terisi || 0) > 0) : dosenAll)]
     .sort((a, b) => {
+      if (chartMetric === 'avg_terisi') return (b.rata_pertemuan_kelas_terisi || 0) - (a.rata_pertemuan_kelas_terisi || 0) || (b.jumlah_kelas_terisi || 0) - (a.jumlah_kelas_terisi || 0);
       if (chartMetric === 'pertemuan') return (b.total_pertemuan || 0) - (a.total_pertemuan || 0);
       if (chartMetric === 'isian') return (b.n_isian || 0) - (a.n_isian || 0);
       if (chartMetric === 'skor') return (b.rata_rata || 0) - (a.rata_rata || 0);
@@ -1073,11 +1090,13 @@ function DosenActivityView({ edom }) {
       : Math.max(
           1,
           ...topChart.map((d) =>
-            chartMetric === 'pertemuan'
-              ? d.total_pertemuan || 0
-              : chartMetric === 'isian'
-                ? d.n_isian || 0
-                : d.jumlah_mk || 0
+            chartMetric === 'avg_terisi'
+              ? d.rata_pertemuan_kelas_terisi || 0
+              : chartMetric === 'pertemuan'
+                ? d.total_pertemuan || 0
+                : chartMetric === 'isian'
+                  ? d.n_isian || 0
+                  : d.jumlah_mk || 0
           )
         );
 
@@ -1120,19 +1139,22 @@ function DosenActivityView({ edom }) {
       </div>
 
       <T5Card
-        title="Perbandingan Top 10 Dosen"
+        title="Perbandingan Top 10 Dosen Aktif"
         sub={
-          chartMetric === 'pertemuan'
-            ? 'Berdasarkan total pertemuan tatap muka (Offline + Online) dari data Evaluasi Perkuliahan'
-            : chartMetric === 'mk'
-              ? 'Berdasarkan jumlah mata kuliah yang tercatat pada hasil_per_kelas.csv'
-              : chartMetric === 'isian'
-                ? 'Berdasarkan total isian evaluasi EDOM yang diterima dosen'
-                : 'Berdasarkan skor rata-rata EDOM (khusus status Memadai n≥5)'
+          chartMetric === 'avg_terisi'
+            ? 'Berdasarkan rata-rata pertemuan per kelas yang sudah terpenuhi (pertemuan > 0)'
+            : chartMetric === 'pertemuan'
+              ? 'Berdasarkan total pertemuan tatap muka (Offline + Online) dari data Evaluasi Perkuliahan'
+              : chartMetric === 'mk'
+                ? 'Berdasarkan jumlah mata kuliah yang tercatat pada hasil_per_kelas.csv'
+                : chartMetric === 'isian'
+                  ? 'Berdasarkan total isian evaluasi EDOM yang diterima dosen'
+                  : 'Berdasarkan skor rata-rata EDOM (khusus status Memadai n≥5)'
         }
         action={
           <div className="t5-metric-switch">
             {[
+              ['avg_terisi', 'Rata-rata / Kelas Terpenuhi'],
               ['pertemuan', 'Total Pertemuan'],
               ['mk', 'Jumlah MK'],
               ['isian', 'Total Isian'],
@@ -1153,13 +1175,15 @@ function DosenActivityView({ edom }) {
         <div className="t5-hbar-list">
           {topChart.map((d, idx) => {
             const val =
-              chartMetric === 'pertemuan'
-                ? d.total_pertemuan || 0
-                : chartMetric === 'isian'
-                  ? d.n_isian || 0
-                  : chartMetric === 'skor'
-                    ? d.rata_rata || 0
-                    : d.jumlah_mk || 0;
+              chartMetric === 'avg_terisi'
+                ? d.rata_pertemuan_kelas_terisi || 0
+                : chartMetric === 'pertemuan'
+                  ? d.total_pertemuan || 0
+                  : chartMetric === 'isian'
+                    ? d.n_isian || 0
+                    : chartMetric === 'skor'
+                      ? d.rata_rata || 0
+                      : d.jumlah_mk || 0;
             const w = Math.max(2, (val / chartMax) * 100);
             return (
               <div className="t5-hbar-item" key={d.dosen}>
@@ -1168,13 +1192,15 @@ function DosenActivityView({ edom }) {
                     <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
                   </b>
                   <span>
-                    {chartMetric === 'pertemuan'
-                      ? `${d.total_pertemuan ?? 0} pertemuan`
-                      : chartMetric === 'mk'
-                        ? `${d.jumlah_mk} MK`
-                        : chartMetric === 'isian'
-                          ? `${d.n_isian} isian`
-                          : fNum(d.rata_rata, 2)}
+                    {chartMetric === 'avg_terisi'
+                      ? `${fNum(d.rata_pertemuan_kelas_terisi, 1)} pert./kelas`
+                      : chartMetric === 'pertemuan'
+                        ? `${d.total_pertemuan ?? 0} pertemuan`
+                        : chartMetric === 'mk'
+                          ? `${d.jumlah_mk} MK`
+                          : chartMetric === 'isian'
+                            ? `${d.n_isian} isian`
+                            : fNum(d.rata_rata, 2)}
                   </span>
                 </div>
                 <div className="t5-hbar-track">
@@ -1184,14 +1210,142 @@ function DosenActivityView({ edom }) {
                   />
                 </div>
                 <div className="t5-hbar-sub">
-                  {d.total_pertemuan != null ? `${d.total_pertemuan} pertemuan (${d.pertemuan_offline} off / ${d.pertemuan_online} on) · ` : ''}
-                  {d.jumlah_mk} mata kuliah · {d.n_isian} isian ({d.n_mahasiswa} mhs) · Skor {fNum(d.rata_rata, 2)} ·{' '}
+                  {d.total_pertemuan != null
+                    ? `${d.jumlah_kelas_terisi}/${d.jumlah_kelas_perkuliahan} kelas terpenuhi · Total ${d.total_pertemuan} pertemuan (${d.pertemuan_offline} off / ${d.pertemuan_online} on) · `
+                    : ''}
+                  {d.jumlah_mk} MK EDOM · {d.n_isian} isian ({d.n_mahasiswa} mhs) · Skor {fNum(d.rata_rata, 2)} ·{' '}
                   {d.status_data}
                 </div>
               </div>
             );
           })}
         </div>
+      </T5Card>
+
+      <T5Card
+        title="Rata-rata per Pertanyaan (Q1–Q15) per Dosen"
+        sub={
+          edom.dosen_aspek_available
+            ? `Sumber: data/${edom.dosen_aspek_filename} · Profil skor Q1–Q15 dosen dibandingkan rata-rata prodi`
+            : 'Pilih dosen untuk melihat ringkasan indikator terendah dan benchmark Q1–Q15 prodi'
+        }
+        action={
+          <select
+            className="t5-q-select"
+            value={activeDosenQ ? activeDosenQ.dosen : ''}
+            onChange={(e) => setSelectedDosenQ(e.target.value)}
+            aria-label="Pilih dosen untuk detail Q1-Q15"
+          >
+            {dosenAll.map((d) => (
+              <option key={d.dosen} value={d.dosen}>
+                {d.dosen} (Skor {fNum(d.rata_rata, 2)})
+              </option>
+            ))}
+          </select>
+        }
+      >
+        {activeDosenQ && (
+          <div className="t5-q-summary">
+            <div className="t5-q-kpi">
+              <small>Skor Keseluruhan</small>
+              <b>{fNum(activeDosenQ.rata_rata, 2)} / 5,00</b>
+              <span>Tanpa seragam: {fNum(activeDosenQ.rata_rata_tanpa_seragam, 2)}</span>
+            </div>
+            <div className="t5-q-kpi">
+              <small>Partisipasi EDOM</small>
+              <b>{activeDosenQ.n_isian} isian</b>
+              <span>
+                {activeDosenQ.n_mahasiswa} mahasiswa · {activeDosenQ.jumlah_mk} MK
+              </span>
+            </div>
+            <div className="t5-q-kpi">
+              <small>Predikat &amp; Status</small>
+              <b>{activeDosenQ.predikat || '—'}</b>
+              <span>{activeDosenQ.status_data || '—'}</span>
+            </div>
+            <div className="t5-q-kpi warn">
+              <small>Aspek Terendah Dosen</small>
+              <b>{activeDosenQ.aspek_terendah || '—'}</b>
+              <span>Nilai 1–3: {fPct(activeDosenQ.persen_nilai_1_3)}</span>
+            </div>
+          </div>
+        )}
+
+        {activeDosenQ && edom.dosen_aspek_available && activeDosenQ.aspek_scores ? (
+          <div className="t5-q-grid">
+            {aspekAll.map((a) => {
+              const qCode = String(a.pertanyaan || '').toUpperCase();
+              const dScore = activeDosenQ.aspek_scores[qCode];
+              const pScore = a.rata_rata;
+              const diff = dScore != null && pScore != null ? dScore - pScore : null;
+              return (
+                <div className="t5-q-item" key={qCode}>
+                  <div className="t5-q-item-head">
+                    <div className="t5-q-item-title">
+                      <span className="t5-badge info">{qCode}</span>
+                      <span>{a.teks_pertanyaan}</span>
+                    </div>
+                    <div className="t5-q-item-score">
+                      <b>{fNum(dScore, 2)}</b>
+                      {diff != null && (
+                        <small style={{ color: diff >= 0 ? '#0f766e' : '#b45309' }}>
+                          {diff >= 0 ? '+' : ''}
+                          {fNum(diff, 2)} vs prodi
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                  <div className="t5-hbar-track">
+                    <div
+                      className={'t5-hbar-fill ' + (dScore != null && dScore < 4.2 ? 'warn' : '')}
+                      style={{ width: `${dScore != null ? Math.min(100, (dScore / 5) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <div className="t5-hbar-sub">Rata-rata Prodi {qCode}: {fNum(pScore, 2)}</div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="t5-q-empty-grid">
+            <div className="t5-q-format-box">
+              <h4>Rincian Q1–Q15 per Dosen Belum Diunggah</h4>
+              <p>
+                Dataset saat ini hanya memuat rata-rata keseluruhan per dosen (<code>hasil_per_dosen.csv</code>) serta
+                skor Q1–Q15 gabungan seluruh prodi (<code>hasil_per_aspek.csv</code>).
+              </p>
+              <p>
+                Untuk menampilkan grafik skor Q1–Q15 khusus masing-masing dosen, unggah file{' '}
+                <code>hasil_per_dosen_aspek.csv</code> melalui tombol <b>+ Upload Data Semester</b> di atas dengan salah
+                satu format berikut:
+              </p>
+              <pre className="t5-q-code">{`# Format Wide (1 baris per dosen)\ndosen,Q1,Q2,Q3,...,Q15\n"Rizal Adi Saputra, S.T., M.Kom.",4.80,4.75,4.70,...,4.85\n\n# Atau Format Long\ndosen,pertanyaan,rata_rata\n"Rizal Adi Saputra, S.T., M.Kom.",Q1,4.80`}</pre>
+            </div>
+            <div className="t5-q-bench-box">
+              <h4>
+                <span>Benchmark Prodi (Q1–Q15)</span>
+                <span className="t5-badge info">{aspekAll.length} Aspek</span>
+              </h4>
+              <div className="t5-q-bench-list">
+                {aspekAll.map((a) => {
+                  const qCode = String(a.pertanyaan || '').toUpperCase();
+                  const isLow =
+                    activeDosenQ?.aspek_terendah &&
+                    String(activeDosenQ.aspek_terendah).toUpperCase().startsWith(qCode + '.');
+                  return (
+                    <div className={'t5-q-bench-row' + (isLow ? ' is-low' : '')} key={qCode}>
+                      <span className="t5-badge info" style={{ flex: 'none' }}>
+                        {qCode}
+                      </span>
+                      <span>{a.teks_pertanyaan}</span>
+                      <b>{fNum(a.rata_rata, 2)}</b>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </T5Card>
 
       <T5Card
@@ -1228,6 +1382,7 @@ function DosenActivityView({ edom }) {
           </select>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
             <option value="aktif">Paling aktif (MK &amp; isian)</option>
+            <option value="avg_terisi">Rata-rata pertemuan / kelas terpenuhi</option>
             <option value="pertemuan">Total pertemuan terbanyak</option>
             <option value="isian">Total isian terbanyak</option>
             <option value="skor">Skor tertinggi (Memadai)</option>
@@ -1285,9 +1440,9 @@ function DosenActivityView({ edom }) {
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {d.total_pertemuan != null ? (
                           <>
-                            <b>{d.total_pertemuan}</b>
+                            <b>{fNum(d.rata_pertemuan_kelas_terisi, 1)} /kls</b>
                             <small>
-                              Off {d.pertemuan_offline} / On {d.pertemuan_online}
+                              {d.jumlah_kelas_terisi}/{d.jumlah_kelas_perkuliahan} kls · Tot {d.total_pertemuan}
                             </small>
                           </>
                         ) : (

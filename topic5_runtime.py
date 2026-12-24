@@ -33,11 +33,15 @@ CSV_FILES = {
 
 XLSX_FILE = "ringkasan_EDOM_agregat.xlsx"
 PERKULIAHAN_XLSX = "Evaluasi_Perkuliahan_UTS_UAS_PerKelas_Ganjil_2026_2027.xlsx"
+DOSEN_ASPEK_CSV = "hasil_per_dosen_aspek.csv"
 
 UPLOAD_ALIASES = {
     "hasil_per_matakuliah.csv": "hasil_per_mata_kuliah.csv",
+    "rata_rata_per_pertanyaan_dosen.csv": DOSEN_ASPEK_CSV,
+    "hasil_aspek_per_dosen.csv": DOSEN_ASPEK_CSV,
+    "aspek_per_dosen.csv": DOSEN_ASPEK_CSV,
 }
-ALLOWED_UPLOAD_FILES = set(CSV_FILES.values()) | {XLSX_FILE, PERKULIAHAN_XLSX}
+ALLOWED_UPLOAD_FILES = set(CSV_FILES.values()) | {XLSX_FILE, PERKULIAHAN_XLSX, DOSEN_ASPEK_CSV}
 
 
 def validate_semester_code(code: str | None) -> str:
@@ -319,10 +323,15 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
     scatter = []
     for d in dosen_map.values():
         tot = d["total_pertemuan"]
+        filled_classes = [k for k in d["daftar_kelas"] if (k.get("total_pertemuan") or 0) > 0]
+        n_filled = len(filled_classes)
+        filled_tot = sum(k.get("total_pertemuan") or 0 for k in filled_classes)
+        avg_filled = round(filled_tot / n_filled, 1) if n_filled else 0.0
         edom_match = edom_by_dosen.get(_norm_key(d["dosen"]))
         entry = {
             "dosen": d["dosen"],
             "jumlah_kelas": d["jumlah_kelas"],
+            "jumlah_kelas_terisi": n_filled,
             "jumlah_mk": len(d["mk_set"]),
             "total_offline": d["total_offline"],
             "total_online": d["total_online"],
@@ -330,6 +339,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
             "persen_offline": round((d["total_offline"] / tot) * 100, 1) if tot else 0.0,
             "persen_online": round((d["total_online"] / tot) * 100, 1) if tot else 0.0,
             "rata_pertemuan_per_kelas": round(tot / d["jumlah_kelas"], 1) if d["jumlah_kelas"] else 0.0,
+            "rata_pertemuan_kelas_terisi": avg_filled,
             "kelas_sudah_uts": d["kelas_sudah_uts"],
             "kelas_sudah_uas": d["kelas_sudah_uas"],
             "daftar_kelas": sorted(d["daftar_kelas"], key=lambda x: (-x["total_pertemuan"], x["nama_mk"])),
@@ -344,6 +354,8 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
                 "dosen": d["dosen"],
                 "total_pertemuan": tot,
                 "jumlah_kelas": d["jumlah_kelas"],
+                "jumlah_kelas_terisi": n_filled,
+                "rata_pertemuan_kelas_terisi": avg_filled,
                 "offline": d["total_offline"],
                 "online": d["total_online"],
                 "edom_rata_rata": round(edom_match["rata_rata"], 4),
@@ -351,7 +363,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
                 "edom_status": edom_match["status_data"],
             })
 
-    dosen_list.sort(key=lambda x: (-x["total_pertemuan"], -x["jumlah_kelas"], x["dosen"].lower()))
+    dosen_list.sort(key=lambda x: (-x["rata_pertemuan_kelas_terisi"], -x["jumlah_kelas_terisi"], -x["total_pertemuan"], x["dosen"].lower()))
     for idx, d in enumerate(dosen_list, 1):
         d["peringkat_pertemuan"] = idx
 
@@ -634,14 +646,53 @@ def load_edom_data(semester: str | None = None) -> dict:
     edom_by_dosen = {_norm_key(d["dosen"]): d for d in dosen}
     perkuliahan = _load_perkuliahan_xlsx(dosen_alias, edom_by_dosen, sem_code)
     perk_by_dosen = {_norm_key(d["dosen"]): d for d in perkuliahan.get("dosen", [])}
+
+    # --- Optional: Rata-rata per Pertanyaan (Q1–Q15) per Dosen ---
+    dosen_aspek_path = resolve_data_file(DOSEN_ASPEK_CSV, sem_code)
+    dosen_aspek_available = dosen_aspek_path.is_file()
+    dosen_aspek_map: dict[str, dict[str, float]] = {}
+    if dosen_aspek_available:
+        with dosen_aspek_path.open(encoding="utf-8-sig", newline="") as f:
+            reader = csv.DictReader(f)
+            headers = reader.fieldnames or []
+            h_low = {h.strip().lower(): h for h in headers}
+            dosen_col = h_low.get("dosen") or h_low.get("nama_dosen") or h_low.get("dosen_pengampu")
+            q_cols = [h for h in headers if re.match(r"^Q([1-9]|1[0-5])$", h.strip(), re.I)]
+            pert_col = h_low.get("pertanyaan") or h_low.get("kode") or h_low.get("aspek")
+            val_col = h_low.get("rata_rata") or h_low.get("skor") or h_low.get("nilai")
+            if dosen_col and q_cols:
+                # Wide format: dosen, Q1, Q2, ..., Q15
+                for r in reader:
+                    raw_name = (r.get(dosen_col) or "").strip()
+                    if not raw_name:
+                        continue
+                    norm_name = dosen_alias.get(_norm_key(raw_name), raw_name)
+                    entry = dosen_aspek_map.setdefault(_norm_key(norm_name), {})
+                    for qc in q_cols:
+                        v = _to_float(r.get(qc))
+                        if v is not None:
+                            entry[qc.strip().upper()] = v
+            elif dosen_col and pert_col and val_col:
+                # Long format: dosen, pertanyaan, rata_rata
+                for r in reader:
+                    raw_name = (r.get(dosen_col) or "").strip()
+                    q_code = (r.get(pert_col) or "").strip().upper()
+                    v = _to_float(r.get(val_col))
+                    if raw_name and q_code and v is not None:
+                        norm_name = dosen_alias.get(_norm_key(raw_name), raw_name)
+                        dosen_aspek_map.setdefault(_norm_key(norm_name), {})[q_code] = v
+
     for d in dosen:
         pm = perk_by_dosen.get(_norm_key(d["dosen"]))
         d["total_pertemuan"] = pm["total_pertemuan"] if pm else None
         d["pertemuan_offline"] = pm["total_offline"] if pm else None
         d["pertemuan_online"] = pm["total_online"] if pm else None
         d["jumlah_kelas_perkuliahan"] = pm["jumlah_kelas"] if pm else None
+        d["jumlah_kelas_terisi"] = pm["jumlah_kelas_terisi"] if pm else None
+        d["rata_pertemuan_kelas_terisi"] = pm["rata_pertemuan_kelas_terisi"] if pm else None
         d["kelas_sudah_uts"] = pm["kelas_sudah_uts"] if pm else None
         d["kelas_sudah_uas"] = pm["kelas_sudah_uas"] if pm else None
+        d["aspek_scores"] = dosen_aspek_map.get(_norm_key(d["dosen"])) or None
 
     # Highlights for lecturers
     dosen_memadai = [d for d in dosen if d.get("status_data") == "Memadai"]
@@ -735,6 +786,8 @@ def load_edom_data(semester: str | None = None) -> dict:
         "missing_files": missing,
         "xlsx_available": resolve_data_file(XLSX_FILE, sem_code).is_file(),
         "xlsx_filename": XLSX_FILE,
+        "dosen_aspek_available": dosen_aspek_available,
+        "dosen_aspek_filename": DOSEN_ASPEK_CSV,
     }
     payload["laporan_ai"] = build_laporan_ai(payload)
     return payload

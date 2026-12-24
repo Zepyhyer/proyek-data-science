@@ -158,7 +158,7 @@ def init():
         CREATE UNIQUE INDEX IF NOT EXISTS idx_v72_login_case ON users(role,lower(login));
         """)
         if c.execute('SELECT COUNT(*) FROM students').fetchone()[0]:
-            init_pa_catalog(c);migrate_local_kajur(c);migrate_extra_student_accounts(c)
+            init_pa_catalog(c);migrate_local_kajur(c);migrate_extra_student_accounts(c);bootstrap_production_accounts(c)
             if not c.execute("SELECT 1 FROM app_migrations WHERE name='v77'").fetchone():
                 migrate_achievement_names(c)
                 if os.environ.get('MONITOR_TEST_FIXTURES')!='1':seed_demo_mentoring(c,(2022,2023,2024))
@@ -183,6 +183,7 @@ def init():
         if os.environ.get('MONITOR_TEST_FIXTURES')!='1':
             seed_legacy_accounts(c)
             migrate_extra_student_accounts(c)
+            bootstrap_production_accounts(c)
             seed_demo_mentoring(c)
             return
         # Choose a currently predictable student with a known PA so the entire demo is usable.
@@ -325,6 +326,21 @@ def migrate_local_kajur(c):
         path=DB.parent/'AKUN_DEMO.txt'
         path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\nkajur: kajur\nSandi: kajur\nPortal: http://127.0.0.1:8000/kajur/login\n',encoding='utf-8')
         os.chmod(path,0o600)
+
+
+def bootstrap_production_accounts(c):
+    """Apply env-provided initial passwords for admin/kajur once while local_initial=1."""
+    if os.environ.get('MONITOR_TEST_FIXTURES')=='1':
+        return
+    mapping=(('admin','MONITOR_BOOTSTRAP_ADMIN_PASSWORD'),('kajur','MONITOR_BOOTSTRAP_KAJUR_PASSWORD'))
+    for role,env_key in mapping:
+        pw=os.environ.get(env_key,'').strip()
+        if len(pw)<8:
+            continue
+        row=c.execute('SELECT id,login,local_initial FROM users WHERE role=? ORDER BY id LIMIT 1',(role,)).fetchone()
+        if row and row['local_initial']:
+            c.execute('UPDATE users SET password=?,local_initial=0,auth_version=auth_version+1 WHERE id=?',(hash_password(pw),row['id']))
+            audit(c,{'login':'sistem','role':'sistem'},'Bootstrap kata sandi produksi',row['login'],{'local_initial':1},{'local_initial':0},f'Inisialisasi aman via {env_key}')
 
 def init_pa_catalog(c):
     """Keep original SK directory even if the last advisee is reassigned. Idempotent migration."""

@@ -55,7 +55,10 @@ def test_postgres_sql_translation():
     pg = PostgresConnection(FakeSA())
     pg.execute("PRAGMA table_info(topik1_pengajuan)")
     assert seen and "information_schema.columns" in seen[0][0] and seen[0][1] == {"p0": "topik1_pengajuan"}
-    print("PASS PostgreSQL dialect translation & generic PRAGMA table_info")
+    seen.clear()
+    pg.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", ("topic3_prestasi",))
+    assert seen and "information_schema.tables" in seen[0][0] and seen[0][1] == {"p0": "topic3_prestasi"}
+    print("PASS PostgreSQL dialect translation, PRAGMA table_info, & sqlite_master")
 
 
 def test_production_guards():
@@ -109,7 +112,42 @@ def test_sklearn_artifacts_clean():
     print("PASS All scikit-learn joblib artifacts load cleanly with zero version warnings")
 
 
+def test_bootstrap_production_accounts():
+    with tempfile.TemporaryDirectory(prefix="uho-boot-") as d:
+        old_db = os.environ.get("MONITOR_DB")
+        old_fix = os.environ.get("MONITOR_TEST_FIXTURES")
+        try:
+            os.environ["MONITOR_DB"] = str(Path(d) / "boot.db")
+            os.environ.pop("MONITOR_TEST_FIXTURES", None)
+            os.environ["MONITOR_BOOTSTRAP_ADMIN_PASSWORD"] = "Adm!nProdUho2026"
+            os.environ["MONITOR_BOOTSTRAP_KAJUR_PASSWORD"] = "Kajur!ProdUho2026"
+            from backend.app.core import database as db
+            from backend.app.core.storage import connection
+
+            with connection(Path(d) / "boot.db") as c:
+                c.executescript(
+                    "CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,login TEXT,ref TEXT,password TEXT,local_initial INTEGER,auth_version INTEGER);"
+                    "CREATE TABLE audit_log(id TEXT PRIMARY KEY,actor TEXT,role TEXT,action TEXT,target TEXT,before_value TEXT,after_value TEXT,reason TEXT,created TEXT);"
+                )
+                c.execute("INSERT INTO users VALUES(1,'admin','admin','Administrator',?,1,0)", (db.hash_password("admin"),))
+                c.execute("INSERT INTO users VALUES(2,'kajur','kajur','Ketua Jurusan',?,1,0)", (db.hash_password("kajur"),))
+                db.bootstrap_production_accounts(c)
+                adm = c.execute("SELECT password,local_initial,auth_version FROM users WHERE role='admin'").fetchone()
+                kjr = c.execute("SELECT password,local_initial,auth_version FROM users WHERE role='kajur'").fetchone()
+                assert adm["local_initial"] == 0 and adm["auth_version"] == 1 and db.verify_password("Adm!nProdUho2026", adm["password"])
+                assert kjr["local_initial"] == 0 and kjr["auth_version"] == 1 and db.verify_password("Kajur!ProdUho2026", kjr["password"])
+        finally:
+            os.environ.pop("MONITOR_BOOTSTRAP_ADMIN_PASSWORD", None)
+            os.environ.pop("MONITOR_BOOTSTRAP_KAJUR_PASSWORD", None)
+            if old_db is not None:
+                os.environ["MONITOR_DB"] = old_db
+            if old_fix is not None:
+                os.environ["MONITOR_TEST_FIXTURES"] = old_fix
+    print("PASS MONITOR_BOOTSTRAP_ADMIN/KAJUR_PASSWORD clears local_initial safely")
+
+
 if __name__ == "__main__":
     test_postgres_sql_translation()
     test_production_guards()
     test_sklearn_artifacts_clean()
+    test_bootstrap_production_accounts()

@@ -38,6 +38,9 @@ class PostgresConnection:
         pragma_tbl=re.match(r'^\s*PRAGMA\s+table_info\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)\s*;?\s*$',sql,re.I)
         if pragma_tbl:
             return self.execute("SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=?",(pragma_tbl.group(1).lower(),))
+        if re.match(r"^\s*SELECT\s+1\s+FROM\s+sqlite_master\s+WHERE\s+type\s*=\s*'table'\s+AND\s+name\s*=\s*\?\s*;?\s*$",sql,re.I):
+            tbl=str(params[0]).lower() if params else ""
+            return self.execute("SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=?",(tbl,))
         user_insert=bool(re.match(r'^\s*INSERT\s+(?:OR\s+IGNORE\s+)?INTO\s+users\s*\(',sql,re.I))
         sql,n=postgres_sql(sql);sql+= ' RETURNING id' if user_insert else ''
         if len(params)!=n:raise ValueError('Jumlah parameter tidak cocok')

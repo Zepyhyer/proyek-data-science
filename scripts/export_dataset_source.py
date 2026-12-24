@@ -32,7 +32,7 @@ for (source,sheet),(book,name) in REGISTRY.items():
  p=DATA/source
  if source.endswith('.xlsx'):df=pd.read_excel(p,sheet_name=sheet)
  elif source.endswith('.json'):df=pd.DataFrame(json.loads(p.read_text())[sheet])
- elif source.startswith('topik4/'):df=safe_read_table(p)
+ elif source.startswith('riset/'):df=safe_read_table(p)
  else:
   with p.open(encoding='utf-8-sig',newline='') as f:df=pd.DataFrame(list(csv.DictReader(f)))
  if df is not None:add(book,name,df,source+(' : '+sheet if sheet else ''),'Sumber model / penelitian; tidak ditimpa')
@@ -62,8 +62,8 @@ with connect() as c:
 ta=store()
 for k,name in [('profiles','T1_Dosen'),('summary','T1_Rekap_Dosen'),('schedule_real','T1_Jadwal_Riil'),('schedule','T1_Jadwal_Optimasi'),('exam_candidates','T1_Kandidat_Ujian'),('evaluation','T1_Evaluasi')]:
  data=ta.d.get(k)
- if isinstance(data,list) and data and isinstance(data[0],dict):add(ACA,name,data,'data/topik1/data.json : '+k,'Sumber model / hasil optimasi')
-add(ACA,'T1_Jadwal_MILP',ta.friday_schedule,'data/topik1/jadwal_jumat_milp.json','Hasil optimasi MILP')
+ if isinstance(data,list) and data and isinstance(data[0],dict):add(ACA,name,data,'data/tugas_akhir/data.json : '+k,'Sumber model / hasil optimasi')
+add(ACA,'T1_Jadwal_MILP',ta.friday_schedule,'data/tugas_akhir/jadwal_jumat_milp.json','Hasil optimasi MILP')
 # Historical EDOM: 2026.1 is classroom monitoring, not individual EDOM raw data.
 hist=load_edom_data('2026.1')
 for k,v in hist.items():

@@ -501,8 +501,8 @@ def run_friday_milp_benchmark(data_dict, start_friday="2027-01-08", n_fridays=15
 def main():
     from backend.app.core.config import ROOT
 
-    data_path = ROOT / "data" / "topik1" / "data.json"
-    out_path = ROOT / "data" / "topik1" / "jadwal_jumat_milp.json"
+    data_path = ROOT / "data" / "tugas_akhir" / "data.json"
+    out_path = ROOT / "data" / "tugas_akhir" / "jadwal_jumat_milp.json"
     data_dict = json.loads(data_path.read_text(encoding="utf-8"))
     if "--operational" in sys.argv:
         from backend.app.core.database import DB, now

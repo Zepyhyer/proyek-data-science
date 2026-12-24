@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "topik1"))
+DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 REQUIRED_RUNTIME_FILES = ("data.json", "index.bin", "jadwal_jumat_milp.json")
 
 
@@ -281,7 +281,7 @@ def sync_repo_dataset():
         name: dict(
             bytes=(DATA_DIR / name).stat().st_size,
             sha256=sha256_file(DATA_DIR / name),
-            path=f"data/topik1/{name}",
+            path=f"data/tugas_akhir/{name}",
         )
         for name in REQUIRED_RUNTIME_FILES
     }
@@ -358,7 +358,7 @@ def export_deploy_bundle(out_dir: Path):
         runtime_manifest[f"data_topik1/{name}"] = dict(
             bytes=dst.stat().st_size,
             sha256=sha256_file(dst),
-            target_path=f"data/topik1/{name}",
+            target_path=f"data/tugas_akhir/{name}",
         )
 
     # 2. Ekspor 8 CSV ternormalisasi UTF-8 siap import/olah ke Database (PostgreSQL/SQLite)

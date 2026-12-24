@@ -186,7 +186,7 @@ def ensure_topic_tables(c) -> None:
 
 def _seed_preview_topic3(c) -> None:
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    minat_csv = ROOT_DIR / "data" / "topik3_minat_2022_simulasi.csv"
+    minat_csv = ROOT_DIR / "data" / "minat_prestasi" / "topik3_minat_2022_simulasi.csv"
     minat_rows = []
     if minat_csv.is_file():
         from backend.app.core.dataset_loader import source_csv_rows
@@ -250,7 +250,7 @@ def _seed_preview_topic3(c) -> None:
         )
 
     if c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0] == 0:
-        prestasi_csv = ROOT_DIR / "data" / "topik3_prestasi_2022_simulasi.csv"
+        prestasi_csv = ROOT_DIR / "data" / "minat_prestasi" / "topik3_prestasi_2022_simulasi.csv"
         prs_rows = []
         if prestasi_csv.is_file():
             from backend.app.core.dataset_loader import source_csv_rows

@@ -8,25 +8,25 @@ from .config import ROOT, DATA_DIR as DATA
 ACA='Dataset_Akademik_TI_UHO.xlsx'
 RES='Dataset_Penelitian_EDOM_TI_UHO.xlsx'
 REGISTRY={
- ('data_ds_terisi_18-22_v7_7_prestasi.xlsx','data_contoh'):(ACA,'T2_Data_2018_2022'),
- ('data_ds_terisi_23-26_v7_7_prestasi.xlsx','data_contoh'):(ACA,'T2_Data_2023_2026'),
- ('data_ds_terisi_18-22_v7_7_prestasi.xlsx','prestasi'):(ACA,'T2_Prestasi_2018_2022'),
- ('data_ds_terisi_23-26_v7_7_prestasi.xlsx','prestasi'):(ACA,'T2_Prestasi_2023_2026'),
- ('topik3_minat_2022_simulasi.csv',''):(ACA,'T3_MinAT_Sumber'),
- ('topik3_prestasi_2022_simulasi.csv',''):(ACA,'T3_Prestasi_Sumber'),
- ('topik1/data.json','monitor'):(ACA,'T1_Monitor_Sumber'),
- ('topik4/Dataset/roadmap_penelitian.csv',''):(RES,'T4_Roadmap'),
- ('topik4/Dataset/Dataset_TA_Gabungan FIX.csv',''):(RES,'T4_Arsip_TA'),
- ('topik4/Dataset/Riwayat_publikasi.csv',''):(RES,'T4_Publikasi'),
- ('topik4/Dataset/riwayat_pengajaran.csv',''):(RES,'T4_Pengajaran'),
- ('topik4/Dataset/dosen.csv',''):(RES,'T4_Dosen'),
- ('topik4/Dataset/label_pasangan_v2(8) (1).csv',''):(RES,'T4_Label_Pasangan'),
- ('topik4/output/hasil_ta.csv',''):(RES,'T4_Hasil_TA'),
- ('topik4/output/riwayat_ta_hasil_analisis.csv',''):(RES,'T4_Riwayat_Analisis'),
- ('topik4/output/status_tren_topik.csv',''):(RES,'T4_Tren'),
+ ('akademik/data_ds_terisi_18-22_v7_7_prestasi.xlsx','data_contoh'):(ACA,'T2_Data_2018_2022'),
+ ('akademik/data_ds_terisi_23-26_v7_7_prestasi.xlsx','data_contoh'):(ACA,'T2_Data_2023_2026'),
+ ('akademik/data_ds_terisi_18-22_v7_7_prestasi.xlsx','prestasi'):(ACA,'T2_Prestasi_2018_2022'),
+ ('akademik/data_ds_terisi_23-26_v7_7_prestasi.xlsx','prestasi'):(ACA,'T2_Prestasi_2023_2026'),
+ ('minat_prestasi/topik3_minat_2022_simulasi.csv',''):(ACA,'T3_MinAT_Sumber'),
+ ('minat_prestasi/topik3_prestasi_2022_simulasi.csv',''):(ACA,'T3_Prestasi_Sumber'),
+ ('tugas_akhir/data.json','monitor'):(ACA,'T1_Monitor_Sumber'),
+ ('riset/Dataset/roadmap_penelitian.csv',''):(RES,'T4_Roadmap'),
+ ('riset/Dataset/Dataset_TA_Gabungan FIX.csv',''):(RES,'T4_Arsip_TA'),
+ ('riset/Dataset/Riwayat_publikasi.csv',''):(RES,'T4_Publikasi'),
+ ('riset/Dataset/riwayat_pengajaran.csv',''):(RES,'T4_Pengajaran'),
+ ('riset/Dataset/dosen.csv',''):(RES,'T4_Dosen'),
+ ('riset/Dataset/label_pasangan_v2(8) (1).csv',''):(RES,'T4_Label_Pasangan'),
+ ('riset/output/hasil_ta.csv',''):(RES,'T4_Hasil_TA'),
+ ('riset/output/riwayat_ta_hasil_analisis.csv',''):(RES,'T4_Riwayat_Analisis'),
+ ('riset/output/status_tren_topik.csv',''):(RES,'T4_Tren'),
 }
 EDOM_SHEETS={'evaluasi_model.csv':'T5_Evaluasi_Model','hasil_per_aspek.csv':'T5_Aspek','hasil_per_dimensi.csv':'T5_Dimensi','hasil_per_dosen.csv':'T5_Dosen','hasil_per_kelas.csv':'T5_Kelas','hasil_per_mata_kuliah.csv':'T5_Mata_Kuliah','pemetaan_nama.csv':'T5_Pemetaan','saran_keluhan_tema.csv':'T5_Tema','topik_profil.csv':'T5_Profil_Topik','topik_sensitivitas_k.csv':'T5_Sensitivitas','topik_stabilitas_seed.csv':'T5_Stabilitas'}
-REGISTRY.update({('semesters/2025.2/'+f,''):(RES,s) for f,s in EDOM_SHEETS.items()})
+REGISTRY.update({('edom/semesters/2025.2/'+f,''):(RES,s) for f,s in EDOM_SHEETS.items()})
 @lru_cache(maxsize=48)
 def _load(path,sheet,mtime,as_text):
     return pd.read_excel(path,sheet_name=sheet,dtype=str if as_text else None)

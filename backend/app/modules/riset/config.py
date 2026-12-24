@@ -7,10 +7,10 @@ from backend.app.core.config import ROOT as ROOT_DIR
 
 load_dotenv(ROOT_DIR / ".env")
 
-ML_BASE_PATH = ROOT_DIR / "data" / "topik4"
+ML_BASE_PATH = ROOT_DIR / "data" / "riset"
 DATA_PATH = ML_BASE_PATH / "Dataset"
 OUTPUT_PATH = ML_BASE_PATH / "output"
-MODEL_PATH = ROOT_DIR / "model" / "topik4"
+MODEL_PATH = ROOT_DIR / "model" / "riset"
 EMB_PATH = ML_BASE_PATH / "embeddings"
 SBERT_PATH = MODEL_PATH / "sbert"
 

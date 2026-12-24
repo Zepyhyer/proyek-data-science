@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
         check(sum(s['prediction']['lama_studi_perkiraan_bulan'] is not None for s in students)==160,'160 durasi prediksi')
         check(sum(s['prediction']['melewati_ambang'] is True for s in students)==28,'28 estimasi melewati 48 bulan')
         import pandas as pd
-        expected=pd.read_csv(db.ROOT/'model/hasil_prediksi_2023_2026_revisi.csv').set_index('nim')
+        expected=pd.read_csv(db.ROOT/'model/akademik/hasil_prediksi_2023_2026_revisi.csv').set_index('nim')
         pmap={s['nim']:s['prediction'] for s in students}
         fields=['lama_studi_perkiraan_bulan','rentang_bulan_bawah','rentang_bulan_atas','perkiraan_bulan_lulus','status_kelayakan']
         check(all((pmap[n][f] is None if pd.isna(row[f]) else pmap[n][f]==row[f]) for n,row in expected.iterrows() for f in fields),'Seluruh 363 hasil awal aplikasi identik dengan artefak model untuk durasi, rentang, bulan lulus, status')

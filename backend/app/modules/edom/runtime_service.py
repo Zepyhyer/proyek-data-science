@@ -14,7 +14,7 @@ from pathlib import Path
 from backend.app.core.config import ROOT
 
 DATA_DIR = ROOT / "data"
-SEMESTERS_DIR = DATA_DIR / "semesters"
+SEMESTERS_DIR = DATA_DIR / "edom" / "semesters"
 DEFAULT_SEMESTER = "2025.2"
 SEMESTER_RE = re.compile(r"^(\d{4})\.([12])$")
 

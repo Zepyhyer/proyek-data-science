@@ -3,7 +3,7 @@ from functools import lru_cache
 import csv, io, math, json, re
 from datetime import date
 import pandas as pd
-from model.model_runtime_revisi import load_bundle,prediksi_dari_berkas,hasil_ke_json_records,FEATURES,estimasi_fitur,bulan_bulat,teks_durasi
+from model.akademik.model_runtime_revisi import load_bundle,prediksi_dari_berkas,hasil_ke_json_records,FEATURES,estimasi_fitur,bulan_bulat,teks_durasi
 
 def display_status(s):
     st=s.get('status_mahasiswa')

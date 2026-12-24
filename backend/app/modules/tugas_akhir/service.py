@@ -35,7 +35,7 @@ class Store(PengajuanMixin, MonitoringMixin, JadwalMixin):
         data_file, index_file = DATA_DIR / "data.json", DATA_DIR / "index.bin"
         if not data_file.is_file() or not index_file.is_file():
             raise DataMissing(
-                "Data Topik 1 belum tersedia. Salin data.json dan index.bin ke folder data/topik1/."
+                "Data Tugas Akhir belum tersedia. Salin data.json dan index.bin ke folder data/tugas_akhir/."
             )
         self.d = json.loads(data_file.read_text(encoding="utf-8"))
         monitor = source_frame(data_file, "monitor", as_text=True)

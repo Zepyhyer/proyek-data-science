@@ -101,7 +101,7 @@ def test_production_guards():
 
 def test_sklearn_artifacts_clean():
     root = Path(__file__).resolve().parents[2]
-    for rel in ("model/topik4/detektor_kemiripan.joblib", "model/topik4/web_bundle.joblib", "model/topik5/kmeans_topik.joblib"):
+    for rel in ("model/riset/detektor_kemiripan.joblib", "model/riset/web_bundle.joblib", "model/edom/kmeans_topik.joblib"):
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             joblib.load(root / rel)

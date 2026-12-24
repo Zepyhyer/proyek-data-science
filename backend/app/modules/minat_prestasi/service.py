@@ -17,7 +17,7 @@ import re
 
 from backend.app.core.config import ROOT
 
-CATALOG_PATH = ROOT / "model" / "topik3_catalog.json"
+CATALOG_PATH = ROOT / "model" / "minat_prestasi" / "topik3_catalog.json"
 
 EMPTY_MARKERS = {
     "", "-", "--", "---", "—", "(-)", "none", "null", "tidak ada", "tdk ada",

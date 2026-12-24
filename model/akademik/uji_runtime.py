@@ -5,11 +5,11 @@ import pandas as pd
 import numpy as np
 from model_runtime_revisi import (agregasi_prestasi, normalisasi_kolom, prediksi_dari_berkas,
     load_bundle, klasifikasi_bulan, bulan_bulat, hasil_ke_json_records, IPS_SEM, STATUS_SEM)
+root=Path(__file__).resolve().parent
 parser=argparse.ArgumentParser()
-parser.add_argument('--data-dir',type=Path,default=Path('.'))
+parser.add_argument('--data-dir',type=Path,default=root.parents[1]/'data'/'akademik')
 parser.add_argument('--laporan',type=Path,default=None)
 args=parser.parse_args()
-root=Path(__file__).resolve().parent
 data=normalisasi_kolom(pd.read_excel(args.data_dir/'data_ds_terisi_23-26_v7_7_prestasi.xlsx',sheet_name='data_contoh'))
 p=pd.read_excel(args.data_dir/'data_ds_terisi_23-26_v7_7_prestasi.xlsx',sheet_name='prestasi')
 jumlah,audit=agregasi_prestasi(p,data.nim,sumber_lengkap=True)

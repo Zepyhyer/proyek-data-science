@@ -7,7 +7,7 @@ from pathlib import Path
 from backend.app.core.config import ROOT
 from .engine import norm
 
-DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "topik1"))
+DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 
 # Ambang monitoring dari revisi Pak Rizal: Proposal 90 hari, Skripsi/TA 180 hari.
 BATAS_HARI = {"Proposal": 90, "Skripsi": 180, "Tugas Akhir": 180}

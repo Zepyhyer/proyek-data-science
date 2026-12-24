@@ -6,8 +6,8 @@ import os
 ROOT = Path(__file__).resolve().parents[3]
 DATA_DIR = ROOT / "data"
 DB = Path(os.environ.get("MONITOR_DB", ROOT / "instance/monitor_v72.db"))
-MODEL = ROOT / "model/model_lama_studi_siap_integrasi.joblib"
-MANIFEST = ROOT / "model/manifest_model_revisi.json"
+MODEL = ROOT / "model/akademik/model_lama_studi_siap_integrasi.joblib"
+MANIFEST = ROOT / "model/akademik/manifest_model_revisi.json"
 LEGACY_ACCOUNTS = ROOT / "seed/akun_v6_hash.json"
 EXTRA_STUDENT_ACCOUNTS = {
     "E1E124019": "THALIA DWI PUSPITA AYU",

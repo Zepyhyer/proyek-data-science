@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from backend.app.core.database import ROOT,MODEL,MANIFEST,SNAPSHOT,connect,student_rows,init
 from backend.app.core.dataset_loader import source_frame
-from model.model_runtime_revisi import prediksi_dari_berkas,hasil_ke_json_records
+from model.akademik.model_runtime_revisi import prediksi_dari_berkas,hasil_ke_json_records
 from backend.app.modules.tugas_akhir.service import store
 from backend.app.modules.minat_prestasi import analyze_interest_tfidf
 from backend.app.modules.riset.data_service import DataRepository
@@ -39,8 +39,8 @@ def topik5_edom(semester='2025.2'):
 def topik5_cluster_embeddings():
     # Reuse the supplied fitted KMeans and supplied numerical embeddings; no raw individual feedback exported.
     import joblib
-    model=joblib.load(ROOT/'model/topik5/kmeans_topik.joblib')
-    embeddings=np.load(ROOT/'model/topik5/embeddings_komentar.npy',allow_pickle=False)
+    model=joblib.load(ROOT/'model/edom/kmeans_topik.joblib')
+    embeddings=np.load(ROOT/'model/edom/embeddings_komentar.npy',allow_pickle=False)
     y=model.predict(embeddings)
     return {'jumlah_embedding':len(y),'jumlah_cluster':len(set(y)),'jumlah_per_cluster':{int(k):int(v) for k,v in Counter(y).items()}}
 def demo():

@@ -22,7 +22,7 @@ def init_portal(c):
     import os
     if os.getenv('MONITOR_TEST_FIXTURES')!='1':
         base={s['nim']:s for s in student_rows(c)}
-        monitor=json.loads((ROOT/'data/topik1/data.json').read_text())['monitor']
+        monitor=json.loads((ROOT/'data/tugas_akhir/data.json').read_text())['monitor']
         # Select only matching active records. Prefer advanced stages, then stable NIM order.
         order={'Skripsi':0,'Ujian Skripsi':0,'Hasil':1,'Seminar Hasil':1,'Proposal':2}
         for cohort,limit in ((2021,12),(2022,5)):

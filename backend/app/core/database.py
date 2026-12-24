@@ -8,7 +8,7 @@ import pandas as pd
 from .config import (ROOT, DB, MODEL, MANIFEST, LEGACY_ACCOUNTS, EXTRA_STUDENT_ACCOUNTS, SNAPSHOT, TZ, MODEL_VERSION)
 from .dataset_loader import academic_excel
 from .storage import connection
-from model.model_runtime_revisi import (
+from model.akademik.model_runtime_revisi import (
     normalisasi_kolom, agregasi_prestasi, prediksi_dari_berkas, hasil_ke_json_records, load_bundle
 )
 def now():
@@ -47,7 +47,7 @@ def create_account(c,role,ref,login=None,password=None):
 from functools import lru_cache
 @lru_cache(maxsize=1)
 def source_ta_stages():
-    p=ROOT/'data/topik1/data.json'
+    p=ROOT/'data/tugas_akhir/data.json'
     if not p.exists():return {}
     return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text())['monitor']}
 def student_rows(c,where='',params=(),operational=True):
@@ -165,7 +165,7 @@ def init():
                 c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
             return
         for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
-            name=source['nama'];file=ROOT/'data'/name
+            name=source['nama'];file=ROOT/'data/akademik'/name
             if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=source['sha256']:
                 raise RuntimeError('Dataset V7 tidak sesuai manifest model: '+name)
             df=normalisasi_kolom(academic_excel(file,'data_contoh'))
@@ -211,7 +211,7 @@ def put_achievement_metadata(c,token,row):
 
 def migrate_achievement_names(c):
     for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
-        file=ROOT/'data'/source['nama']
+        file=ROOT/'data/akademik'/source['nama']
         if hashlib.sha256(file.read_bytes()).hexdigest()!=source['sha256']:raise RuntimeError('Integritas dataset gagal.')
         for _,token,row in achievement_seed_rows(file):
             a=c.execute("SELECT source,title FROM achievements WHERE id=?",(token,)).fetchone()

@@ -27,8 +27,17 @@ html.motion-on .v71-quick-links a,html.motion-on .v71-metric,html.motion-on .v71
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 @media print{.v71-table{max-height:none;overflow:visible}.v71-quickstart,.v71-reopen,.v71-info,.v71-skip{display:none!important}.v71-ring,.v71-metric{print-color-adjust:exact}.v71-table th{position:static}}
 /* V8 UX enhancements: collapsible sidebar groups, workflow guide strip, quick chips, EDOM 1-5 scale */
-.nav-group-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;border:0;text-align:left;cursor:pointer;border-radius:8px;transition:background .15s}
-.nav-group-toggle:hover{background:#ffffff14}
+.nav-group-toggle{width:100%;background:transparent;border:0;text-align:left;cursor:pointer}
+.nav-group-toggle .nav-caret{margin-left:auto;font-size:11px;opacity:.85;display:inline-block;transition:transform .24s var(--ease-out,cubic-bezier(.2,.75,.25,1))}
+.nav-group-toggle[aria-expanded="true"] .nav-caret{transform:rotate(90deg);opacity:1}
+.nav-dropdown{display:grid}
+.nav-submenu-wrap{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s var(--ease-out,cubic-bezier(.2,.75,.25,1)),opacity .2s var(--ease-out,cubic-bezier(.2,.75,.25,1)),visibility .26s,margin-top .26s var(--ease-out,cubic-bezier(.2,.75,.25,1))}
+.nav-submenu-wrap.open{grid-template-rows:1fr;opacity:1;visibility:visible;margin-top:3px}
+.nav-submenu-inner{overflow:hidden;display:grid;gap:3px}
+html.motion-on .nav-submenu-wrap.open .nav-sublink{animation:v71-sub-in .24s var(--ease-out,cubic-bezier(.2,.75,.25,1)) backwards}
+@keyframes v71-sub-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.sidebar .nav-sublink{padding-left:28px}
+.sidebar .nav-sublink.active{padding-left:25px}
 .v71-guide-strip{background:#eff5ff;border:1px solid #d6e4fc;border-left:4px solid #2158cf;border-radius:11px;padding:10px 14px;font-size:12px;line-height:1.5;color:#1b3564}
 .v71-guide-strip a{color:#1746ad;font-weight:650;text-decoration:underline}
 .v71-chip-btn{border:1px solid #d4dfef;background:#fff;color:#274472;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}

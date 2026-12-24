@@ -166,7 +166,7 @@ flowchart TD
 
 - **Anonimitas Terpisah:** Tabel `edom_responses` sama sekali tidak menyimpan `nim` maupun `assignment_id`; status sudah mengisi dicatat terpisah pada `edom_assignments`.
 - **Ambang Privasi (`n >= 5`):** Hasil evaluasi dosen dan rekap kelas hanya dibuka setelah periode ditutup **dan** jumlah responden minimal 5 mahasiswa.
-- **Analitik KMeans & Upload Baru:** Admin/Kajur dapat menugaskan kuesioner per angkatan (`/edom/assign-cohort`) atau mengunggah data CSV/XLSX semester baru ke `data/edom/semesters/`. Model `KMeans (K=4)` mengevaluasi klaster komentar dan metriknya dipantau Kajur di `/audit-model`.
+- **Analitik KMeans, Kehadiran Perkuliahan, & Upload Baru:** Admin/Kajur dapat menugaskan kuesioner per angkatan (`/edom/assign-cohort`) atau mengunggah data CSV/XLSX semester baru ke `data/edom/semesters/`. Peringkat konsistensi kehadiran perkuliahan dosen diurutkan berdasarkan **rata-rata pertemuan per kelas** (bukan total kelas kumulatif), sedangkan klaster komentar memakai `KMeans (K=4)` yang metriknya dipantau Kajur di `/audit-model`.
 
 ---
 
@@ -335,10 +335,10 @@ proyek-data-science/
 - `frontend/vite.config.js` — Konfigurasi build produksi ke `frontend/dist/`.
 - `frontend/dist/` — Hasil bundle JS/CSS siap saji yang disajikan FastAPI.
 - `frontend/src/main.jsx` — Titik mount aplikasi React ke DOM `#root`.
-- `frontend/src/App.jsx` — State global aplikasi, fetch API, drawer sidebar responsif, guard error dalam shell (`pageError`), asisten akademik, modal, toast, dan dispatcher halaman.
+- `frontend/src/App.jsx` — State global aplikasi, fetch API, drawer sidebar responsif, guard error dalam shell (`pageError` & `PageErrorBoundary`), asisten akademik, modal, toast, dan dispatcher halaman.
 - `frontend/src/lib/formatters.js` — Pemformat tanggal/angka Indonesia, kamus label `ROLE`, daftar rute modul, dan saran pertanyaan asisten.
 - `frontend/src/components/CommonUI.jsx` — Primitif UI bersama (`Brand`, `Banner`, `Card`, `Stat`, `Table`, `Pill`, `Form`, `Select`, `Paging`, `Info`, `Icon`, `MotionToggle`, `AssistantHistory`).
-- `frontend/src/components/Navigation.jsx` — Pengelompokan menu sidebar `NAV_GROUPS` per peran, pencarian grup aktif, dan render menu dropdown yang ringkas.
+- `frontend/src/components/Navigation.jsx` — Pengelompokan menu sidebar `NAV_GROUPS` per peran dengan urutan layanan `4 → 1 → 2 → 3 → 5` (*Riset & Kemiripan TA → Tugas Akhir → Akademik & Bimbingan → Minat & Prestasi → EDOM*) serta Administrasi.
 
 #### Fitur UI per Layanan (`frontend/src/features/`)
 - **`auth/`**
@@ -378,7 +378,7 @@ proyek-data-science/
   - `RisetDirektoriView.jsx` — Direktori profil penguji/publikasi dosen dan eksplorasi arsip TA.
 - **`edom/`**
   - `index.jsx` — Ekspor komponen modul EDOM.
-  - `EdomUI.jsx` — Komponen grafik sensitivitas K, stabilitas ARI, scatter plot, donut, dan tab navigasi EDOM.
+  - `EdomUI.jsx` — Komponen grafik sensitivitas K, stabilitas ARI, scatter plot, donut, `EdomGroups`, dan tab navigasi EDOM.
   - `EdomRekapView.jsx` — Dashboard ringkasan agregat EDOM terpadu.
   - `EdomDetailTabs.jsx` — Tab rincian per dosen, perkuliahan, mata kuliah, klaster tema komentar, dan laporan AI.
   - `EdomKelolaView.jsx` — Kelola periode, penugasan massal angkatan, panel upload semester baru, dan ringkasan audit model EDOM.
@@ -444,7 +444,7 @@ proyek-data-science/
   - `akun_v6_hash.json` — 35 hash PBKDF2 akun awal V6 dan 7 alias NIP dosen.
   - `akun_2024_hash.json` — 82 hash akun mahasiswa angkatan 2024.
 - **`scripts/`**
-  - `check_frontend.mjs` — Script lint dan verifikasi kompilasi esbuild seluruh file JSX/JS `frontend/src/`.
+  - `check_frontend.mjs` — Script lint (keamanan HTML, `<label>`, kelengkapan impor komponen JSX) dan verifikasi kompilasi esbuild seluruh file JSX/JS `frontend/src/`.
   - `demo_model_integration.py` — Uji cepat integrasi inferensi 5 topik dalam satu eksekusi JSON.
   - `deploy_pack_tugas_akhir.py` — Verifikator integritas dan sinkronisasi data paket Tugas Akhir.
   - `export_dataset_source.py` — Pembangun ulang workbook induk di `data/terintegrasi/`.

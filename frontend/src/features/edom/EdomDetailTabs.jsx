@@ -17,6 +17,8 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [metodeFilter, setMetodeFilter] = React.useState('all');
+  const [topMetric, setTopMetric] = React.useState('rata');
+  const [showAllDosen, setShowAllDosen] = React.useState(false);
   const [expanded, setExpanded] = React.useState(null);
 
   const perk = edom.perkuliahan;
@@ -39,8 +41,19 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const s = perk.summary || {};
   const kelasAll = perk.kelas || [];
   const dosenAll = perk.dosen || [];
-  const topDosen = dosenAll.slice(0, 10);
-  const maxMeet = Math.max(1, ...topDosen.map((d) => d.total_pertemuan || 0));
+  const dosenSorted = [...dosenAll].sort((a, b) =>
+    topMetric === 'total'
+      ? (b.total_pertemuan || 0) - (a.total_pertemuan || 0) ||
+        (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0)
+      : (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0) ||
+        (b.jumlah_kelas || 0) - (a.jumlah_kelas || 0) ||
+        (b.total_pertemuan || 0) - (a.total_pertemuan || 0)
+  );
+  const topDosen = showAllDosen ? dosenSorted : dosenSorted.slice(0, 10);
+  const maxMeet =
+    topMetric === 'total'
+      ? Math.max(1, ...topDosen.map((d) => d.total_pertemuan || 0))
+      : Math.max(1, ...topDosen.map((d) => d.rata_pertemuan_per_kelas || 0));
 
   const metodeOpts = (perk.metode || []).map((m) => m.metode);
   const filteredKelas = kelasAll.filter((k) => {
@@ -166,8 +179,44 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
       </div>
 
       <T5Card
-        title="Top 10 Dosen Paling Aktif (Total Pertemuan)"
-        sub="Total tatap muka Offline + Online yang tercatat di seluruh kelas (nama sudah dinormalisasi dengan pemetaan_nama.csv)"
+        title={
+          topMetric === 'total'
+            ? `${showAllDosen ? 'Semua' : 'Top 10'} Dosen · Total Pertemuan Kumulatif`
+            : `${showAllDosen ? 'Semua' : 'Top 10'} Konsistensi Kehadiran Dosen (Rata-rata Pertemuan/Kelas)`
+        }
+        sub={
+          topMetric === 'total'
+            ? 'Urutan akumulasi total tatap muka Offline + Online di seluruh kelas (dipengaruhi jumlah kelas yang diampu)'
+            : 'Diurutkan dari rata-rata pertemuan per kelas tertinggi (mis. 8 pertemuan/kelas pada tim dosen atau 16 pada pengampu tunggal berarti hadir penuh)'
+        }
+        action={
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="t5-metric-switch">
+              {[
+                ['rata', 'Rata-rata / Kelas'],
+                ['total', 'Total Pertemuan'],
+              ].map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={'btn small ' + (topMetric === id ? 'primary' : 'soft')}
+                  onClick={() => setTopMetric(id)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            {dosenAll.length > 10 && (
+              <button
+                type="button"
+                className="btn soft small"
+                onClick={() => setShowAllDosen((v) => !v)}
+              >
+                {showAllDosen ? 'Top 10' : `Semua (${dosenAll.length})`}
+              </button>
+            )}
+          </div>
+        }
       >
         <div className="t5-stack-legend">
           <span>
@@ -178,26 +227,33 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
           </span>
         </div>
         <div className="t5-hbar-list">
-          {topDosen.map((d, idx) => (
-            <div className="t5-hbar-item" key={d.dosen}>
-              <div className="t5-hbar-head">
-                <b>
-                  <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
-                </b>
-                <span>
-                  {d.total_pertemuan} pertemuan ({d.total_offline} off / {d.total_online} on)
-                </span>
+          {topDosen.map((d, idx) => {
+            const klsCount = Math.max(1, d.jumlah_kelas || 1);
+            const offBar = topMetric === 'total' ? d.total_offline || 0 : (d.total_offline || 0) / klsCount;
+            const onBar = topMetric === 'total' ? d.total_online || 0 : (d.total_online || 0) / klsCount;
+            return (
+              <div className="t5-hbar-item" key={d.dosen}>
+                <div className="t5-hbar-head">
+                  <b>
+                    <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
+                  </b>
+                  <span>
+                    {topMetric === 'total'
+                      ? `${d.total_pertemuan} pertemuan (${d.total_offline} off / ${d.total_online} on · rata ${fNum(d.rata_pertemuan_per_kelas, 1)}/kls)`
+                      : `${fNum(d.rata_pertemuan_per_kelas, 1)} pert/kelas (${d.total_pertemuan} total di ${d.jumlah_kelas} kelas)`}
+                  </span>
+                </div>
+                <div className="t5-stack-track">
+                  <div className="t5-stack-off" style={{ width: `${(offBar / maxMeet) * 100}%` }} />
+                  <div className="t5-stack-on" style={{ width: `${(onBar / maxMeet) * 100}%` }} />
+                </div>
+                <div className="t5-hbar-sub">
+                  {d.jumlah_kelas} kelas · {d.jumlah_mk} MK · {d.total_offline} Offline / {d.total_online} Online · Rata-rata {fNum(d.rata_pertemuan_per_kelas, 1)} pertemuan/kelas
+                  {d.edom_rata_rata != null && ` · Skor EDOM ${fNum(d.edom_rata_rata, 2)} (${d.edom_status})`}
+                </div>
               </div>
-              <div className="t5-stack-track">
-                <div className="t5-stack-off" style={{ width: `${(d.total_offline / maxMeet) * 100}%` }} />
-                <div className="t5-stack-on" style={{ width: `${(d.total_online / maxMeet) * 100}%` }} />
-              </div>
-              <div className="t5-hbar-sub">
-                {d.jumlah_kelas} kelas · {d.jumlah_mk} MK · Rata-rata {fNum(d.rata_pertemuan_per_kelas, 1)} pertemuan/kelas
-                {d.edom_rata_rata != null && ` · Skor EDOM ${fNum(d.edom_rata_rata, 2)} (${d.edom_status})`}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </T5Card>
 
@@ -385,10 +441,166 @@ export function DosenActivityView({ edom }) {
   const [expanded, setExpanded] = React.useState(null);
 
   const dosenAll = edom.dosen || [];
+  const perkDosenAll = edom.perkuliahan?.available ? edom.perkuliahan.dosen || [] : [];
   const sum = edom.summary || {};
   const mapSum = edom.pemetaan_summary || {};
 
   if (!dosenAll.length) {
+    if (perkDosenAll.length) {
+      const filteredPerk = [...perkDosenAll]
+        .filter((d) => {
+          if (!search.trim()) return true;
+          const needle = search.toLowerCase();
+          return (
+            d.dosen.toLowerCase().includes(needle) ||
+            (d.daftar_kelas || []).some((k) => (k.nama_mk || '').toLowerCase().includes(needle))
+          );
+        })
+        .sort((a, b) => {
+          if (sortBy === 'pertemuan') {
+            return (b.total_pertemuan || 0) - (a.total_pertemuan || 0) || (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0);
+          }
+          if (sortBy === 'mk') {
+            return (b.jumlah_kelas || 0) - (a.jumlah_kelas || 0) || (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0);
+          }
+          return (
+            (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0) ||
+            (b.jumlah_kelas || 0) - (a.jumlah_kelas || 0) ||
+            (b.total_pertemuan || 0) - (a.total_pertemuan || 0)
+          );
+        });
+      return (
+        <T5Card
+          title="Evaluasi Kehadiran Perkuliahan per Dosen"
+          sub={`Periode ${edom.semester_label || edom.semester} — Rekap kuesioner EDOM belum diunggah; menampilkan peringkat konsistensi kehadiran berdasarkan rata-rata pertemuan per kelas (mis. 8 pertemuan pada kelas tim berarti hadir penuh).`}
+        >
+          <div className="filterbar v71-filters" style={{ marginBottom: 14 }}>
+            <label className="v71-search-field">
+              <span>Cari nama dosen atau mata kuliah</span>
+              <div className="v71-search-input">
+                <T5Icon name="search" />
+                <input
+                  name="dosen_q"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Contoh: Bambang, Fid Aksara, Algoritma..."
+                  aria-label="Cari dosen atau mata kuliah"
+                />
+              </div>
+            </label>
+            <select name="dosen_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
+              <option value="skor">Rata-rata pertemuan / kelas tertinggi</option>
+              <option value="pertemuan">Total pertemuan kumulatif</option>
+              <option value="mk">Jumlah kelas terbanyak</option>
+            </select>
+            {(search || sortBy !== 'skor') && (
+              <button
+                type="button"
+                className="btn soft"
+                onClick={() => {
+                  setSearch('');
+                  setSortBy('skor');
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div className="table-scroll v71-table" tabIndex={0} role="region" aria-label="Tabel evaluasi kehadiran dosen">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Dosen</th>
+                  <th scope="col">Rata-rata / Kelas</th>
+                  <th scope="col">Jml Kelas</th>
+                  <th scope="col">Jml MK</th>
+                  <th scope="col">Offline</th>
+                  <th scope="col">Online</th>
+                  <th scope="col">Total</th>
+                  <th scope="col">Rincian</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPerk.map((d) => {
+                  const isOpen = expanded === d.dosen;
+                  const rankNum = sortBy === 'pertemuan' ? d.peringkat_total_pertemuan : d.peringkat_rata_pertemuan || d.peringkat_pertemuan;
+                  return (
+                    <React.Fragment key={d.dosen}>
+                      <tr className={isOpen ? 't5-row-active' : ''}>
+                        <td>
+                          <RankBadge rank={rankNum} />
+                        </td>
+                        <td style={{ minWidth: 220 }}>
+                          <b>{d.dosen}</b>
+                          <small>
+                            UTS: {d.kelas_sudah_uts}/{d.jumlah_kelas} kelas · UAS: {d.kelas_sudah_uas}/{d.jumlah_kelas} kelas
+                          </small>
+                        </td>
+                        <td>
+                          <b>{fNum(d.rata_pertemuan_per_kelas, 1)}</b> <small className="muted">pert/kelas</small>
+                        </td>
+                        <td>{d.jumlah_kelas} kelas</td>
+                        <td>{d.jumlah_mk} MK</td>
+                        <td>{d.total_offline}</td>
+                        <td>{d.total_online}</td>
+                        <td>{d.total_pertemuan}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className={'btn small ' + (isOpen ? 'primary' : 'soft')}
+                            onClick={() => setExpanded(isOpen ? null : d.dosen)}
+                          >
+                            {isOpen ? 'Tutup' : `Lihat ${d.jumlah_kelas} kelas`}
+                          </button>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="t5-expand-row">
+                          <td colSpan={9}>
+                            <div className="t5-subtable-wrap">
+                              <p className="t5-subtable-title">
+                                Rincian kelas yang diampu: {d.dosen} ({d.jumlah_kelas} kelas)
+                              </p>
+                              <table className="t5-subtable">
+                                <thead>
+                                  <tr>
+                                    <th>Mata Kuliah</th>
+                                    <th>Kelas</th>
+                                    <th>Offline</th>
+                                    <th>Online</th>
+                                    <th>Total</th>
+                                    <th>UTS</th>
+                                    <th>UAS</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(d.daftar_kelas || []).map((k, ki) => (
+                                    <tr key={ki}>
+                                      <td><b>{k.nama_mk}</b></td>
+                                      <td>{k.kelas}</td>
+                                      <td>{k.offline}</td>
+                                      <td>{k.online}</td>
+                                      <td><b>{k.total_pertemuan}</b></td>
+                                      <td>{k.sudah_uts ? 'Sudah' : 'Belum'}</td>
+                                      <td>{k.sudah_uas ? 'Sudah' : 'Belum'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </T5Card>
+      );
+    }
     return (
       <T5Card title="Evaluasi per Dosen">
         <p className="muted">
@@ -409,6 +621,7 @@ export function DosenActivityView({ edom }) {
       return inName || inMk;
     })
     .sort((a, b) => {
+      if (sortBy === 'rata_pertemuan') return (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0) || (b.jumlah_kelas_perkuliahan || 0) - (a.jumlah_kelas_perkuliahan || 0);
       if (sortBy === 'pertemuan') return (b.total_pertemuan || 0) - (a.total_pertemuan || 0) || (b.jumlah_mk || 0) - (a.jumlah_mk || 0);
       if (sortBy === 'isian') return (b.n_isian || 0) - (a.n_isian || 0) || (b.jumlah_mk || 0) - (a.jumlah_mk || 0);
       if (sortBy === 'skor') {
@@ -423,6 +636,7 @@ export function DosenActivityView({ edom }) {
 
   const topChart = [...(chartMetric === 'skor' ? dosenAll.filter((d) => d.status_data === 'Memadai') : dosenAll)]
     .sort((a, b) => {
+      if (chartMetric === 'rata_pertemuan') return (b.rata_pertemuan_per_kelas || 0) - (a.rata_pertemuan_per_kelas || 0) || (b.total_pertemuan || 0) - (a.total_pertemuan || 0);
       if (chartMetric === 'pertemuan') return (b.total_pertemuan || 0) - (a.total_pertemuan || 0);
       if (chartMetric === 'isian') return (b.n_isian || 0) - (a.n_isian || 0);
       if (chartMetric === 'skor') return (b.rata_rata || 0) - (a.rata_rata || 0);
@@ -436,11 +650,13 @@ export function DosenActivityView({ edom }) {
       : Math.max(
           1,
           ...topChart.map((d) =>
-            chartMetric === 'pertemuan'
-              ? d.total_pertemuan || 0
-              : chartMetric === 'isian'
-                ? d.n_isian || 0
-                : d.jumlah_mk || 0
+            chartMetric === 'rata_pertemuan'
+              ? d.rata_pertemuan_per_kelas || 0
+              : chartMetric === 'pertemuan'
+                ? d.total_pertemuan || 0
+                : chartMetric === 'isian'
+                  ? d.n_isian || 0
+                  : d.jumlah_mk || 0
           )
         );
 
@@ -485,17 +701,20 @@ export function DosenActivityView({ edom }) {
       <T5Card
         title="Perbandingan Top 10 Dosen"
         sub={
-          chartMetric === 'pertemuan'
-            ? 'Berdasarkan total pertemuan tatap muka (Offline + Online) dari data Evaluasi Perkuliahan'
-            : chartMetric === 'mk'
-              ? 'Berdasarkan jumlah mata kuliah yang tercatat pada hasil_per_kelas.csv'
-              : chartMetric === 'isian'
-                ? 'Berdasarkan total isian evaluasi EDOM yang diterima dosen'
-                : 'Berdasarkan skor rata-rata EDOM (khusus status Memadai n≥5)'
+          chartMetric === 'rata_pertemuan'
+            ? 'Berdasarkan rata-rata pertemuan per kelas dari data Evaluasi Perkuliahan'
+            : chartMetric === 'pertemuan'
+              ? 'Berdasarkan total pertemuan tatap muka (Offline + Online) dari data Evaluasi Perkuliahan'
+              : chartMetric === 'mk'
+                ? 'Berdasarkan jumlah mata kuliah yang tercatat pada hasil_per_kelas.csv'
+                : chartMetric === 'isian'
+                  ? 'Berdasarkan total isian evaluasi EDOM yang diterima dosen'
+                  : 'Berdasarkan skor rata-rata EDOM (khusus status Memadai n≥5)'
         }
         action={
           <div className="t5-metric-switch">
             {[
+              ['rata_pertemuan', 'Rata-rata Pertemuan'],
               ['pertemuan', 'Total Pertemuan'],
               ['mk', 'Jumlah MK'],
               ['isian', 'Total Isian'],
@@ -516,13 +735,15 @@ export function DosenActivityView({ edom }) {
         <div className="t5-hbar-list">
           {topChart.map((d, idx) => {
             const val =
-              chartMetric === 'pertemuan'
-                ? d.total_pertemuan || 0
-                : chartMetric === 'isian'
-                  ? d.n_isian || 0
-                  : chartMetric === 'skor'
-                    ? d.rata_rata || 0
-                    : d.jumlah_mk || 0;
+              chartMetric === 'rata_pertemuan'
+                ? d.rata_pertemuan_per_kelas || 0
+                : chartMetric === 'pertemuan'
+                  ? d.total_pertemuan || 0
+                  : chartMetric === 'isian'
+                    ? d.n_isian || 0
+                    : chartMetric === 'skor'
+                      ? d.rata_rata || 0
+                      : d.jumlah_mk || 0;
             const w = Math.max(2, (val / chartMax) * 100);
             return (
               <div className="t5-hbar-item" key={d.dosen}>
@@ -531,13 +752,15 @@ export function DosenActivityView({ edom }) {
                     <RankBadge rank={idx + 1} /> <span style={{ marginLeft: 6 }}>{d.dosen}</span>
                   </b>
                   <span>
-                    {chartMetric === 'pertemuan'
-                      ? `${d.total_pertemuan ?? 0} pertemuan`
-                      : chartMetric === 'mk'
-                        ? `${d.jumlah_mk} MK`
-                        : chartMetric === 'isian'
-                          ? `${d.n_isian} isian`
-                          : fNum(d.rata_rata, 2)}
+                    {chartMetric === 'rata_pertemuan'
+                      ? `${fNum(d.rata_pertemuan_per_kelas, 1)} pert/kelas`
+                      : chartMetric === 'pertemuan'
+                        ? `${d.total_pertemuan ?? 0} pertemuan`
+                        : chartMetric === 'mk'
+                          ? `${d.jumlah_mk} MK`
+                          : chartMetric === 'isian'
+                            ? `${d.n_isian} isian`
+                            : fNum(d.rata_rata, 2)}
                   </span>
                 </div>
                 <div className="t5-hbar-track">
@@ -592,6 +815,7 @@ export function DosenActivityView({ edom }) {
           </select>
           <select name="dosen_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
             <option value="skor">Skor terbaik (Memadai n≥5 dulu)</option>
+            <option value="rata_pertemuan">Rata-rata pertemuan / kelas tertinggi</option>
             <option value="aktif">Paling aktif (MK &amp; isian)</option>
             <option value="pertemuan">Total pertemuan terbanyak</option>
             <option value="isian">Total isian terbanyak</option>
@@ -637,7 +861,15 @@ export function DosenActivityView({ edom }) {
                   <React.Fragment key={d.dosen}>
                     <tr className={isOpen ? 't5-row-active' : ''}>
                       <td>
-                        <RankBadge rank={sortBy === 'skor' ? (d.peringkat_skor || d.peringkat_aktif) : d.peringkat_aktif} />
+                        <RankBadge
+                          rank={
+                            sortBy === 'skor'
+                              ? d.peringkat_skor || d.peringkat_aktif
+                              : sortBy === 'rata_pertemuan'
+                                ? d.peringkat_rata_pertemuan || d.peringkat_aktif
+                                : d.peringkat_aktif
+                          }
+                        />
                       </td>
                       <td style={{ minWidth: 220 }}>
                         <b>{d.dosen}</b>

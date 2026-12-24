@@ -323,6 +323,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
     for d in dosen_map.values():
         tot = d["total_pertemuan"]
         edom_match = edom_by_dosen.get(_norm_key(d["dosen"]))
+        rata_kls = round(tot / d["jumlah_kelas"], 2) if d["jumlah_kelas"] else 0.0
         entry = {
             "dosen": d["dosen"],
             "jumlah_kelas": d["jumlah_kelas"],
@@ -332,7 +333,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
             "total_pertemuan": tot,
             "persen_offline": round((d["total_offline"] / tot) * 100, 1) if tot else 0.0,
             "persen_online": round((d["total_online"] / tot) * 100, 1) if tot else 0.0,
-            "rata_pertemuan_per_kelas": round(tot / d["jumlah_kelas"], 1) if d["jumlah_kelas"] else 0.0,
+            "rata_pertemuan_per_kelas": rata_kls,
             "kelas_sudah_uts": d["kelas_sudah_uts"],
             "kelas_sudah_uas": d["kelas_sudah_uas"],
             "daftar_kelas": sorted(d["daftar_kelas"], key=lambda x: (-x["total_pertemuan"], x["nama_mk"])),
@@ -346,6 +347,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
             scatter.append({
                 "dosen": d["dosen"],
                 "total_pertemuan": tot,
+                "rata_pertemuan_per_kelas": rata_kls,
                 "jumlah_kelas": d["jumlah_kelas"],
                 "offline": d["total_offline"],
                 "online": d["total_online"],
@@ -354,8 +356,19 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
                 "edom_status": edom_match["status_data"],
             })
 
-    dosen_list.sort(key=lambda x: (-x["total_pertemuan"], -x["jumlah_kelas"], x["dosen"].lower()))
+    # Compute cumulative rank separately, then make average meetings per class the primary order
+    by_total = sorted(
+        dosen_list,
+        key=lambda x: (-x["total_pertemuan"], -x["rata_pertemuan_per_kelas"], -x["jumlah_kelas"], x["dosen"].lower()),
+    )
+    for idx, d in enumerate(by_total, 1):
+        d["peringkat_total_pertemuan"] = idx
+
+    dosen_list.sort(
+        key=lambda x: (-x["rata_pertemuan_per_kelas"], -x["jumlah_kelas"], -x["total_pertemuan"], x["dosen"].lower())
+    )
     for idx, d in enumerate(dosen_list, 1):
+        d["peringkat_rata_pertemuan"] = idx
         d["peringkat_pertemuan"] = idx
 
     total_off = sum(k["total_offline"] for k in kelas_list)
@@ -367,6 +380,7 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
     kelas_kosong = sum(1 for k in kelas_list if not k["has_pertemuan"])
     kelas_tanpa_metode = sum(1 for k in kelas_list if not k["metode_ujian"])
     top_dosen = dosen_list[0] if dosen_list else None
+    top_total_dosen = by_total[0] if by_total else None
 
     return {
         "available": True,
@@ -391,11 +405,20 @@ def _load_perkuliahan_xlsx(dosen_alias: dict[str, str], edom_by_dosen: dict[str,
             "kelas_tanpa_metode": kelas_tanpa_metode,
             "top_dosen": {
                 "dosen": top_dosen["dosen"],
+                "rata_pertemuan_per_kelas": top_dosen["rata_pertemuan_per_kelas"],
                 "total_pertemuan": top_dosen["total_pertemuan"],
                 "total_offline": top_dosen["total_offline"],
                 "total_online": top_dosen["total_online"],
                 "jumlah_kelas": top_dosen["jumlah_kelas"],
             } if top_dosen else None,
+            "top_total_dosen": {
+                "dosen": top_total_dosen["dosen"],
+                "rata_pertemuan_per_kelas": top_total_dosen["rata_pertemuan_per_kelas"],
+                "total_pertemuan": top_total_dosen["total_pertemuan"],
+                "total_offline": top_total_dosen["total_offline"],
+                "total_online": top_total_dosen["total_online"],
+                "jumlah_kelas": top_total_dosen["jumlah_kelas"],
+            } if top_total_dosen else None,
         },
         "metode": metode_list,
         "kelas": kelas_list,
@@ -655,6 +678,9 @@ def _load_edom_data_cached(sem_code: str) -> dict:
     for d in dosen:
         pm = perk_by_dosen.get(_norm_key(d["dosen"]))
         d["total_pertemuan"] = pm["total_pertemuan"] if pm else None
+        d["rata_pertemuan_per_kelas"] = pm["rata_pertemuan_per_kelas"] if pm else None
+        d["peringkat_rata_pertemuan"] = pm["peringkat_rata_pertemuan"] if pm else None
+        d["peringkat_total_pertemuan"] = pm["peringkat_total_pertemuan"] if pm else None
         d["pertemuan_offline"] = pm["total_offline"] if pm else None
         d["pertemuan_online"] = pm["total_online"] if pm else None
         d["jumlah_kelas_perkuliahan"] = pm["jumlah_kelas"] if pm else None
@@ -848,7 +874,7 @@ def build_laporan_ai(data: dict) -> dict:
         )
     if perk_top_dosen:
         dosen_bullets.append(
-            f"Dosen dengan tatap muka terbanyak: {perk_top_dosen.get('dosen')} mencatat {perk_top_dosen.get('total_pertemuan')} pertemuan ({perk_top_dosen.get('total_offline')} Offline, {perk_top_dosen.get('total_online')} Online) di {perk_top_dosen.get('jumlah_kelas')} kelas."
+            f"Dosen dengan rata-rata tatap muka per kelas tertinggi: {perk_top_dosen.get('dosen')} mencatat rata-rata {_fmt_id(perk_top_dosen.get('rata_pertemuan_per_kelas'), 1)} pertemuan/kelas ({perk_top_dosen.get('total_pertemuan')} pertemuan pada {perk_top_dosen.get('jumlah_kelas')} kelas)."
         )
     if d_skor:
         dosen_bullets.append(

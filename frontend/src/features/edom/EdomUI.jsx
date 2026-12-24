@@ -478,7 +478,7 @@ export function ActivityQualityScatter({ rows }) {
               onClick={() => setHover(r)}
             >
               <title>
-                {r.dosen}: {r.total_pertemuan} pertemuan | EDOM {fNum(r.edom_rata_rata, 2)} (n={r.edom_n_isian})
+                {r.dosen}: rata {fNum(r.rata_pertemuan_per_kelas, 1)} pert/kelas ({r.total_pertemuan} total) | EDOM {fNum(r.edom_rata_rata, 2)} (n={r.edom_n_isian})
               </title>
             </circle>
           );
@@ -491,7 +491,7 @@ export function ActivityQualityScatter({ rows }) {
               {hover.dosen} · {hover.jumlah_kelas} kelas (Off {hover.offline} / On {hover.online})
             </b>
             <strong>
-              {hover.total_pertemuan} pertemuan · EDOM {fNum(hover.edom_rata_rata, 2)} ({hover.edom_status})
+              Rata {fNum(hover.rata_pertemuan_per_kelas, 1)} pert/kelas ({hover.total_pertemuan} total) · EDOM {fNum(hover.edom_rata_rata, 2)} ({hover.edom_status})
             </strong>
           </>
         ) : (

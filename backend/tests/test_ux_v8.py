@@ -234,9 +234,13 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
             assert kajur.post(f'/api/pa/{tr_id}/decision', data={'csrf': kc, 'action': 'approve', 'note': 'Disetujui Kajur'}, follow_redirects=True).status_code == 200
             assert st.get('/api/pa').json()['current']['pembimbing_akademik'] == other_pa
 
-        # 8f. EDOM /edom/data includes live portal_aggregates / portal_periods
+        # 8f. EDOM /edom/data includes live portal_aggregates / portal_periods and ranks lecturers by average meetings/class
         ed_json = admin.get('/api/edom/data').json()
         assert 'portal_aggregates' in ed_json and 'portal_periods' in ed_json
+        perk_dosen = admin.get('/api/edom/data?semester=2026.1').json()['perkuliahan']['dosen']
+        assert len(perk_dosen) >= 10
+        assert perk_dosen[0]['rata_pertemuan_per_kelas'] >= perk_dosen[1]['rata_pertemuan_per_kelas']
+        assert perk_dosen[0]['rata_pertemuan_per_kelas'] >= 8.0 and perk_dosen[0]['total_pertemuan'] < max(d['total_pertemuan'] for d in perk_dosen)
         print('PASS university academic workflow rules (TA pending/ACC/stages, semester guard, PA transfer, live EDOM)')
 
         # 9. Academic CRUD (create, edit + recalculate + audit, CSV import/template, Kajur-only delete) & enriched payloads

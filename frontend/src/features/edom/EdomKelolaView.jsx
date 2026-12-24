@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  EdomGroups,
   SeedStabilityChart,
   SensitivityChart,
   T5Card,

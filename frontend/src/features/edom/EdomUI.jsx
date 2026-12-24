@@ -501,3 +501,55 @@ export function ActivityQualityScatter({ rows }) {
     </>
   );
 }
+
+export function EdomGroups({ d, ui }) {
+  const { Card, Table } = ui;
+  const questions = d.questions || [];
+  return (
+    <Card title="Hasil Pengisian Kuesioner Portal">
+      <p>Hasil tersedia setelah periode ditutup dan minimal lima responden pada mata kuliah yang sama.</p>
+      {!d.edom_aggregates?.length ? (
+        <p>Belum ada kelompok evaluasi yang memenuhi minimal 5 responden.</p>
+      ) : (
+        d.edom_aggregates.map((r, i) => (
+          <details key={i} className="integrated-detail">
+            <summary>
+              {r.course} · {r.lecturer} · {r.code} — <b>{r.mean}/5</b> ({r.predikat || '—'}) · {r.n} responden
+              {r.mean_non_uniform != null ? ` · Tanpa seragam: ${r.mean_non_uniform}/5` : ''}
+            </summary>
+            {!!r.dimensions?.length && (
+              <>
+                <b>Ringkasan 5 Dimensi Pembelajaran</b>
+                <Table
+                  head={['Dimensi', 'Butir', 'Rata-rata', 'Predikat']}
+                  rows={r.dimensions.map((dm) => [dm.dimensi, dm.butir, dm.rata_rata, dm.predikat])}
+                />
+              </>
+            )}
+            <b>Rincian 15 Butir (Q1–Q15)</b>
+            <Table
+              head={['No', 'Aspek', 'Rata-rata']}
+              rows={questions.map((q, j) => ['Q' + (j + 1), q, (r.aspects || [])[j]])}
+            />
+            {!!Object.keys(r.themes || {}).length && (
+              <>
+                <b>Tema Saran Mahasiswa</b>
+                <Table head={['Tema', 'Jumlah']} rows={Object.entries(r.themes)} />
+              </>
+            )}
+            {!!r.comments?.length && (
+              <>
+                <b>Saran Mahasiswa (Anonim)</b>
+                <ul>
+                  {r.comments.map((cm, k) => (
+                    <li key={k}>{cm}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </details>
+        ))
+      )}
+    </Card>
+  );
+}

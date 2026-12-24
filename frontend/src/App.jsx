@@ -81,6 +81,35 @@ const EdomPortalPages = React.lazy(() => import('./features/edom/index.jsx').the
 
 syncMotion(motionPreference());
 
+class PageErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { err: null };
+  }
+  static getDerivedStateFromError(err) {
+    return { err };
+  }
+  componentDidUpdate(prevProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.err) {
+      this.setState({ err: null });
+    }
+  }
+  render() {
+    if (this.state.err) {
+      return (
+        <Card title="Halaman gagal ditampilkan" sub="Terjadi kesalahan saat merender tampilan ini.">
+          <div className="error" role="alert">{String(this.state.err?.message || this.state.err)}</div>
+          <div className="inline-form" style={{ marginTop: 12 }}>
+            <a className="btn primary" href="/dashboard">Kembali ke Beranda</a>
+            <button type="button" className="btn soft" onClick={() => location.reload()}>Muat ulang halaman</button>
+          </div>
+        </Card>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function Pages({ app, d }) {
   const ui = { Card, Stat, Table, Icon, Banner, Info, Select, Form, Paging, Brand, fmt, url };
   if (d.page === 'maba-form') return <React.Suspense fallback={<Card title="Memuat formulir…" />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
@@ -716,7 +745,9 @@ class App extends React.Component {
                   </div>
                 </Card>
               ) : (
-                <Pages d={d} app={this} />
+                <PageErrorBoundary resetKey={this.state.pageKey}>
+                  <Pages d={d} app={this} />
+                </PageErrorBoundary>
               )}
               <footer className="page-footer">Sistem Informasi Akademik Terpadu · Jurusan Teknik Informatika FT UHO · <a href="/panduan">Informasi sistem</a></footer>
             </main>

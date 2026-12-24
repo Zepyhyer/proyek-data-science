@@ -966,7 +966,10 @@ export function IntegratedEdom({ app, d, ui }) {
   const load = async (sem) => {
     setError('');
     try {
-      const r = await fetch('/api/edom/data?semester=' + encodeURIComponent(sem || '2025.2'));
+      const r = await fetch('/api/edom/data?semester=' + encodeURIComponent(sem || '2025.2'), {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
       if (!r.ok) throw Error('Data EDOM tidak tersedia');
       setEdom(await r.json());
     } catch (e) {

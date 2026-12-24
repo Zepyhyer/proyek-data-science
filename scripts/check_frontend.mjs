@@ -31,6 +31,38 @@ for (const file of srcFiles) {
       errors.push(`${path.relative(ROOT, file)}:${line}: <label> tanpa htmlFor atau kontrol form di dalamnya`);
     }
   }
+  // Verify every capitalized JSX component referenced in file is declared, destructured, imported, or passed via props
+  const stripped = code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/(["'`])(?:\\.|(?!\1)[\s\S])*?\1/g, '""');
+  const declared = new Set(['React']);
+  for (const m of stripped.matchAll(/\b(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) declared.add(m[1]);
+  for (const m of stripped.matchAll(/\(\s*\{([^}]+)\}\s*\)/g)) {
+    for (const part of m[1].split(',')) {
+      const id = part.split(':').pop().trim().split('=')[0].trim();
+      if (id) declared.add(id);
+    }
+  }
+  for (const m of stripped.matchAll(/const\s*\{([^}]+)\}\s*=/g)) {
+    for (const part of m[1].split(',')) {
+      const id = part.split(':').pop().trim().split('=')[0].trim();
+      if (id) declared.add(id);
+    }
+  }
+  for (const m of stripped.matchAll(/import\s+([\s\S]*?)\s+from\s+/g)) {
+    const spec = m[1];
+    for (const id of spec.replace(/[{}*,]/g, ' ').split(/\s+/)) {
+      if (id && id !== 'as' && id !== 'type') declared.add(id);
+    }
+    for (const am of spec.matchAll(/\bas\s+([A-Za-z_$][\w$]*)/g)) declared.add(am[1]);
+  }
+  for (const m of stripped.matchAll(/<([A-Z][A-Za-z0-9_$]*)\b/g)) {
+    if (!declared.has(m[1])) {
+      const line = code.slice(0, m.index).split('\n').length;
+      errors.push(`${path.relative(ROOT, file)}:${line}: Komponen JSX "${m[1]}" belum dideklarasikan atau diimpor`);
+    }
+  }
 }
 
 // Verify full bundle parse with esbuild

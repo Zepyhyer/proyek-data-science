@@ -331,7 +331,9 @@ def page(req: Request, page: str):
     if page == "nilai" and u["role"] == "mahasiswa":
         return redirect("/monitoring")
     if page not in titles:
-        raise HTTPException(404)
+        if req.scope.get("portal_api") or req.headers.get("accept") == "application/json" or req.query_params.get("classic") == "1":
+            raise HTTPException(404)
+        return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
     common = {"u": u, "page": page, "title": titles[page], "query": dict(req.query_params)}
     if page in INTEGRATED_PAGES:
         return render(req, **common)

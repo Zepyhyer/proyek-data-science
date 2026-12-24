@@ -169,7 +169,7 @@ export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf 
 }
 
 export function EdomModelAuditView({ edom, csrf, onEdomUpdate }) {
-  const modelInfo = edom?.model || {};
+  const modelInfo = edom?.model_info || edom?.model || {};
   const sem = edom?.semester || '2025.2';
   return (
     <>
@@ -444,8 +444,8 @@ export function EdomSayaView({ app, d, ui }) {
                 <React.Fragment key={i}>
                   <Stat name="Responden" v={`${r.n_mahasiswa} mhs (${r.n_isian} isian)`} icon="users" />
                   <Stat name="Mata Kuliah" v={`${r.jumlah_mk} MK`} icon="book" />
-                  <Stat name="Rata-rata Skor" v={`${r.rata_rata} / 5`} icon="chart" color="green" />
-                  <Stat name="Tanpa Isian Seragam" v={r.rata_rata_tanpa_seragam ?? '—'} icon="check" />
+                  <Stat name="Rata-rata Skor" v={`${fNum(r.rata_rata, 2)} / 5`} icon="chart" color="green" />
+                  <Stat name="Tanpa Isian Seragam" v={r.rata_rata_tanpa_seragam != null ? fNum(r.rata_rata_tanpa_seragam, 2) : '—'} icon="check" />
                   <Stat name="Predikat" v={r.predikat} icon="cap" />
                 </React.Fragment>
               ))}
@@ -459,9 +459,9 @@ export function EdomSayaView({ app, d, ui }) {
                     <b>{mk.mata_kuliah}</b>,
                     mk.n_isian,
                     mk.n_mahasiswa,
-                    <b>{mk.rata_rata}</b>,
-                    mk.rata_rata_tanpa_seragam ?? '—',
-                    (mk.persen_nilai_1_3 ?? 0) + '%',
+                    <b>{fNum(mk.rata_rata, 2)}</b>,
+                    mk.rata_rata_tanpa_seragam != null ? fNum(mk.rata_rata_tanpa_seragam, 2) : '—',
+                    `${fNum(mk.persen_nilai_1_3 ?? 0, 1)}%`,
                     mk.aspek_terendah || '—',
                     mk.status_data,
                     <span className="pill success">{mk.predikat}</span>,

@@ -520,7 +520,18 @@ class App extends React.Component {
       if (id === this.serial) {
         if (e.status !== 401 && this.state.d?.u) {
           this.setState({ busy: false, pendingAction: '', pageError: e.message, error: '' });
-        } else {
+          return;
+        }
+        if (e.status !== 401 && !this.state.d?.u) {
+          try {
+            const [dash] = await this.request('/dashboard');
+            if (id === this.serial && dash?.u) {
+              this.setState({ d: dash, busy: false, pendingAction: '', pageError: e.message, error: '' });
+              return;
+            }
+          } catch { }
+        }
+        if (id === this.serial) {
           this.setState({ busy: false, pendingAction: '', error: e.message, pageError: '', d: null });
         }
       }
@@ -616,16 +627,26 @@ class App extends React.Component {
     const activeGroupTitle = findNavGroup(d.page, role);
     const crumbPrefix = activeGroupTitle || ('Portal ' + roleShort);
     const searchPlaceholder = role === 'mahasiswa'
-      ? 'Cari layanan atau tanya asisten…'
+      ? 'Cari layanan atau tanya…'
       : role === 'dosen'
-        ? 'Cari NIM/nama mhs bimbingan atau tanya asisten…'
-        : 'Cari NIM/nama mahasiswa atau tanya asisten…';
+        ? 'Cari NIM/nama bimbingan…'
+        : 'Cari NIM/nama atau tanya…';
     return (
       <>
         <a className="v71-skip" href="#main-content">Lewati ke konten utama</a>
         <div className={'app-shell ' + (collapsed ? 'collapsed ' : '') + (mobile ? 'mobile-open' : '')}>
           <aside className="sidebar" id="sidebar">
-            <a href="/dashboard"><Brand /></a>
+            <div className="v8-sidebar-top">
+              <a href="/dashboard"><Brand /></a>
+              <button
+                type="button"
+                className="v8-drawer-close"
+                aria-label="Tutup menu navigasi"
+                onClick={() => this.setState({ mobile: false })}
+              >
+                ×
+              </button>
+            </div>
             <div className={'portal-label v8-portal-badge role-' + role}>
               <span className="v8-portal-avatar" aria-hidden="true">{identityInitial}</span>
               <span className="v8-portal-meta">

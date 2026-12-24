@@ -27,9 +27,7 @@ Portal berbasis peran untuk Mahasiswa, Dosen, Admin Prodi, dan Ketua Jurusan.
 2. Jika frontend diubah, buka folder `frontend/`, lalu jalankan `npm run build`.
 
 ## Cara Menguji
-1. Jalankan `UJI_WINDOWS.bat`.
-2. Jalankan juga `test_ux_v8.py` (belum masuk ke file `.bat`).
-3. Jalankan `test_react_render.cjs` dengan Node.
+1. Jalankan `UJI_WINDOWS.bat` untuk menjalankan seluruh 12 suite (11 tes Python termasuk `test_ux_v8.py` dan render React `test_react_render.cjs`).
 
 ## Struktur Folder
 

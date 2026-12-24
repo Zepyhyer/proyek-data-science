@@ -11,6 +11,7 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 .venv\Scripts\python.exe backend\tests\test_pa_superadmin.py
 if errorlevel 1 exit /b 1
+set "REACT_TEST_PAYLOADS=%TEMP%\uho-react-payloads.json"
 .venv\Scripts\python.exe backend\tests\test_react_portal.py
 if errorlevel 1 exit /b 1
 .venv\Scripts\python.exe backend\tests\test_revisi_v75.py
@@ -27,4 +28,9 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 .venv\Scripts\python.exe backend\tests\test_portal_v8.py
 if errorlevel 1 exit /b 1
+.venv\Scripts\python.exe backend\tests\test_ux_v8.py
+if errorlevel 1 exit /b 1
+node backend\tests\test_react_render.cjs "%REACT_TEST_PAYLOADS%"
+if errorlevel 1 exit /b 1
+del /q "%REACT_TEST_PAYLOADS%" >nul 2>&1
 pause

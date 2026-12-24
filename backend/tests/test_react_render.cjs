@@ -18,7 +18,12 @@ const loader=name=>require(path.join(root,'node_modules',name));
 new Function('require','module','exports',code)(loader,mod,moduleExports);
 const {Pages,Login,Navigation,App}=mod.exports;
 let n=0;
-const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+const payloadPath=process.argv[2];
+if(!payloadPath){
+  console.error('Gunakan: REACT_TEST_PAYLOADS=<file.json> python backend/tests/test_react_portal.py && node backend/tests/test_react_render.cjs <file.json>');
+  process.exit(1);
+}
+const data=JSON.parse(fs.readFileSync(payloadPath,'utf8'));
 for(const {path:p,d} of data){
   location.pathname=p.split('?')[0];
   const app={state:{hiddenGuides:[],role:d.selected||'dosen',tab:'akademik',motion:true,busy:false,reduced:false},setState(){},go(){}};
@@ -30,7 +35,25 @@ for(const {path:p,d} of data){
       else{assert(html.includes('role-choice'));assert(html.includes('Portal Ketua Jurusan'))}
     }else{
       const html=render(Pages,{app,d});if(d.page!=='edom')assert(html.includes('v7-banner'));assert(!html.includes('Halaman tidak tersedia'));
-      render(Navigation,{d});
+      const navHtml=render(Navigation,{d});
+      const allowed=new Set([...(d.nav||[]).map(([k])=>'/'+k),'/dashboard','/notifikasi','/pa','/panduan','/export']);
+      const staffRole=['admin','kajur','dosen'].includes(d.u.role);
+      for(const chunk of [html,navHtml]){
+        for(const m of chunk.matchAll(/href="(\/[^"#?]*)/g)){
+          const target=m[1];
+          const ok=allowed.has(target)
+            ||/^\/detail\/[A-Za-z0-9_-]+$/.test(target)
+            ||/^\/konfirmasi\/[A-Za-z0-9_-]+\/pdf$/.test(target)
+            ||/^\/profile-file\/[^/]+\/[^/]+$/.test(target)
+            ||/^\/topic3-uploads\/[^/]+$/.test(target)
+            ||(staffRole&&['/minat/export','/minat/template-csv','/prestasi-bukti/export','/mahasiswa/template-csv'].includes(target))
+            ||(staffRole&&target.startsWith('/edom/export/'))
+            ||target.startsWith('/api/')
+            ||target.startsWith('/static/')
+            ||target==='/maba-form';
+          assert(ok,`Unauthorized/dead internal link "${target}" rendered on page "${d.page}" for role "${d.u.role}"`);
+        }
+      }
       if(d.page==='profil'&&d.u.role==='mahasiswa'){assert(!html.includes('name="document"'));assert(html.includes('Foto profil'));}
       if(d.page==='prediksi'){assert(d.u.role==='mahasiswa'?!html.includes('Berdasarkan mahasiswa')&& !html.includes('Berdasarkan angkatan'):html.includes('Berdasarkan mahasiswa'));assert(!html.includes('Sisa studi (data'));}
       if(d.page==='bimbingan'&&d.u.role==='mahasiswa'){assert(!html.includes('Batalkan'));assert(!html.includes('name="response"'));}

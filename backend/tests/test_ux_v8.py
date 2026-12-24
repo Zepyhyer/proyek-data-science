@@ -292,3 +292,11 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         assert r_del.status_code == 200
         assert kajur.get('/api/detail/E1E126889').status_code == 404
         print('PASS Fase 1 Academic CRUD, CSV import, enriched reports, and safe Kajur delete')
+
+        # 10. Role route guards & SPA navigation consistency checks
+        assert st.get('/api/mahasiswa').status_code == 404
+        assert st.get('/api/monitoring').status_code == 200 and all(k != 'mahasiswa' for k, _, _ in st.get('/api/monitoring').json()['nav'])
+        assert st.get('/api/prediksi').status_code == 200 and all(k != 'mahasiswa' for k, _, _ in st.get('/api/prediksi').json()['nav'])
+        assert admin.get('/api/audit').status_code == 403
+        assert kajur.get('/api/audit').status_code == 200
+        print('PASS Role route guards & navigation consistency')

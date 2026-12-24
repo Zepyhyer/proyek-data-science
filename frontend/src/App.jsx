@@ -245,7 +245,7 @@ function Pages({ app, d }) {
   } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
     body = (
       <>
-        {['mahasiswa', 'monitoring', 'prediksi'].includes(p) && (
+        {!student && ['mahasiswa', 'monitoring', 'prediksi'].includes(p) && (
           <div className="v6-tabs v8-subtabs">
             {[['mahasiswa', 'Daftar Mahasiswa'], ['monitoring', 'Perkembangan IPK & SKS'], ['prediksi', 'Prediksi Kelulusan']].map(([k, lbl]) => (
               <a key={k} className={'btn ' + (p === k ? 'primary' : 'soft')} href={'/' + k}>{lbl}</a>
@@ -302,8 +302,8 @@ function Pages({ app, d }) {
     body = (
       <>
         <div className="v6-tabs v8-subtabs">
-          <a className="btn primary" href="/bimbingan">Jadwal Bimbingan</a>
-          <a className="btn soft" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
+          <a className="btn primary" href="/bimbingan">{d.u.role === 'admin' ? 'Pemantauan Bimbingan' : 'Jadwal Bimbingan'}</a>
+          <a className="btn soft" href="/konfirmasi">{d.u.role === 'admin' ? 'Pantau Kartu Bimbingan' : 'Konfirmasi 4 Sesi & Kartu PDF'}</a>
         </div>
         {admin && <Directory d={d} />}
         <Mentoring app={app} d={d} />
@@ -327,8 +327,8 @@ function Pages({ app, d }) {
     body = (
       <>
         <div className="v6-tabs v8-subtabs">
-          <a className="btn soft" href="/bimbingan">Jadwal Bimbingan</a>
-          <a className="btn primary" href="/konfirmasi">Konfirmasi 4 Sesi &amp; Kartu PDF</a>
+          <a className="btn soft" href="/bimbingan">{d.u.role === 'admin' ? 'Pemantauan Bimbingan' : 'Jadwal Bimbingan'}</a>
+          <a className="btn primary" href="/konfirmasi">{d.u.role === 'admin' ? 'Pantau Kartu Bimbingan' : 'Konfirmasi 4 Sesi & Kartu PDF'}</a>
         </div>
         <Confirmations app={app} d={d} />
       </>
@@ -394,6 +394,7 @@ class App extends React.Component {
       d: null,
       busy: false,
       error: '',
+      pageError: '',
       role: 'dosen',
       show: false,
       tab: 'akademik',
@@ -476,6 +477,7 @@ class App extends React.Component {
     this.setState(st => ({
       d,
       error: '',
+      pageError: '',
       actionError: '',
       busy: false,
       pendingAction: '',
@@ -497,7 +499,9 @@ class App extends React.Component {
     if (!res.ok) {
       let j;
       try { j = await res.json(); } catch { }
-      throw new Error(j?.detail || 'Permintaan gagal (' + res.status + ').');
+      const err = new Error(j?.detail || 'Permintaan gagal (' + res.status + ').');
+      err.status = res.status;
+      throw err;
     }
     return [await res.json(), res];
   };
@@ -513,7 +517,13 @@ class App extends React.Component {
       this.apply(d, path);
       window.scrollTo(0, 0);
     } catch (e) {
-      if (id === this.serial) this.setState({ busy: false, pendingAction: '', error: e.message, d: null });
+      if (id === this.serial) {
+        if (e.status !== 401 && this.state.d?.u) {
+          this.setState({ busy: false, pendingAction: '', pageError: e.message, error: '' });
+        } else {
+          this.setState({ busy: false, pendingAction: '', error: e.message, pageError: '', d: null });
+        }
+      }
     }
   };
   submit = async (action, form) => {
@@ -678,7 +688,17 @@ class App extends React.Component {
             <main id="main-content" tabIndex={-1} className="content v61-page" aria-busy={busy} key={this.state.pageKey}>
               {d.flash && <div className="flash" role="status">{d.flash}</div>}
               {error && <div className="error" role="alert">{error}</div>}
-              <Pages d={d} app={this} />
+              {this.state.pageError ? (
+                <Card title="Halaman tidak dapat dimuat" sub="Sesi Anda tetap aktif di dalam portal.">
+                  <div className="error" role="alert">{this.state.pageError}</div>
+                  <div className="inline-form" style={{ marginTop: 12 }}>
+                    <a className="btn primary" href="/dashboard">Kembali ke Beranda</a>
+                    <button type="button" className="btn soft" onClick={() => this.load(location.pathname + location.search)}>Coba lagi</button>
+                  </div>
+                </Card>
+              ) : (
+                <Pages d={d} app={this} />
+              )}
               <footer className="page-footer">Sistem Informasi Akademik Terpadu · Jurusan Teknik Informatika FT UHO · <a href="/panduan">Informasi sistem</a></footer>
             </main>
           </div>

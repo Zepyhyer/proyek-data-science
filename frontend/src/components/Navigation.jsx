@@ -15,7 +15,7 @@ export function findNavGroup(page) {
 }
 
 export function Navigation({ d }) {
-  const flatTop = [['UTAMA', ['dashboard']], ['LAYANAN TERPADU', ['peringatan', 'profil']]];
+  const flatTop = [['UTAMA', ['dashboard']], ['LAYANAN TERPADU', ['profil']]];
   const flatBottom = [['ADMINISTRASI', ['laporan', 'pengguna', 'audit', 'pengaturan']]];
   const activeTopic = (NAV_GROUPS.find(([, , keys]) => keys.includes(d.page)) || [])[0] || null;
   const [openGroups, setOpenGroups] = React.useState([]);
@@ -47,7 +47,6 @@ export function Navigation({ d }) {
     >
       <Icon name={ic} />
       <span>{l}</span>
-      {p === 'peringatan' && d.unread > 0 && <span className="nav-count">{d.unread}</span>}
     </a>
   );
 

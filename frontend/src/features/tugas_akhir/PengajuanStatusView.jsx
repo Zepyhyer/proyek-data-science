@@ -30,7 +30,7 @@ import {
 } from './TugasAkhirShared.jsx';
 
 /* ----------------------------------------------------- 1. beranda ta (admin) */
-export function BerandaTA({ui}) {
+export function BerandaTA({ui, rawRole}) {
   const state = useSection('ringkasan');
 
   return (
@@ -39,7 +39,7 @@ export function BerandaTA({ui}) {
         const st = data.stats;
         const profiles = data.profiles || [];
         const hbCount = profiles.filter(p => p.Homebase).length;
-        const mipaCount = profiles.length - hbCount;
+        const nonbaseCount = profiles.length - hbCount;
         const sisaP1 = profiles.reduce((n, r) => n + Math.max(0, (r.Kapasitas_P1 || 8) - r.P1), 0);
         const pctLulus = st.total ? (st.lulus / st.total) * 100 : 0;
         const covered = st.total - (st.belum_tgl || 0);
@@ -73,34 +73,55 @@ export function BerandaTA({ui}) {
                 v={num(profiles.length)}
                 icon="users"
                 color="blue"
-                sub={hbCount + ' Homebase TI · ' + mipaCount + ' MIPA'}
+                sub={hbCount + ' Homebase TI · ' + nonbaseCount + ' Nonbase'}
               />
               <ui.Stat
-                name="Melewati 90/180 hari"
+                name={rawRole === 'kajur' ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
                 v={num(st.periksa)}
                 icon="alert"
                 color="red"
                 sub="Perlu verifikasi prodi"
               />
-              <ui.Stat
-                name="Kuota P1 tersisa"
-                v={num(sisaP1)}
-                icon="check"
-                color="green"
-                sub={
-                  'Seragam maks. 8 / semester' +
-                  (profiles.some(p => p.P1 > (p.Kapasitas_P1 || 8))
-                    ? ' · ' + profiles.filter(p => p.P1 > (p.Kapasitas_P1 || 8)).length + ' dosen OVER'
-                    : '')
-                }
-              />
-              <ui.Stat
-                name="Jadwal ujian riil"
-                v={num(data.jadwal_riil_total)}
-                icon="clock"
-                color="gold"
-                sub={num(data.jadwal_total) + ' jadwal otomatis Jumat'}
-              />
+              {rawRole === 'kajur' ? (
+                <>
+                  <ui.Stat
+                    name="Mahasiswa sedang TA"
+                    v={num(st.aktif)}
+                    icon="book"
+                    color="gold"
+                    sub="Proposal, skripsi, atau TA"
+                  />
+                  <ui.Stat
+                    name="Total mahasiswa lulus"
+                    v={num(st.lulus)}
+                    icon="cap"
+                    color="green"
+                    sub={pctFmt(pctLulus, 1) + ' dari ' + num(st.total) + ' mahasiswa'}
+                  />
+                </>
+              ) : (
+                <>
+                  <ui.Stat
+                    name="Kuota P1 tersisa"
+                    v={num(sisaP1)}
+                    icon="check"
+                    color="green"
+                    sub={
+                      'Seragam maks. 8 / semester' +
+                      (profiles.some(p => p.P1 > (p.Kapasitas_P1 || 8))
+                        ? ' · ' + profiles.filter(p => p.P1 > (p.Kapasitas_P1 || 8)).length + ' dosen OVER'
+                        : '')
+                    }
+                  />
+                  <ui.Stat
+                    name="Jadwal ujian riil"
+                    v={num(data.jadwal_riil_total)}
+                    icon="clock"
+                    color="gold"
+                    sub={num(data.jadwal_total) + ' jadwal otomatis Jumat'}
+                  />
+                </>
+              )}
             </div>
 
             <ui.Card

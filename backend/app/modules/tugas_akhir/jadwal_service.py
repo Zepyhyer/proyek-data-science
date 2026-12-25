@@ -27,36 +27,45 @@ class JadwalMixin:
     """Mixin jadwal ujian TA hari Jumat, optimasi MILP, dan kandidat ujian."""
 
     def _load_friday_milp(self):
-        """Muat jadwal Jumat hasil optimasi model MILP (SciPy HiGHS) jika tersedia."""
-        live_file = DB.parent / "jadwal_jumat_live.json"
-        milp_file = live_file if live_file.is_file() else DATA_DIR / "jadwal_jumat_milp.json"
-        if milp_file.is_file():
+        """Muat jadwal Jumat live hasil optimasi model MILP (SciPy HiGHS) jika ada; mulai kosong tanpa jadwal bawaan."""
+        bench_file = DATA_DIR / "jadwal_jumat_milp.json"
+        if bench_file.is_file():
             try:
-                blob = json.loads(milp_file.read_text(encoding="utf-8"))
-                sched = blob.get("schedule") or []
-                if sched or (live_file.is_file() and "schedule" in blob):
-                    self.friday_schedule = sched
-                    self.friday_benchmark = blob.get("benchmark") or []
+                blob = json.loads(bench_file.read_text(encoding="utf-8"))
+                self.friday_benchmark = blob.get("benchmark") or []
+                self.friday_meta = dict(
+                    solver=blob.get("solver") or "SciPy HiGHS MILP",
+                    metode=blob.get("metode_terpilih") or "MILP Jumat Toleransi (Maks 2/slot)",
+                    generated_at=blob.get("generated_at") or "",
+                    meta=blob.get("meta") or {},
+                    audit=blob.get("audit") or {},
+                )
+            except Exception:
+                self.friday_benchmark = self.d.get("benchmark") or []
+                self.friday_meta = {}
+        else:
+            self.friday_benchmark = self.d.get("benchmark") or []
+            self.friday_meta = {}
+
+        live_file = DB.parent / "jadwal_jumat_live.json"
+        if live_file.is_file():
+            try:
+                live_blob = json.loads(live_file.read_text(encoding="utf-8"))
+                self.friday_schedule = live_blob.get("schedule") or []
+                if live_blob.get("benchmark"):
+                    self.friday_benchmark = live_blob["benchmark"]
+                if live_blob.get("meta") is not None or live_blob.get("audit") is not None:
                     self.friday_meta = dict(
-                        solver=blob.get("solver") or "SciPy HiGHS MILP",
-                        metode=blob.get("metode_terpilih") or "MILP Jumat Toleransi (Maks 2/slot)",
-                        generated_at=blob.get("generated_at") or "",
-                        meta=blob.get("meta") or {},
-                        audit=blob.get("audit") or {},
+                        solver=live_blob.get("solver") or "SciPy HiGHS MILP",
+                        metode=live_blob.get("metode_terpilih") or "MILP Jumat Toleransi (Maks 2/slot)",
+                        generated_at=live_blob.get("generated_at") or "",
+                        meta=live_blob.get("meta") or {},
+                        audit=live_blob.get("audit") or {},
                     )
-                    return
+                return
             except Exception:
                 pass
-        # Fallback aman bila berkas hasil MILP belum dibangkitkan
-        self.friday_schedule = self._build_friday_schedule()
-        self.friday_benchmark = self.d.get("benchmark") or []
-        self.friday_meta = dict(
-            solver="Fallback Heuristik",
-            metode="Heuristik Jumat (Maks 2/slot)",
-            generated_at="",
-            meta={},
-            audit={},
-        )
+        self.friday_schedule = []
 
     def run_milp_friday(self):
         """Jalankan ulang model optimasi MILP khusus hari Jumat (SciPy HiGHS) dan muat ulang hasilnya."""
@@ -205,7 +214,7 @@ class JadwalMixin:
         return out
 
     def all_exam_candidates(self):
-        """Gabungkan pengajuan judul aktif mahasiswa + kandidat ujian siap jadwal dari data prodi."""
+        """Kandidat ujian siap jadwal hanya berasal dari pengajuan judul baru yang sudah ditetapkan P1/P2/Penguji."""
         grad = self.graduated_map()
         with connect() as c:
             inactive = {r["nim"] for r in student_rows(c) if r["status_mahasiswa"] != "aktif"}
@@ -214,7 +223,7 @@ class JadwalMixin:
         out = []
         seen_ids = set()
 
-        # 1. Pengajuan baru yang SUDAH ditetapkan resmi oleh Prodi (belum lulus) dan punya P1/P2/Penguji
+        # Pengajuan baru yang SUDAH ditetapkan resmi oleh Prodi (belum lulus) dan punya P1/P2/Penguji
         for s in subs:
             if s.get("status") != "Ditetapkan":
                 continue
@@ -242,34 +251,10 @@ class JadwalMixin:
                     judul=s.get("judul") or "",
                 )
             )
-
-        # 2. Kandidat ujian dari dataset prodi (kecualikan yang baru ditandai lulus)
-        for i, c in enumerate(self.d["exam_candidates"]):
-            nim_std = norm_nim(c.get("nim"))
-            if nim_std in grad:
-                continue
-            cid = f"cand:{nim_std}:{i}"
-            if cid in seen_ids:
-                continue
-            out.append(
-                dict(
-                    cid=cid,
-                    nim=nim_std,
-                    nama=c.get("nama") or nim_std,
-                    angkatan=str(c.get("angkatan") or ""),
-                    jenis=c.get("jenis") or "Proposal",
-                    pembimbing=c.get("pembimbing") or "",
-                    penguji=c.get("penguji") or "",
-                    p_keys=list(c.get("p_keys") or []),
-                    u_keys=list(c.get("u_keys") or []),
-                    sumber="Kandidat Prodi",
-                    judul="",
-                )
-            )
         return out
 
     def occupied_slots(self):
-        """Seluruh slot ujian aktif (Admin DB + jadwal multi-hari + jadwal riil prodi)."""
+        """Seluruh slot ujian aktif (Admin DB + jadwal otomatis Jumat live)."""
         out = []
         for s in self.list_admin_jadwal():
             out.append(
@@ -294,20 +279,6 @@ class JadwalMixin:
                     Mahasiswa=s["Mahasiswa"],
                     keys=sorted(set([*s.get("Pembimbing_Keys", []), *s.get("Penguji_Keys", [])])),
                     sumber="Otomatis Jumat",
-                    jadwal_id=None,
-                )
-            )
-        for s in self.d["schedule_real"]:
-            keys = sorted(set(self.extract_keys(s.get("Pembimbing")) + self.extract_keys(s.get("Penguji"))))
-            out.append(
-                dict(
-                    Tanggal=s["Tanggal"],
-                    Jam=s["Jam"],
-                    Ruang=s["Ruang"],
-                    NIM="",
-                    Mahasiswa=s["Mahasiswa"],
-                    keys=keys,
-                    sumber="Riil",
                     jadwal_id=None,
                 )
             )
@@ -457,7 +428,7 @@ class JadwalMixin:
             inactive = {r["nim"] for r in student_rows(c) if r["status_mahasiswa"] != "aktif"}
         grad = {**grad, **{nim: {} for nim in inactive}}
         sched = [s for s in self.friday_schedule if norm_nim(s.get("NIM")) not in grad]
-        real = [*admin_rows, *self.d["schedule_real"]]
+        real = list(admin_rows)
         if role == "admin":
             return sched, real
         if role == "mahasiswa":

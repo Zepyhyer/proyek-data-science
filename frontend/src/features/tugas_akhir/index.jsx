@@ -67,19 +67,9 @@ export function Topic1Pages({app, d, ui}) {
   const role = rawRole === 'kajur' ? 'admin' : rawRole;
   const p = d.page;
   const sub = SUB_BY_ROLE[p] ? SUB_BY_ROLE[p](role) : '';
-  const tabGroups =
-    role === 'admin' && ['ta-beranda', 'ta-monitoring'].includes(p)
-      ? [['ta-beranda', 'Ringkasan Tugas Akhir'], ['ta-monitoring', 'Monitoring Prodi (90/180 Hari)']]
-      : role === 'admin' && ['ta-jadwal', 'ta-beban'].includes(p)
-        ? [['ta-jadwal', 'Jadwal Ujian Jumat'], ['ta-beban', 'Kuota & Beban Dosen']]
-        : role === 'dosen' && ['ta-jadwal', 'ta-beban'].includes(p)
-          ? [['ta-jadwal', 'Jadwal Ujian Saya'], ['ta-beban', 'Profil & Beban Bimbingan Saya']]
-          : role === 'mahasiswa' && ['ta-status', 'ta-jadwal'].includes(p)
-            ? [['ta-status', 'Status Tugas Akhir'], ['ta-jadwal', 'Jadwal Ujian Jumat']]
-            : null;
   const body =
     p === 'ta-beranda' ? (
-      <BerandaTA ui={ui} />
+      <BerandaTA ui={ui} rawRole={rawRole} />
     ) : p === 'ta-status' ? (
       <StatusSaya ui={ui} />
     ) : p === 'ta-pengajuan' ? (
@@ -93,20 +83,11 @@ export function Topic1Pages({app, d, ui}) {
     ) : p === 'ta-jadwal' ? (
       <Jadwal app={app} d={d} ui={ui} role={role} />
     ) : p === 'ta-beban' ? (
-      <Beban ui={ui} role={role} />
+      <Beban ui={ui} role={role} rawRole={rawRole} />
     ) : null;
   return (
     <>
       <ui.Banner title={d.title} sub={sub} role={EYEBROW[rawRole] || 'TUGAS AKHIR'} hero={p === 'ta-beranda'} />
-      {tabGroups && (
-        <div className="v6-tabs v8-subtabs">
-          {tabGroups.map(([k, lbl]) => (
-            <a key={k} className={'btn ' + (p === k ? 'primary' : 'soft')} href={'/' + k}>
-              {lbl}
-            </a>
-          ))}
-        </div>
-      )}
       {body}
     </>
   );

@@ -300,14 +300,6 @@ export function EdomKelolaView({ app, d, ui }) {
   const assignablePeriods = periods.filter((r) => r.is_open || !r.submitted);
   return (
     <>
-      <div className="v6-tabs v8-subtabs">
-        <a className="btn primary" href="/edom-kelola">
-          Kelola Pengisian Kuesioner
-        </a>
-        <a className="btn soft" href="/edom">
-          Rekap Mutu EDOM
-        </a>
-      </div>
       <div className="v71-guide-strip">
         <span>
           <b>Alur Pengisian EDOM:</b> 1. Buat periode → 2. Tambah penugasan mahasiswa (satuan atau per angkatan, bisa sebelum maupun saat periode terbuka) → 3. Klik <b>Buka</b> agar mahasiswa mengisi → 4. Klik <b>Tutup</b> jika pengisian sudah selesai untuk mempublikasikan hasil (minimal 5 responden).

@@ -216,7 +216,9 @@ export function Jadwal({app, d, ui, role}) {
               <Empty ui={ui} icon="clock" title="Belum ada jadwal ujian">
                 {role === 'mahasiswa'
                   ? 'Anda belum memiliki jadwal ujian yang ditetapkan oleh Admin Prodi saat ini.'
-                  : 'Belum ada jadwal ujian yang melibatkan Anda sebagai pembimbing atau penguji.'}
+                  : isAdmin
+                    ? 'Belum ada jadwal ujian maupun pengajuan judul yang siap dijadwalkan. Setelah mahasiswa mengajukan judul dan ditetapkan Pembimbing serta Penguji, jadwal ujian dapat diatur di halaman ini.'
+                    : 'Belum ada jadwal ujian yang melibatkan Anda sebagai pembimbing atau penguji.'}
               </Empty>
             </ui.Card>
           );
@@ -541,7 +543,7 @@ export function Jadwal({app, d, ui, role}) {
                   sub="Khusus Jumat · Pagi, Siang, Sore"
                 />
                 <ui.Stat name="Maks. mahasiswa / jam" v={num(maxPerJam)} icon="alert" color="red" sub="Pembimbing & Penguji per dosen" />
-                <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan baru & kandidat prodi" />
+                <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan baru siap dijadwalkan" />
               </div>
             )}
 
@@ -921,7 +923,7 @@ export function Jadwal({app, d, ui, role}) {
 }
 
 /* -------------------------------------------------------- 6. profil dosen */
-export function Beban({ui, role}) {
+export function Beban({ui, role, rawRole}) {
   const state = useSection('beban');
   const [pick, setPick] = React.useState('');
   const [q, setQ] = React.useState('');
@@ -1241,40 +1243,42 @@ export function Beban({ui, role}) {
               />
             </ui.Card>
 
-            <ui.Card
-              title={<><ui.Icon name="bars" /> Beban Pembimbing 1 per Semester (Kuota Seragam Maks. 8 · Soft Limit)</>}
-              sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Dosen dengan beban > 8 tetap dapat dipilih dan diberi tanda OVER."
-            >
-              <ul className="t1-load-bars">
-                {[...filtered]
-                  .sort((a, b) => b.P1 - a.P1)
-                  .map(row => {
-                    const pct = row.Kapasitas_P1 ? Math.min(100, Math.round((row.P1 / row.Kapasitas_P1) * 100)) : 0;
-                    const over = Math.max(0, row.P1 - row.Kapasitas_P1);
-                    const tone = row.P1 >= row.Kapasitas_P1 ? 'red' : pct >= 75 ? 'gold' : 'blue';
-                    return (
-                      <li key={row.key}>
-                        <div className="t1-load-name">
-                          <span className="t1-dosen-cell">
-                            <b>{row.Dosen}</b>
-                            <OverTag used={row.P1} cap={row.Kapasitas_P1} />
-                          </span>
-                          <small className={over > 0 ? 'red-text' : ''}>
-                            {(row.Homebase ? 'Homebase TI' : 'MIPA') +
-                              (over > 0 ? ' · Melebihi kuota (+' + over + ')' : ' · Sisa ' + Math.max(0, row.Kapasitas_P1 - row.P1))}
-                          </small>
-                        </div>
-                        <div className={'progress t1-prog-' + tone}>
-                          <i style={{width: pct + '%'}} />
-                        </div>
-                        <em className={over > 0 ? 'red-text' : ''}>
-                          {row.P1} / {row.Kapasitas_P1}
-                        </em>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </ui.Card>
+            {rawRole !== 'kajur' && (
+              <ui.Card
+                title={<><ui.Icon name="bars" /> Beban Pembimbing 1 per Semester (Kuota Seragam Maks. 8 · Soft Limit)</>}
+                sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Dosen dengan beban > 8 tetap dapat dipilih dan diberi tanda OVER."
+              >
+                <ul className="t1-load-bars">
+                  {[...filtered]
+                    .sort((a, b) => b.P1 - a.P1)
+                    .map(row => {
+                      const pct = row.Kapasitas_P1 ? Math.min(100, Math.round((row.P1 / row.Kapasitas_P1) * 100)) : 0;
+                      const over = Math.max(0, row.P1 - row.Kapasitas_P1);
+                      const tone = row.P1 >= row.Kapasitas_P1 ? 'red' : pct >= 75 ? 'gold' : 'blue';
+                      return (
+                        <li key={row.key}>
+                          <div className="t1-load-name">
+                            <span className="t1-dosen-cell">
+                              <b>{row.Dosen}</b>
+                              <OverTag used={row.P1} cap={row.Kapasitas_P1} />
+                            </span>
+                            <small className={over > 0 ? 'red-text' : ''}>
+                              {(row.Homebase ? 'Homebase TI' : 'Nonbase') +
+                                (over > 0 ? ' · Melebihi kuota (+' + over + ')' : ' · Sisa ' + Math.max(0, row.Kapasitas_P1 - row.P1))}
+                            </small>
+                          </div>
+                          <div className={'progress t1-prog-' + tone}>
+                            <i style={{width: pct + '%'}} />
+                          </div>
+                          <em className={over > 0 ? 'red-text' : ''}>
+                            {row.P1} / {row.Kapasitas_P1}
+                          </em>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </ui.Card>
+            )}
 
             {busyKeys.length > 0 && (
               <ui.Card
@@ -1448,7 +1452,7 @@ export function Evaluasi({ui}) {
                 ])}
               />
               <p className="subtle">
-                Aplikasi memakai model ringan (TF-IDF + BM25 + RRF), ditambah prioritas Homebase TI dan kuota khusus dosen MIPA (maks. 4) pada tahap operasional.
+                Aplikasi memakai model ringan (TF-IDF + BM25 + RRF), ditambah prioritas Homebase TI dan kuota khusus dosen Nonbase (maks. 4) pada tahap operasional.
               </p>
             </ui.Card>
 

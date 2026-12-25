@@ -988,14 +988,6 @@ export function IntegratedEdom({ app, d, ui }) {
     </ui.Card>
   ) : edom ? (
     <>
-      <div className="v6-tabs v8-subtabs">
-        <a className="btn soft" href="/edom-kelola">
-          Kelola Pengisian Kuesioner
-        </a>
-        <a className="btn primary" href="/edom">
-          Rekap Mutu EDOM
-        </a>
-      </div>
       <div className="v71-guide-strip" style={{ marginBottom: 12 }}>
         <span>
           <b>Rekap Mutu Evaluasi Dosen:</b> Pilih salah satu dari 8 tab evaluasi lengkap di bawah ini untuk memeriksa skor dosen, kelas, perkuliahan, aspek Q1–Q15, dan tema masukan mahasiswa.

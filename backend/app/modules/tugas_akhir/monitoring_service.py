@@ -74,7 +74,7 @@ class MonitoringMixin:
     def live_profiles(self):
         """Hitung beban P1, P2, Penguji, Lulus, dan status OVER secara real-time.
 
-        - Kuota seragam per semester untuk semua dosen (TI & MIPA): P1=8, P2=8, Penguji=12.
+        - Kuota seragam per semester untuk semua dosen (TI & Nonbase): P1=8, P2=8, Penguji=12.
         - Mahasiswa yang ditandai Lulus mengurangi beban aktif pembimbingnya (-1) dan menambah Lulus (+1).
         - Pengajuan judul baru yang aktif (bukan Ditolak dan mahasiswanya belum lulus) menambah beban aktif (+1).
         """
@@ -172,7 +172,7 @@ class MonitoringMixin:
         }
 
     def set_tahap(self, nim, tahap, actor):
-        allowed = ("Belum Proposal", "Proposal", "Hasil", "Skripsi")
+        allowed = ("Belum Proposal", "Proposal", "Skripsi", "Wisuda")
         if tahap not in allowed:
             raise ValueError(f"Tahap harus salah satu dari: {', '.join(allowed)}.")
         nim_std = norm_nim(nim)
@@ -181,16 +181,33 @@ class MonitoringMixin:
             sub = next((s for s in self.list_pengajuan("admin", "") if norm_nim(s.get("nim")) == nim_std and s.get("status") == "Ditetapkan"), None)
             if not sub:
                 raise ValueError("Data mahasiswa pada Monitoring TA tidak ditemukan.")
-            row = {"nama": sub.get("nama") or nim_std}
+            row = {"nama": sub.get("nama") or nim_std, "P1": sub.get("p1_nama") or "", "P2": sub.get("p2_nama") or ""}
+        if row.get("tahap") == "Wisuda" or row.get("kategori") == "Lulus":
+            raise ValueError("Status kelulusan mahasiswa ini berasal dari data awal dan tidak dapat diubah.")
         ts = now_iso()
+        affected = []
         with connect() as c:
             ensure_pengajuan_table(c)
-            c.execute(
-                "INSERT INTO topik1_tahap_override(nim, tahap, updated_by, updated_at) VALUES(?,?,?,?) "
-                "ON CONFLICT(nim) DO UPDATE SET tahap=excluded.tahap, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
-                (nim_std, tahap, actor, ts),
-            )
-        return dict(nim=nim_std, nama=row["nama"], tahap=tahap, updated_at=ts)
+            if tahap == "Wisuda":
+                c.execute(
+                    "INSERT INTO topik1_kelulusan (nim, status_lulus, oleh, updated_at) VALUES (?,?,?,?) "
+                    "ON CONFLICT(nim) DO UPDATE SET status_lulus=excluded.status_lulus, oleh=excluded.oleh, updated_at=excluded.updated_at",
+                    (nim_std, "Lulus", actor, ts),
+                )
+                p1k = self.dosen_key(row.get("P1"))
+                p2k = self.dosen_key(row.get("P2"))
+                if p1k and p1k in self.profile_by_key:
+                    affected.append(f"Pembimbing 1 ({self.profile_by_key[p1k]['Dosen']})")
+                if p2k and p2k in self.profile_by_key:
+                    affected.append(f"Pembimbing 2 ({self.profile_by_key[p2k]['Dosen']})")
+            else:
+                c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
+                c.execute(
+                    "INSERT INTO topik1_tahap_override(nim, tahap, updated_by, updated_at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(nim) DO UPDATE SET tahap=excluded.tahap, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
+                    (nim_std, tahap, actor, ts),
+                )
+        return dict(nim=nim_std, nama=row["nama"], tahap=tahap, affected=affected, updated_at=ts)
 
     def student_view(self, row, grad=None, stage_overrides=None):
         out = dict(row)

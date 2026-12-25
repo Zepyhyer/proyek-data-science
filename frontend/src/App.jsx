@@ -182,11 +182,6 @@ function Pages({ app, d }) {
   } else if (p === 'dosen') {
     body = (
       <>
-        <div className="v6-tabs v8-subtabs">
-          <a className="btn primary" href="/dosen">Rekap Dosen PA</a>
-          <a className="btn soft" href="/optimasi-pa">Rekomendasi PA Sesuai Minat</a>
-          <a className="btn soft" href="/pa">Penetapan &amp; Pengajuan PA</a>
-        </div>
         <Form app={app} d={d} action="/dosen" method="get" cls="filterbar">
           <input name="advisor_q" defaultValue={d.query?.advisor_q || ''} placeholder="Cari dosen PA" />
           <button className="btn primary">Cari</button>
@@ -198,12 +193,6 @@ function Pages({ app, d }) {
   } else if (p === 'detail' || p === 'profil') {
     body = (
       <>
-        {student && p === 'profil' && (
-          <div className="v6-tabs v8-subtabs">
-            <a className="btn primary" href="/profil">Profil &amp; Biodata</a>
-            <a className="btn soft" href="/pengaturan">Kata Sandi &amp; Tampilan</a>
-          </div>
-        )}
         <Profile s={s} d={d} />
         <Profile360 d={d} />
         {p === 'detail' && <EditAcademicPanel app={app} d={d} s={s} />}
@@ -245,10 +234,6 @@ function Pages({ app, d }) {
   } else if (student && p === 'monitoring') {
     body = (
       <>
-        <div className="v6-tabs v8-subtabs">
-          <a className="btn primary" href="/monitoring">Perkembangan Akademik</a>
-          <a className="btn soft" href="/prediksi">Prediksi Kelulusan</a>
-        </div>
         <div className="two-col">
           <Graph data={d.chart} />
           <Graph data={d.chart} kind="bar" title="SKS Kumulatif" />
@@ -259,10 +244,6 @@ function Pages({ app, d }) {
   } else if (student && p === 'prediksi') {
     body = (
       <>
-        <div className="v6-tabs v8-subtabs">
-          <a className="btn soft" href="/monitoring">Perkembangan Akademik</a>
-          <a className="btn primary" href="/prediksi">Prediksi Kelulusan</a>
-        </div>
         <div className="two-col">
           <Risk s={s} d={d} app={app} />
           <ManualPredict app={app} d={d} />
@@ -272,13 +253,6 @@ function Pages({ app, d }) {
   } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
     body = (
       <>
-        {!student && ['mahasiswa', 'monitoring', 'prediksi'].includes(p) && (
-          <div className="v6-tabs v8-subtabs">
-            {[['mahasiswa', 'Daftar Mahasiswa'], ['monitoring', 'Perkembangan IPK & SKS'], ['prediksi', 'Prediksi Kelulusan']].map(([k, lbl]) => (
-              <a key={k} className={'btn ' + (p === k ? 'primary' : 'soft')} href={'/' + k}>{lbl}</a>
-            ))}
-          </div>
-        )}
         {p === 'prediksi' && (admin ? (
           <>
             <Overview d={d} app={app} />
@@ -328,58 +302,26 @@ function Pages({ app, d }) {
   } else if (p === 'bimbingan') {
     body = (
       <>
-        <div className="v6-tabs v8-subtabs">
-          <a className="btn primary" href="/bimbingan">{d.u.role === 'admin' ? 'Pemantauan Bimbingan' : 'Jadwal Bimbingan'}</a>
-          <a className="btn soft" href="/konfirmasi">{d.u.role === 'admin' ? 'Pantau Kartu Bimbingan' : 'Konfirmasi 4 Sesi & Kartu PDF'}</a>
-        </div>
         {admin && <Directory d={d} />}
         <Mentoring app={app} d={d} />
         <Notes d={d} />
       </>
     );
   } else if (p === 'pa') {
-    body = (
-      <>
-        {['admin', 'kajur'].includes(d.u.role) && (
-          <div className="v6-tabs v8-subtabs">
-            <a className="btn soft" href="/dosen">Rekap Dosen PA</a>
-            <a className="btn soft" href="/optimasi-pa">Rekomendasi PA Sesuai Minat</a>
-            <a className="btn primary" href="/pa">Penetapan &amp; Pengajuan PA</a>
-          </div>
-        )}
-        <PA app={app} d={d} />
-      </>
-    );
+    body = <PA app={app} d={d} />;
   } else if (p === 'konfirmasi') {
-    body = (
-      <>
-        <div className="v6-tabs v8-subtabs">
-          <a className="btn soft" href="/bimbingan">{d.u.role === 'admin' ? 'Pemantauan Bimbingan' : 'Jadwal Bimbingan'}</a>
-          <a className="btn primary" href="/konfirmasi">{d.u.role === 'admin' ? 'Pantau Kartu Bimbingan' : 'Konfirmasi 4 Sesi & Kartu PDF'}</a>
-        </div>
-        <Confirmations app={app} d={d} />
-      </>
-    );
+    body = <Confirmations app={app} d={d} />;
   } else if (p === 'prestasi') {
     body = student ? (
       <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={{ ...d, page: 'prestasi-saya' }} ui={ui} /></React.Suspense>
     ) : (
-      <>
-        {admin && (
-          <div className="v6-tabs v8-subtabs">
-            <a className="btn primary" href="/prestasi-detail">Verifikasi Bukti Berkas</a>
-            <a className="btn soft" href="/prestasi">Riwayat PA Sebelumnya</a>
-          </div>
-        )}
-        <Achievements app={app} d={d} />
-      </>
+      <Achievements app={app} d={d} />
     );
   } else if (p === 'audit') {
     body = (
       <>
         {d.u.role === 'kajur' && (
           <div className="v6-tabs v8-subtabs">
-            <a className="btn primary" href="/audit">Riwayat Audit Sistem</a>
             <a className="btn soft" href="/audit-model">Audit Metodologi &amp; Model</a>
           </div>
         )}
@@ -389,17 +331,7 @@ function Pages({ app, d }) {
   } else if (p === 'audit-model' && d.u.role === 'kajur') {
     body = <React.Suspense fallback={<Card title="Memuat audit model…" />}><AuditMetodologiPage d={d} /></React.Suspense>;
   } else if (p === 'pengaturan') {
-    body = (
-      <>
-        {student && (
-          <div className="v6-tabs v8-subtabs">
-            <a className="btn soft" href="/profil">Profil &amp; Biodata</a>
-            <a className="btn primary" href="/pengaturan">Kata Sandi &amp; Tampilan</a>
-          </div>
-        )}
-        <Password app={app} d={d} />
-      </>
-    );
+    body = <Password app={app} d={d} />;
   } else if (p === 'pengguna') {
     body = <Accounts app={app} d={d} />;
   } else if (p === 'panduan') {

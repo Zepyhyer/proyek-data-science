@@ -177,10 +177,6 @@ export function AuditMetodologiPage({ d }) {
 
   return (
     <>
-      <div className="v6-tabs v8-subtabs">
-        <a className="btn soft" href="/audit">Riwayat Audit Sistem</a>
-        <a className="btn primary" href="/audit-model">Audit Metodologi &amp; Model</a>
-      </div>
       <div className="v71-guide-strip" style={{ marginBottom: 12 }}>
         <span><b>Panel Audit Metodologi &amp; Model (Khusus Ketua Jurusan):</b> Halaman ini merangkum evaluasi algoritmik dan arsitektur model yang berjalan di balik layar tanpa mengganggu tampilan operasional harian.</span>
       </div>

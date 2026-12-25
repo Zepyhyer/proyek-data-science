@@ -357,7 +357,7 @@ def create_topik1_router(user, csrf):
                 q75=d["monitor_q75"],
                 jadwal_total=len(sched),
                 jadwal_riil_total=len(real),
-                kandidat=len(d["exam_candidates"]),
+                kandidat=len(st.all_exam_candidates()),
                 pengajuan_menunggu=st.count_pengajuan_otomatis(),
                 profiles=[
                     dict(

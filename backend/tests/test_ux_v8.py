@@ -245,10 +245,12 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         cands_after = [c['nim'] for c in admin.get('/api/topik1/jadwal').json()['exam_candidates']]
         assert 'E1E124001' in cands_after
 
-        # 8d. Monitoring stage transition (Proposal -> Hasil -> Skripsi)
+        # 8d. Monitoring stage transition (Proposal -> Skripsi -> Wisuda)
         mon_row = next(r for r in admin.get('/api/topik1/monitoring').json()['rows'] if r['tahap'] != 'Wisuda')
-        r_stg = admin.post(f"/api/topik1/monitoring/{mon_row['nim']}/tahap", headers={'x-csrf-token': ac}, json={'tahap': 'Hasil'})
-        assert r_stg.status_code == 200 and r_stg.json()['result']['tahap'] == 'Hasil'
+        r_stg = admin.post(f"/api/topik1/monitoring/{mon_row['nim']}/tahap", headers={'x-csrf-token': ac}, json={'tahap': 'Skripsi'})
+        assert r_stg.status_code == 200 and r_stg.json()['result']['tahap'] == 'Skripsi'
+        r_wis = admin.post(f"/api/topik1/monitoring/{mon_row['nim']}/tahap", headers={'x-csrf-token': ac}, json={'tahap': 'Wisuda'})
+        assert r_wis.status_code == 200 and r_wis.json()['result']['tahap'] == 'Wisuda'
 
         # 8e. PA change request (student with PA -> Kajur approves transfer)
         pa_cur = st.get('/api/pa').json()['current']

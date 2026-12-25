@@ -11,12 +11,14 @@ import {
   Pill,
   ROLES_LABEL,
   RiwayatPerubahan,
+  StyledSelect,
   SuratBadges,
   TimDosenGrid,
   dash,
   dateTimeId,
   downloadCsv,
   kategoriKind,
+  matchPhoneQuery,
   num,
   unique,
   useSection,
@@ -260,7 +262,7 @@ export function Rekomendasi({d, ui}) {
               : used >= cap
                 ? used + '/' + cap + ' · PENUH (jadi OVER jika ditambah)'
                 : used + '/' + cap + ' · sisa ' + sisa;
-          return p.Dosen + ' · ' + (p.Homebase ? 'TI' : 'MIPA') + ' (' + suffix + ')';
+          return p.Dosen + ' · ' + (p.Homebase ? 'TI' : 'Nonbase') + ' (' + suffix + ')';
         };
 
         const editorOverWarnings = (() => {
@@ -783,7 +785,7 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
                   <div className="t1-cand-meta">
                     <KbkBadge value={x.KBK} />
                     <span className={'pill ' + (x.Homebase_TI ? 'success' : 'pending')}>
-                      {x.Homebase_TI ? 'Homebase TI' : 'MIPA'}
+                      {x.Homebase_TI ? 'Homebase TI' : 'Nonbase'}
                     </span>
                     {x.Over > 0 ? (
                       <span className="t1-over-pill">OVER +{x.Over}</span>
@@ -869,7 +871,16 @@ export function Monitoring({d, ui, role}) {
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui tahap TA.');
       if (out.rows) setLiveRows(out.rows);
       if (out.stats) setLiveStats(out.stats);
-      setLulusMsg('Tahap tugas akhir ' + row.nama + ' (' + row.nim + ') diperbarui ke ' + nextTahap + '.');
+      const aff = out.result?.affected || [];
+      setLulusMsg(
+        nextTahap === 'Wisuda'
+          ? row.nama +
+              ' (' +
+              row.nim +
+              ') diperbarui ke Wisuda (Lulus).' +
+              (aff.length ? ' Beban aktif ' + aff.join(' & ') + ' otomatis berkurang 1.' : '')
+          : 'Tahap tugas akhir ' + row.nama + ' (' + row.nim + ') diperbarui ke ' + nextTahap + '.'
+      );
     } catch (err) {
       setLulusErr(err.message);
     } finally {
@@ -924,10 +935,12 @@ export function Monitoring({d, ui, role}) {
           if (f.angkatan && r.angkatan !== f.angkatan) return false;
           if (!f.q.trim()) return true;
           const ql = f.q.trim().toLowerCase();
-          return [r.nama, r.nim, r.hp, r.pa, r.P1, r.P2, r.tahap, r.kategori].some(v =>
-            String(v ?? '')
-              .toLowerCase()
-              .includes(ql)
+          return (
+            [r.nama, r.nim, r.hp, r.pa, r.P1, r.P2, r.tahap, r.kategori].some(v =>
+              String(v ?? '')
+                .toLowerCase()
+                .includes(ql)
+            ) || matchPhoneQuery(r.hp, f.q)
           );
         });
         const st = liveStats ?? data.stats;
@@ -965,7 +978,7 @@ export function Monitoring({d, ui, role}) {
               <ui.Stat name={role === 'dosen' ? 'Mahasiswa terkait' : 'Total mahasiswa'} v={num(st.total)} icon="users" color="blue" />
               <ui.Stat name="Sedang mengerjakan TA" v={num(st.aktif)} icon="book" color="gold" sub="Proposal, skripsi, atau TA" />
               <ui.Stat
-                name="Melewati 90/180 hari"
+                name="Melewati batas ujian"
                 v={num(st.periksa)}
                 icon="alert"
                 color="red"
@@ -1049,19 +1062,21 @@ export function Monitoring({d, ui, role}) {
                   dash(r.hp),
                   role === 'admin' ? dash(r.pa) : <Pill kind="pending">{r.peran.join(', ') || '—'}</Pill>,
                   r.angkatan,
-                  role === 'admin' && r.tahap !== 'Wisuda' && r.tahap !== 'DO' ? (
-                    <select
-                      name={'tahap_' + r.nim}
-                      aria-label={'Ubah tahap ' + r.nim}
-                      value={['Belum Proposal', 'Proposal', 'Hasil', 'Skripsi'].includes(r.tahap) ? r.tahap : 'Proposal'}
+                  role === 'admin' && r.tahap !== 'DO' && (r.tahap !== 'Wisuda' || r.lulus_manual) ? (
+                    <StyledSelect
+                      ariaLabel={'Ubah tahap ' + r.nim}
+                      menuTitle="Ubah Tahap TA"
+                      value={['Belum Proposal', 'Proposal', 'Skripsi', 'Wisuda'].includes(r.tahap) ? r.tahap : 'Proposal'}
+                      options={['Belum Proposal', 'Proposal', 'Skripsi', 'Wisuda']}
+                      dotColors={{
+                        'Belum Proposal': '#d69213',
+                        Proposal: '#2563eb',
+                        Skripsi: '#7c3aed',
+                        Wisuda: '#12a775',
+                      }}
                       disabled={busyNim === r.nim}
-                      onChange={e => changeTahap(r, e.target.value)}
-                      style={{minHeight: 32, padding: '4px 8px', fontSize: 12}}
-                    >
-                      {['Belum Proposal', 'Proposal', 'Hasil', 'Skripsi'].map(t => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
+                      onChange={v => changeTahap(r, v)}
+                    />
                   ) : (
                     r.tahap
                   ),
@@ -1106,10 +1121,10 @@ export function Monitoring({d, ui, role}) {
             {role === 'admin' && data.ringkasan_dosen.length > 0 && (
               <ui.Card
                 title={<><ui.Icon name="chart" /> Rekap per Dosen · Semua Pembimbing Terukur</>}
-                sub={'Memisahkan Homebase TI, MIPA, dan Non-Homebase · Batas kuartil atas Q75: ' + num(data.q75, 0) + ' hari'}
+                sub={'Memisahkan Homebase TI dan Nonbase · Batas kuartil atas Q75: ' + num(data.q75, 0) + ' hari'}
                 action={
                   <div className="t1-mini-tabs" role="tablist" aria-label="Filter status homebase dosen">
-                    {['Semua', 'Homebase TI', 'MIPA', 'Non-Homebase'].map(stName => (
+                    {['Semua', 'Homebase TI', 'Nonbase'].map(stName => (
                       <button
                         type="button"
                         role="tab"

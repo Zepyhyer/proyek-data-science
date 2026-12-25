@@ -50,7 +50,7 @@ export const SUB_BY_ROLE = {
   'ta-beban': role =>
     role === 'dosen'
       ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 P1, 8 P2, 12 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
-      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & MIPA): maks. 8 P1, 8 P2, 12 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
+      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 P1, 8 P2, 12 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
 };
 
 export const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -80,6 +80,24 @@ export const pctFmt = (val, d = 1) =>
     : Number(val).toLocaleString('id-ID', {minimumFractionDigits: d, maximumFractionDigits: d}) + '%';
 
 export const dash = v => (v == null || v === '' ? '—' : v);
+
+export function matchPhoneQuery(hpValue, query) {
+  const qRaw = String(query ?? '').trim();
+  if (!qRaw || !/^[\d+\-\s().]+$/.test(qRaw)) return false;
+  const hpDigits = String(hpValue ?? '').replace(/\D/g, '');
+  const qDigits = qRaw.replace(/\D/g, '');
+  if (!hpDigits || qDigits.length < 3) return false;
+  const toLocal = d => (d.startsWith('62') ? '0' + d.slice(2) : d.startsWith('8') ? '0' + d : d);
+  const toIntl = d => (d.startsWith('0') ? '62' + d.slice(1) : d.startsWith('8') ? '62' + d : d);
+  const hpLocal = toLocal(hpDigits);
+  const qLocal = toLocal(qDigits);
+  return (
+    hpDigits.includes(qDigits) ||
+    hpLocal.includes(qLocal) ||
+    toIntl(hpDigits).includes(toIntl(qDigits)) ||
+    hpLocal.includes(qDigits)
+  );
+}
 
 export const unique = (rows, k) => [...new Set(rows.map(r => r[k]).filter(Boolean))].sort();
 
@@ -591,17 +609,13 @@ export function FileDropField({id, label, file, inputRef, onFile, ui}) {
   );
 }
 
-export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua', activeText}) {
+function usePopoverMenu(onSelect) {
   const [open, setOpen] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
-  const [pos, setPos] = React.useState({top: 0, left: 0, originX: 24});
+  const [pos, setPos] = React.useState({top: 0, left: 0, originX: 24, minWidth: 200});
   const btnRef = React.useRef(null);
   const menuRef = React.useRef(null);
   const closeTimerRef = React.useRef(0);
-
-  const hasValue = !!value;
-  const matched = options.find(o => (Array.isArray(o) ? o[0] : o) === value);
-  const badge = activeText || (matched ? (Array.isArray(matched) ? matched[1] : matched) : value);
 
   const motionEnabled = () =>
     typeof document !== 'undefined' &&
@@ -621,7 +635,7 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
 
   React.useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
 
-  const toggleOpen = () => {
+  const toggleOpen = (estWidth = 224) => {
     if (open) {
       closeMenu(false);
       return;
@@ -629,11 +643,15 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
     window.clearTimeout(closeTimerRef.current);
     const r = btnRef.current?.getBoundingClientRect();
     if (r) {
-      const estW = 224;
-      const left = Math.max(12, Math.min(r.left, window.innerWidth - estW - 12));
-      const top = Math.min(r.bottom + 6, Math.max(12, window.innerHeight - 260));
-      const originX = Math.max(16, Math.min(estW - 16, Math.round(r.left - left + r.width / 2)));
-      setPos({top, left, originX});
+      const w = Math.max(estWidth, Math.round(r.width));
+      const left = Math.max(12, Math.min(r.left, window.innerWidth - w - 12));
+      const spaceBelow = window.innerHeight - r.bottom;
+      const top =
+        spaceBelow < 220 && r.top > 220
+          ? Math.max(12, r.top - 210)
+          : Math.min(r.bottom + 6, Math.max(12, window.innerHeight - 240));
+      const originX = Math.max(16, Math.min(w - 16, Math.round(r.left - left + r.width / 2)));
+      setPos({top, left, originX, minWidth: w});
     }
     setMounted(true);
     setOpen(true);
@@ -667,8 +685,88 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
 
   const pick = v => {
     closeMenu(false);
-    onChange(v);
+    onSelect(v);
   };
+
+  return {open, mounted, pos, btnRef, menuRef, toggleOpen, pick};
+}
+
+export function StyledSelect({value, options, onChange, disabled = false, ariaLabel, menuTitle = 'Pilih opsi', dotColors = {}}) {
+  const {open, mounted, pos, btnRef, menuRef, toggleOpen, pick} = usePopoverMenu(onChange);
+  const dot = dotColors[value];
+
+  const menu = mounted && typeof document !== 'undefined'
+    ? createPortal(
+        <div
+          ref={menuRef}
+          className={'t1-col-menu t1-select-menu ' + (open ? 'is-open' : 'is-closing')}
+          style={{
+            top: pos.top + 'px',
+            left: pos.left + 'px',
+            minWidth: pos.minWidth + 'px',
+            transformOrigin: pos.originX + 'px top',
+          }}
+          role="listbox"
+          aria-label={ariaLabel}
+        >
+          <div className="t1-col-menu-head">{menuTitle}</div>
+          {options.map(opt => {
+            const active = value === opt;
+            const c = dotColors[opt];
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={'t1-col-opt' + (active ? ' active' : '') + (opt === 'Wisuda' ? ' is-wisuda' : '')}
+                onClick={() => pick(opt)}
+              >
+                <span className="t1-select-opt-label">
+                  {c && <span className="t1-select-dot" style={{background: c}} aria-hidden="true" />}
+                  <span>{opt}</span>
+                </span>
+                {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
+              </button>
+            );
+          })}
+        </div>,
+        document.body
+      )
+    : null;
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        className={'t1-select-btn' + (open ? ' open' : '') + (value === 'Wisuda' ? ' is-wisuda' : '')}
+        onClick={() => !disabled && toggleOpen(192)}
+      >
+        <span className="t1-select-opt-label">
+          {dot && <span className="t1-select-dot" style={{background: dot}} aria-hidden="true" />}
+          <span>{value}</span>
+        </span>
+        <svg className="t1-col-caret" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      {menu}
+    </>
+  );
+}
+
+export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua', activeText}) {
+  const {open, mounted, pos, btnRef, menuRef, toggleOpen, pick} = usePopoverMenu(onChange);
+
+  const hasValue = !!value;
+  const matched = options.find(o => (Array.isArray(o) ? o[0] : o) === value);
+  const badge = activeText || (matched ? (Array.isArray(matched) ? matched[1] : matched) : value);
 
   const menu = mounted && typeof document !== 'undefined'
     ? createPortal(
@@ -729,7 +827,7 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
         aria-haspopup="listbox"
         aria-expanded={open}
         title={hasValue ? label + ': ' + badge : 'Filter ' + label}
-        onClick={toggleOpen}
+        onClick={() => toggleOpen(224)}
       >
         <svg className="t1-col-funnel" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />

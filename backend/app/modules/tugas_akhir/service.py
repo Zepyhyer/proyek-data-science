@@ -39,6 +39,11 @@ class Store(PengajuanMixin, MonitoringMixin, JadwalMixin):
                 "Data Tugas Akhir belum tersedia. Salin data.json dan index.bin ke folder data/tugas_akhir/."
             )
         self.d = json.loads(data_file.read_text(encoding="utf-8"))
+        for p in self.d.get("profiles", []):
+            p["Status"] = "Homebase TI" if p.get("Homebase") else "Nonbase"
+        for s in self.d.get("summary", []):
+            if str(s.get("Status") or "").strip() != "Homebase TI":
+                s["Status"] = "Nonbase"
         monitor = source_frame(data_file, "monitor", as_text=True)
         if monitor is not None:
             self.d["monitor"] = monitor.fillna("").to_dict("records")

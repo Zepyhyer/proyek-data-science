@@ -61,7 +61,7 @@
   border-radius:var(--radius);
   box-shadow:var(--shadow);
 }
-.v71-filters .btn{min-height:42px}
+.v71-filters .btn{min-height:40px;height:40px}
 .t1-notes{
   margin:0;
   padding-left:18px;
@@ -117,6 +117,35 @@
 .t1-col-btn:hover .t1-col-caret,.t1-col-btn.open .t1-col-caret{opacity:1}
 .t1-col-btn.open .t1-col-caret{transform:rotate(180deg)}
 .t1-col-val{max-width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t1-select-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:146px;
+  min-height:34px;
+  padding:5px 10px;
+  border-radius:9px;
+  border:1px solid #d2deef;
+  background:#fff;
+  color:var(--ink);
+  font:inherit;
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .18s,border-color .18s,color .18s,box-shadow .2s;
+}
+.t1-select-btn:hover:not(:disabled){background:#f5f9ff;border-color:#7ba6f2;color:var(--deep)}
+.t1-select-btn.open{border-color:var(--blue);box-shadow:0 0 0 3px #2563eb1e;background:#fff}
+.t1-select-btn.open .t1-col-caret{transform:rotate(180deg);opacity:1;color:var(--blue)}
+.t1-select-btn:focus-visible{outline:0;box-shadow:0 0 0 3px #2563eb33}
+.t1-select-btn.is-wisuda{background:#effaf5;border-color:#a7dfc5;color:#0e6f52}
+.t1-select-btn.is-wisuda:hover:not(:disabled){background:#e4f6ed;border-color:#68c49b}
+.t1-select-opt-label{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.t1-select-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.t1-col-opt.is-wisuda.active{background:#e7f8f0;color:#0e6f52}
+.t1-col-opt.is-wisuda.active .t1-col-check{color:#0e6f52}
 .t1-col-menu{
   position:fixed;
   z-index:260;

@@ -182,7 +182,7 @@ class Engine:
             rows.append(dict(
                 key=key,
                 Dosen=self.m["names"][key],
-                Homebase="Homebase TI" if is_hb else "MIPA",
+                Homebase="Homebase TI" if is_hb else "Nonbase",
                 Homebase_TI=is_hb,
                 KBK=self.groups[i],
                 Kapasitas=cap_i,

@@ -13,7 +13,7 @@ DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 BATAS_HARI = {"Proposal": 90, "Skripsi": 180, "Tugas Akhir": 180}
 ALUR = ["Belum Proposal", "Proposal", "Skripsi / Tugas Akhir", "Wisuda"]
 
-# Kuota seragam per semester untuk seluruh dosen (TI maupun MIPA); soft limit (boleh lebih dengan tanda OVER).
+# Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
 UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 12}
 
 # Batas keras penjadwalan ujian: khusus hari Jumat, 3 sesi resmi, maks. 2 mahasiswa/jam per dosen.
@@ -31,7 +31,7 @@ CATATAN = [
     "Setelah proposal disetujui pembimbing (ACC Layak Ujian), Admin Prodi menetapkan 1-3 Dosen Penguji pada menu Seleksi & Penetapan sehingga mahasiswa siap dijadwalkan ujian pada hari Jumat.",
     "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
     "Jadwal Otomatis Jumat (57 kandidat) dioptimasi menggunakan model MILP (SciPy HiGHS) khusus hari Jumat: 57/57 terjadwal valid, maks. 2 mahasiswa/jam per dosen (12 irisan paralel 2/2, maks. 2 ujian/dosen/Jumat), dan bebas bentrok jadwal mengajar Jumat.",
-    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun MIPA): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 12 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
+    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun Nonbase): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 12 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
 ]
 
 LIMITS = dict(title=300, abstract=5000, role=10, p1=150, p2=150, kbk=20)

@@ -11,11 +11,6 @@ export function OptimasiPaView({ app, d, ui }) {
   const pm = d.pa_minat;
   return (
     <>
-      <div className="v6-tabs v8-subtabs">
-        <a className="btn soft" href="/dosen">Rekap Dosen PA</a>
-        <a className="btn primary" href="/optimasi-pa">Rekomendasi PA Sesuai Minat</a>
-        {d.u.role === 'kajur' && <a className="btn soft" href="/pa">Penetapan &amp; Pengajuan PA</a>}
-      </div>
       <C
         title="Rekomendasi PA"
         sub={d.u.role === 'kajur'

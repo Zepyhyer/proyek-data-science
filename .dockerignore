@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+instance
+AKUN_*.txt
+.env
+frontend/node_modules
+frontend/dist
+docs/arsip/*.ipynb

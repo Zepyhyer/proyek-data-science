@@ -1,10 +1,12 @@
 instance/
+session.key
+**/session.key
 __pycache__/
 *.pyc
 .venv/
 model/original_model.json
 
-# Kredensial dan database lokal (jangan unggah ke publik)
+# Kredensial, akun uji, dan database lokal (jangan unggah ke publik)
 .env
 .env.*
 !.env.example

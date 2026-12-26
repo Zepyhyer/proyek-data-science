@@ -31,7 +31,11 @@ export function Profile({ s, d }) {
       <div className="v71-person-hero">
         <div className="v71-person-avatar">
           {d.profile?.photo_type ? (
-            <img src={'/profile-file/' + s.NIM + '/photo'} alt="Foto mahasiswa" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} />
+            <img
+              src={d.u?.role === 'mahasiswa' && d.avatar_url ? d.avatar_url : '/profile-file/' + s.NIM + '/photo'}
+              alt="Foto mahasiswa"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
+            />
           ) : (
             String(s.Nama_Mahasiswa || '?').split(' ').slice(0, 2).map(x => x[0]).join('')
           )}
@@ -116,16 +120,44 @@ export function Profile360({ d }) {
 
 export function ProfileEdit({ app, d }) {
   const p = d.profile || {};
+  const [preview, setPreview] = React.useState('');
+  const [fileName, setFileName] = React.useState('');
+  const currentSrc = preview || (d.profile?.photo_type ? (d.avatar_url || '/profile-file/' + d.u.ref + '/photo') : '');
+
+  function onPick(e) {
+    const f = e.target.files?.[0];
+    setFileName(f ? f.name : '');
+    if (!f) {
+      setPreview('');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setPreview(typeof reader.result === 'string' ? reader.result : '');
+    reader.readAsDataURL(f);
+  }
+
   return (
-    <Card title="Perbarui Profil Saya" sub="Foto JPEG/PNG maks. 3 MB.">
+    <Card title="Perbarui Profil Saya" sub="Format WebP, PNG, atau JPG (maks. 3 MB) — otomatis dikompres ke WebP agar ringan.">
       <Form app={app} d={d} action="/profil" cls="form-stack">
         <label>Telepon<input name="phone" defaultValue={p.phone || ''} maxLength={40} /></label>
         <label>Email<input name="email" type="email" defaultValue={p.email || ''} maxLength={160} /></label>
-        <label>
-          Foto profil (pasfoto 3 × 4 cm)
-          <small className="muted">Gunakan foto formal dengan latar merah atau biru. Foto akan dipotong otomatis secara proporsional.</small>
-          <input name="photo" type="file" accept="image/jpeg,image/png" />
-        </label>
+        <div className="t1-photo-upload-row">
+          <div className="t1-photo-thumb">
+            {currentSrc ? (
+              <img src={currentSrc} alt="Pratinjau foto profil" />
+            ) : (
+              <span>{String(d.display_name || '?').slice(0, 2).toUpperCase()}</span>
+            )}
+          </div>
+          <label style={{ flex: 1, minWidth: 0 }}>
+            Foto profil (pasfoto 3 × 4 cm)
+            <small className="muted">
+              Mendukung WebP (disarankan), PNG, atau JPG maks. 3 MB. Foto otomatis dipotong proporsional dan dikompres ke WebP.
+              {fileName ? ' · Dipilih: ' + fileName : ''}
+            </small>
+            <input name="photo" type="file" accept="image/webp,image/png,image/jpeg" onChange={onPick} />
+          </label>
+        </div>
         <button className="btn primary">Simpan profil</button>
       </Form>
     </Card>

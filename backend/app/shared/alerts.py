@@ -73,7 +73,7 @@ def alerts(c,u,rows,base):
                 if nim in active and (status.lower() in ('menunggu','otomatis','diajukan')):add(1,'pengajuan-'+str(p.get('id')), 'Pengajuan judul menunggu keputusan.','Pengajuan TA','Sedang',nim,'/ta-rekomendasi' if staff else '/ta-status',track=False)
         if staff:
             for p in ta.live_profiles():
-                over=[k for k in ('P1','P2','Penguji') if isinstance(p.get(k),(int,float)) and p[k]>p.get('Kapasitas_'+k,12 if k=='Penguji' else 8)]
+                over=[k for k in ('P1','P2','Penguji') if isinstance(p.get(k),(int,float)) and p[k]>p.get('Kapasitas_'+k,8)]
                 if over:
                     name=str(p.get('Dosen') or p.get('nama') or p.get('Nama') or '')
                     if name:add(1,'beban-'+hashlib.sha1(name.encode()).hexdigest()[:14],'Beban melebihi kuota: '+', '.join(over),'Beban dosen','Tinggi',target='/ta-beban',name=name)

@@ -13,7 +13,7 @@ from .config import (
     MODEL_PATH,
 )
 from .data_service import DataRepository
-from .text_utils import clean_text, pecah_judul
+from .text_utils import bersih_judul_kemiripan, clean_text, pecah_judul
 
 try:
     from Sastrawi.StopWordRemover.StopWordRemoverFactory import StopWordRemoverFactory
@@ -37,8 +37,8 @@ class SimilarityService:
         self.X_obj = None
         self.tfidf_met = None
         self.X_met = None
-        self.ambang_utama = DEFAULT_AMBANG_UTAMA
-        self.ambang_domain = DEFAULT_AMBANG_DOMAIN
+        self.ambang_utama = 0.35
+        self.ambang_domain = 0.20
         self.ambang_roadmap = DEFAULT_AMBANG_ROADMAP
         self._load_artifacts()
 
@@ -60,47 +60,20 @@ class SimilarityService:
         self.bundle_to_repo_idx = mapped
 
     def _load_artifacts(self):
-        # 1. Coba muat web_bundle.joblib / detektor_kemiripan.joblib dengan pemetaan key asli notebook
-        for fname in ("web_bundle.joblib", "detektor_kemiripan.joblib"):
-            fpath = MODEL_PATH / fname
-            if not fpath.exists():
-                continue
-            try:
-                b = joblib.load(fpath)
-                if not isinstance(b, dict):
-                    continue
-                self.bundle = b
-                amb_u = b.get("ambang_utama") if b.get("ambang_utama") is not None else b.get("ambang")
-                if amb_u is not None:
-                    self.ambang_utama = float(amb_u)
-                if b.get("ambang_domain") is not None:
-                    self.ambang_domain = float(b["ambang_domain"])
-
-                vec = b.get("tfidf_full") if b.get("tfidf_full") is not None else b.get("tfidf")
-                mat = b.get("X_full") if b.get("X_full") is not None else b.get("X")
-                titles = None
-                if b.get("judul") is not None:
-                    titles = [str(x) for x in list(b["judul"])]
-                elif isinstance(b.get("ta"), pd.DataFrame) and "judul_asli" in b["ta"].columns:
-                    titles = b["ta"]["judul_asli"].astype(str).tolist()
-
-                if vec is not None and mat is not None and titles is not None and mat.shape[0] == len(titles):
-                    self.tfidf_full = vec
-                    self.X_full = mat
-                    self._map_bundle_titles(titles)
-                    self.mode_label = f"TF-IDF ({fname})"
-                    break
-            except Exception as e:
-                print(f"[SimilarityService] Gagal memuat {fname}, fallback ke TF-IDF live: {e}")
-
-        # 2. Fallback / komponen objek & metode dari repo.ta_df
+        # Bangun TF-IDF judul bersih (tanpa lokasi, studi kasus, dan kata baku)
+        # agar irisan kata template/lokasi tidak mendongkrak skor kemiripan.
         if not self.repo.ta_df.empty:
-            titles_clean = self.repo.ta_df["judul_bersih"].fillna("").tolist()
-            if self.tfidf_full is None or self.X_full is None:
-                self.tfidf_full = TfidfVectorizer(stop_words=_STOP_ID, sublinear_tf=True, ngram_range=(1, 2))
-                self.X_full = self.tfidf_full.fit_transform(titles_clean)
-                self.bundle_to_repo_idx = list(range(len(titles_clean)))
-                self.mode_label = "TF-IDF Judul Utuh + Objek/Metode (Live)"
+            raw_titles = self.repo.ta_df["judul_asli"].fillna("").astype(str).tolist()
+            titles_clean = [bersih_judul_kemiripan(t) or clean_text(t) for t in raw_titles]
+            self.tfidf_full = TfidfVectorizer(
+                stop_words=_STOP_ID,
+                sublinear_tf=True,
+                ngram_range=(1, 2),
+                min_df=1,
+            )
+            self.X_full = self.tfidf_full.fit_transform(titles_clean)
+            self.bundle_to_repo_idx = list(range(len(titles_clean)))
+            self.mode_label = "TF-IDF Judul Bersih (Tanpa Lokasi & Kata Baku)"
 
             objs = self.repo.ta_df["objek_terdeteksi"].fillna("").tolist()
             mets = self.repo.ta_df["metode_terdeteksi"].fillna("").tolist()
@@ -108,6 +81,19 @@ class SimilarityService:
             self.X_obj = self.tfidf_obj.fit_transform(objs)
             self.tfidf_met = TfidfVectorizer(stop_words=_STOP_ID, sublinear_tf=True, ngram_range=(1, 2))
             self.X_met = self.tfidf_met.fit_transform(mets)
+
+        # Muat bundle jika tersedia hanya sebagai referensi metadata opsional (tidak menimpa TF-IDF bersih)
+        for fname in ("web_bundle.joblib", "detektor_kemiripan.joblib"):
+            fpath = MODEL_PATH / fname
+            if not fpath.exists():
+                continue
+            try:
+                b = joblib.load(fpath)
+                if isinstance(b, dict):
+                    self.bundle = b
+                    break
+            except Exception as e:
+                print(f"[SimilarityService] Info: tidak dapat memuat {fname}: {e}")
 
     def _explain(self, s_utama: float, s_obj: float, s_met: Optional[float]) -> str:
         obj_hi = s_obj >= 0.35
@@ -182,9 +168,85 @@ class SimilarityService:
             "top_matches": top_matches,
         }
 
+    def _build_recommendations(
+        self,
+        judul: str,
+        komp: Dict[str, str],
+        results: List[Dict[str, Any]],
+        roadmap_status: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        combined_text = clean_text(
+            judul + " " + " ".join(str(r.get("judul_ta") or "") for r in results[:5])
+        )
+
+        # Daftar metode/pendekatan alternatif populer yang belum dipakai di judul input maupun top 5 arsip
+        kandidat_metode = [
+            ("IndoBERT / Transformer", ["indobert", "transformer", "bert"]),
+            ("Retrieval-Augmented Generation (RAG)", ["retrieval augmented", "rag"]),
+            ("XGBoost / LightGBM", ["xgboost", "lightgbm"]),
+            ("Explainable AI (SHAP / LIME)", ["shap", "lime", "explainable", "xai"]),
+            ("Ensemble Learning / Stacking", ["ensemble", "stacking"]),
+            ("LSTM / BiLSTM", ["lstm", "bilstm"]),
+            ("YOLO (Deteksi Objek Real-time)", ["yolo"]),
+            ("Random Forest", ["random forest", "randomforest"]),
+            ("Support Vector Machine (SVM)", ["support vector", "svm"]),
+            ("Hybrid Filtering / Graph Neural Network", ["hybrid", "gnn", "graph neural"]),
+        ]
+        metode_belum_dipakai = []
+        for label, keys in kandidat_metode:
+            if not any(k in combined_text for k in keys):
+                metode_belum_dipakai.append(label)
+            if len(metode_belum_dipakai) >= 4:
+                break
+
+        bagian_belum_ada = []
+        if not komp.get("metode"):
+            bagian_belum_ada.append(
+                "Judul belum menyebutkan metode atau algoritma secara spesifik — tambahkan metode utama agar kontribusi teknis lebih jelas."
+            )
+        if not komp.get("platform"):
+            bagian_belum_ada.append(
+                "Platform implementasi belum disebutkan (misalnya Web, Android, API, atau Desktop) — bisa ditambahkan jika menjadi pembeda."
+            )
+        if not komp.get("objek"):
+            bagian_belum_ada.append(
+                "Objek/fokus masalah belum terdeteksi jelas — perjelas subjek, domain, atau permasalahan spesifik yang diteliti."
+            )
+        if results and results[0].get("skor_utama", 0) >= self.ambang_domain * 100:
+            bagian_belum_ada.append(
+                "Perkuat kebaruan dengan membedakan objek/dataset penelitian, menambahkan metrik evaluasi komparatif, atau menggabungkan dua pendekatan (hybrid)."
+            )
+        if not bagian_belum_ada:
+            bagian_belum_ada.append(
+                "Komponen judul sudah cukup lengkap; pertimbangkan menambahkan evaluasi performa atau perbandingan minimal 2 metode sebagai nilai tambah."
+            )
+
+        tema_belum_terambil = []
+        if not self.repo.peluang_df.empty:
+            kode_kk = roadmap_status.get("kode_kk")
+            unclaimed = self.repo.peluang_df[self.repo.peluang_df["jumlah_ta"] == 0]
+            if kode_kk:
+                same_kk = unclaimed[unclaimed["kode_kk"] == kode_kk]
+                other_kk = unclaimed[unclaimed["kode_kk"] != kode_kk]
+                cand_df = pd.concat([same_kk, other_kk], ignore_index=True)
+            else:
+                cand_df = unclaimed
+            for _, row in cand_df.head(3).iterrows():
+                tema_belum_terambil.append({
+                    "id_tema": str(row.get("id_tema") or ""),
+                    "kode_kk": str(row.get("kode_kk") or ""),
+                    "tema_prioritas": str(row.get("tema_prioritas") or ""),
+                })
+
+        return {
+            "bagian_belum_ada": bagian_belum_ada,
+            "metode_belum_dipakai": metode_belum_dipakai,
+            "tema_roadmap_belum_terambil": tema_belum_terambil,
+        }
+
     def check_similarity(self, judul: str, abstrak: str = "", top_k: int = 5) -> Dict[str, Any]:
         komp = pecah_judul(judul)
-        q_clean = clean_text(judul)
+        q_clean = bersih_judul_kemiripan(judul) or clean_text(judul)
         full_query_for_roadmap = f"{judul} {abstrak or ''} {komp['objek']} {komp['metode']}".strip()
 
         results = []
@@ -217,17 +279,22 @@ class SimilarityService:
                 )
 
                 if su >= self.ambang_utama:
-                    status, code = "Periksa pembimbing", "high"
+                    status, code = "Serupa", "high"
                 elif su >= self.ambang_domain:
-                    status, code = "Satu domain (info)", "medium"
+                    status, code = "Sedang", "medium"
                 else:
                     status, code = "Aman", "low"
+
+                raw_nama = r.get("nama_mahasiswa")
+                raw_nim = r.get("nim")
+                nama_val = str(raw_nama).strip() if pd.notna(raw_nama) and str(raw_nama).strip() else None
+                nim_val = str(raw_nim).strip() if pd.notna(raw_nim) and str(raw_nim).strip() else None
 
                 results.append({
                     "id_ta": r["id_ta"],
                     "judul_ta": r["judul_asli"],
-                    "nama_mahasiswa": r.get("nama_mahasiswa") if pd.notna(r.get("nama_mahasiswa")) else None,
-                    "nim": r.get("nim") if pd.notna(r.get("nim")) else None,
+                    "nama_mahasiswa": nama_val,
+                    "nim": nim_val,
                     "tahun_angkatan": int(r["tahun_angkatan"]) if pd.notna(r.get("tahun_angkatan")) else None,
                     "tahun_lulus": int(r["tahun_lulus"]) if pd.notna(r.get("tahun_lulus")) else None,
                     "pembimbing": r.get("pembimbing_raw") if pd.notna(r.get("pembimbing_raw")) else None,
@@ -244,14 +311,16 @@ class SimilarityService:
         roadmap_res = self._match_roadmap(full_query_for_roadmap)
         top_score = results[0]["skor_utama"] if results else 0.0
         if top_score >= self.ambang_utama * 100:
-            overall = "Periksa pembimbing"
-            summary = f"Ditemukan judul TA terdahulu dengan skor tertinggi {top_score:.1f}% (melewati ambang validasi {self.ambang_utama*100:.1f}%)."
+            overall = "Serupa"
+            summary = f"Ditemukan judul TA terdahulu yang serupa dengan skor tertinggi {top_score:.1f}% (≥ {self.ambang_utama*100:.1f}%). Perlu penyesuaian/konsultasi dengan pembimbing."
         elif top_score >= self.ambang_domain * 100:
-            overall = "Satu domain (info)"
-            summary = f"Skor kemiripan tertinggi {top_score:.1f}% (di atas ambang domain {self.ambang_domain*100:.1f}%, di bawah ambang utama {self.ambang_utama*100:.1f}%)."
+            overall = "Sedang"
+            summary = f"Skor kemiripan tertinggi {top_score:.1f}% ({self.ambang_domain*100:.1f}% – <{self.ambang_utama*100:.1f}%). Ada kemiripan sebagian dengan arsip TA yang tersimpan."
         else:
             overall = "Aman"
-            summary = f"Skor kemiripan tertinggi {top_score:.1f}% - relatif berbeda dari arsip TA yang tersimpan."
+            summary = f"Skor kemiripan tertinggi {top_score:.1f}% (< {self.ambang_domain*100:.1f}%). Rencana judul relatif berbeda dari arsip TA yang tersimpan."
+
+        rekomendasi = self._build_recommendations(judul, komp, results, roadmap_res["status"])
 
         return {
             "judul_input": judul,
@@ -268,6 +337,7 @@ class SimilarityService:
             "ringkasan": summary,
             "roadmap_status": roadmap_res["status"],
             "top_roadmap_matches": roadmap_res["top_matches"],
+            "rekomendasi": rekomendasi,
             "hasil": results,
             "disclaimer": (
                 "Skor kemiripan merupakan indikator awal berbasis pemrosesan teks untuk membantu "

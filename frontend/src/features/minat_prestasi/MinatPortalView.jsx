@@ -1,14 +1,5 @@
 import React from 'react';
 
-const T3_PRESETS=[
- {label:'Web & Mobile',kw:'Rekayasa Perangkat Lunak, pengembangan web react, backend fastapi, dan mobile flutter',prs:'Juara 2 Lomba Web Pelajar'},
- {label:'UI/UX & Game',kw:'Design UI/UX Figma, Pengembangan Game, wireframe dan animasi produk digital',prs:'Juara 1 Poster / UI Design'},
- {label:'AI & Data Science',kw:'Kecerdasan Buatan, machine learning, python, analisis data dan computer vision',prs:'Finalis OSN Informatika Provinsi'},
- {label:'Jaringan & Siber',kw:'Jaringan Komputer, keamanan siber, linux, cloud server dan mikrotik',prs:''},
- {label:'Foto, Video & Medsos',kw:'Fotografi, Videografi, editing video, dan pengelolaan Sosial Media; Pramuka',prs:'Juara 1 Video Pendek Pelajar'},
- {label:'Organisasi & Bisnis',kw:'Kewirausahaan, berdagang, organisasi OSIS/HMJ, Rohis, dan karya ilmiah KIR',prs:'Juara 3 LKTI Tingkat Provinsi'},
-];
-
 class InviteBox extends React.Component{
  constructor(props){super(props);this.state={copied:''};}
  copy=(txt,tok)=>{navigator.clipboard?.writeText(txt).catch(()=>{});this.setState({copied:tok});setTimeout(()=>this.setState({copied:''}),2000);}
@@ -156,15 +147,13 @@ export function Topic3Simulasi({app,d,ui}){
 }
 
 export class Topic3StudentMinat extends React.Component{
- applyPreset=(p)=>{const f=document.getElementById('t3-student-minat-form');if(!f)return;f.querySelector('[name="minat"]').value=p.kw;f.querySelector('[name="prestasi_sma"]').value=p.prs||'';}
  render(){
   const {app,d,ui}=this.props;const {Card,Icon,fmt}=ui;
   const t3=d.topic3||{};const m=t3.minat;const prsList=t3.prestasi||[];
   return <>
-   <div className="v71-guide-strip"><span><b>Panduan Singkat:</b> 1. Isi minat atau pilih kategori cepat → 2. Lihat rekomendasi Lomba/UKM/Organisasi → 3. Data minat membantu Rekomendasi PA, dan bukti prestasi kuliah yang disetujui Kajur ikut dihitung di Prediksi Kelulusan.</span></div>
+   <div className="v71-guide-strip"><span><b>Panduan Singkat:</b> 1. Tuliskan minat, keahlian, hobi, atau organisasi → 2. Lihat rekomendasi Lomba/UKM/Organisasi → 3. Data minat membantu Rekomendasi PA, dan bukti prestasi kuliah yang disetujui Kajur ikut dihitung di Prediksi Kelulusan.</span></div>
    <div className="two-col wide">
     <Card title="Profil Minat Saya" sub="Tuliskan minat, keahlian, hobi, atau organisasi yang Anda minati.">
-     <div style={{marginBottom:12}}><small>Pilihan minat:</small><div className="v71-chip-list">{T3_PRESETS.map(p=><button key={p.label} type="button" className="btn soft small" onClick={()=>this.applyPreset(p)}>{p.label}</button>)}</div></div>
      <form id="t3-student-minat-form" className="form-stack" onSubmit={e=>{e.preventDefault();app.submit('/minat/save',new FormData(e.currentTarget))}}><input type="hidden" name="csrf" value={d.csrf}/>
       <label>Minat<textarea name="minat" required rows="3" defaultValue={m?.minat||m?.keyword_minat||''} placeholder="Tuliskan minat atau keahlian Anda"/></label>
       <label>Prestasi saat SMA (opsional)<input name="prestasi_sma" defaultValue={m?.prestasi_sma||''} placeholder="Kosongkan jika tidak ada"/></label>
@@ -185,7 +174,6 @@ export class Topic3StudentMinat extends React.Component{
 
 export class MabaFormPage extends React.Component{
  constructor(props){super(props);this.state={copied:false};}
- applyPreset=(p)=>{const f=document.getElementById('t3-maba-minat-form');if(!f)return;const m=f.querySelector('[name="minat"]'),pr=f.querySelector('[name="prestasi_sma"]');if(m)m.value=p.kw;if(pr)pr.value=p.prs||'';}
  render(){
   const {app,d,ui}=this.props;const {Card,Form,Icon,Brand,fmt}=ui;
   const inv=d.invite;
@@ -215,7 +203,6 @@ export class MabaFormPage extends React.Component{
     <div className="v71-chip-list" style={{marginBottom:10}}>{(res.top_keywords||[]).map(k=><span className="v71-chip" key={k}>#{k}</span>)}</div>
     <RecBox recs={res.recommendations} fmt={fmt}/>
    </Card>}
-   <div style={{marginBottom:4}}><small>Pilihan minat cepat:</small><div className="v71-chip-list">{T3_PRESETS.map(p=><button key={p.label} type="button" className="btn soft small" onClick={()=>this.applyPreset(p)}>{p.label}</button>)}</div></div>
    <form id="t3-maba-minat-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/maba-form/submit',new FormData(e.currentTarget));}}>
     <input type="hidden" name="csrf" value={d.csrf}/>
     <input type="hidden" name="token" value={inv.token}/>

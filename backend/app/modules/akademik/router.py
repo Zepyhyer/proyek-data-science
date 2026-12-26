@@ -378,6 +378,33 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             raise HTTPException(400, "Berkas kosong atau melebihi batas ukuran.")
         return data
 
+    def _ensure_user_photos(c):
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS user_photos("
+            "uid INTEGER PRIMARY KEY REFERENCES users(id),"
+            "photo BLOB NOT NULL,photo_type TEXT NOT NULL,updated_at TEXT NOT NULL)"
+        )
+
+    def _encode_profile_webp(raw_bytes: bytes) -> bytes:
+        try:
+            with Image.open(io.BytesIO(raw_bytes)) as im:
+                if im.format not in ("WEBP", "PNG", "JPEG") or im.width * im.height > 16_000_000:
+                    raise ValueError()
+                im = ImageOps.exif_transpose(im)
+                if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+                    rgba = im.convert("RGBA")
+                    bg = Image.new("RGB", rgba.size, (248, 250, 253))
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    im = bg
+                else:
+                    im = im.convert("RGB")
+                im = ImageOps.fit(im, (450, 600), method=Image.Resampling.LANCZOS, centering=(0.5, 0.4))
+                out = io.BytesIO()
+                im.save(out, "WEBP", quality=82, method=6)
+                return out.getvalue()
+        except (UnidentifiedImageError, ValueError, OSError, Image.DecompressionBombError):
+            raise HTTPException(400, "Foto harus berformat WebP, PNG, atau JPG yang valid (maks. 3 MB).")
+
     @router.post("/profil")
     async def upload_profile(req: Request):
         u = need(req, "mahasiswa")
@@ -390,43 +417,104 @@ def create_akademik_router(render, now_fn) -> APIRouter:
         photo = await upload_bytes(f, "photo", 3 * 1024 * 1024)
         doc = await upload_bytes(f, "document", 5 * 1024 * 1024)
         if photo:
-            try:
-                with Image.open(io.BytesIO(photo)) as im:
-                    if im.format not in ("JPEG", "PNG") or im.width * im.height > 16_000_000:
-                        raise ValueError()
-                    im = ImageOps.exif_transpose(im).convert("RGB")
-                    im = ImageOps.fit(im, (450, 600), method=Image.Resampling.LANCZOS, centering=(0.5, 0.4))
-                    out = io.BytesIO()
-                    im.save(out, "JPEG", quality=88)
-                    photo = out.getvalue()
-            except (UnidentifiedImageError, ValueError, OSError, Image.DecompressionBombError):
-                raise HTTPException(400, "Foto harus JPEG/PNG yang valid (maks. 3 MB).")
+            photo = _encode_profile_webp(photo)
         if doc and not (doc.startswith(b"%PDF-") and b"%%EOF" in doc[-2048:]):
             raise HTTPException(400, "Dokumen harus PDF yang valid (maks. 5 MB).")
         with connect() as c:
             lock_student(c, u["ref"])
+            _ensure_user_photos(c)
             previous = c.execute("SELECT bio,phone,email FROM profiles WHERE nim=?", (u["ref"],)).fetchone()
             if "bio" not in f and previous:
                 bio = previous["bio"] or ""
             c.execute(
                 "INSERT INTO profiles(nim,phone,email,bio,photo,photo_type,document) VALUES(?,?,?,?,?,?,?) ON CONFLICT(nim) DO UPDATE SET phone=excluded.phone,email=excluded.email,bio=excluded.bio,photo=COALESCE(excluded.photo,profiles.photo),photo_type=COALESCE(excluded.photo_type,profiles.photo_type),document=COALESCE(excluded.document,profiles.document)",
-                (u["ref"], phone, email, bio, photo, "image/jpeg" if photo else None, doc),
+                (u["ref"], phone, email, bio, photo, "image/webp" if photo else None, doc),
             )
+            if photo:
+                c.execute(
+                    "INSERT INTO user_photos(uid,photo,photo_type,updated_at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(uid) DO UPDATE SET photo=excluded.photo,photo_type=excluded.photo_type,updated_at=excluded.updated_at",
+                    (u["id"], photo, "image/webp", stamp()),
+                )
             audit(c, u, "Perbarui profil", u["ref"], None, {"foto_diperbarui": bool(photo), "dokumen_diperbarui": bool(doc)})
-        flash(req, "Profil berhasil diperbarui. Data akademik resmi tidak diubah.")
+        flash(req, "Profil berhasil diperbarui (foto otomatis dikompres ke WebP). Data akademik resmi tidak diubah.")
         return redirect("/profil")
+
+    @router.post("/account/photo")
+    async def upload_account_photo(req: Request):
+        u = need(req, "mahasiswa", "dosen", "admin", "kajur")
+        f = await form(req)
+        photo = await upload_bytes(f, "photo", 3 * 1024 * 1024)
+        if not photo:
+            raise HTTPException(400, "Pilih berkas foto profil terlebih dahulu (WebP, PNG, atau JPG, maks. 3 MB).")
+        photo = _encode_profile_webp(photo)
+        ts = stamp()
+        with connect() as c:
+            _ensure_user_photos(c)
+            c.execute(
+                "INSERT INTO user_photos(uid,photo,photo_type,updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(uid) DO UPDATE SET photo=excluded.photo,photo_type=excluded.photo_type,updated_at=excluded.updated_at",
+                (u["id"], photo, "image/webp", ts),
+            )
+            if u["role"] == "mahasiswa":
+                lock_student(c, u["ref"])
+                c.execute(
+                    "INSERT INTO profiles(nim,phone,email,bio,photo,photo_type,document) VALUES(?,NULL,NULL,NULL,?,?,NULL) "
+                    "ON CONFLICT(nim) DO UPDATE SET photo=excluded.photo,photo_type=excluded.photo_type",
+                    (u["ref"], photo, "image/webp"),
+                )
+            audit(c, u, "Perbarui foto profil", u["ref"], None, {"foto_diperbarui": True})
+        flash(req, "Foto profil berhasil disimpan dalam format WebP yang ringan.")
+        return redirect("/pengaturan")
+
+    @router.post("/account/photo/delete")
+    async def delete_account_photo(req: Request):
+        u = need(req, "mahasiswa", "dosen", "admin", "kajur")
+        await form(req)
+        with connect() as c:
+            _ensure_user_photos(c)
+            c.execute("DELETE FROM user_photos WHERE uid=?", (u["id"],))
+            if u["role"] == "mahasiswa":
+                lock_student(c, u["ref"])
+                c.execute("UPDATE profiles SET photo=NULL, photo_type=NULL WHERE nim=?", (u["ref"],))
+            audit(c, u, "Hapus foto profil", u["ref"], None, {"foto_diperbarui": False})
+        flash(req, "Foto profil telah dihapus.")
+        return redirect("/pengaturan")
+
+    @router.get("/account-photo/{uid}")
+    def account_photo(req: Request, uid: int):
+        u = need(req, "admin", "dosen", "mahasiswa", "kajur")
+        with connect() as c:
+            _ensure_user_photos(c)
+            target = c.execute("SELECT id,role,ref FROM users WHERE id=?", (uid,)).fetchone()
+            if not target:
+                raise HTTPException(404)
+            if target["role"] == "mahasiswa" and target["id"] != u["id"]:
+                owned(c, u, target["ref"])
+            r = c.execute("SELECT photo,photo_type FROM user_photos WHERE uid=?", (uid,)).fetchone()
+            if not r and target["role"] == "mahasiswa":
+                p = c.execute("SELECT photo,photo_type FROM profiles WHERE nim=?", (target["ref"],)).fetchone()
+                if p and p["photo"] is not None:
+                    r = p
+        if not r or r["photo"] is None:
+            raise HTTPException(404)
+        return Response(
+            bytes(r["photo"]),
+            media_type=r["photo_type"] or "image/webp",
+            headers={"Content-Disposition": "inline"},
+        )
 
     @router.get("/profile-file/{nim}/{kind}")
     def profile_file(req: Request, nim: str, kind: str):
         u = need(req, "admin", "dosen", "mahasiswa", "kajur")
         with connect() as c:
             owned(c, u, nim)
-            r = c.execute("SELECT photo,document FROM profiles WHERE nim=?", (nim,)).fetchone()
+            r = c.execute("SELECT photo,photo_type,document FROM profiles WHERE nim=?", (nim,)).fetchone()
         if not r or kind not in ("photo", "document") or r[kind] is None:
             raise HTTPException(404)
         return Response(
             bytes(r[kind]),
-            media_type="image/jpeg" if kind == "photo" else "application/pdf",
+            media_type=(r["photo_type"] or "image/webp") if kind == "photo" else "application/pdf",
             headers={
                 "Content-Disposition": "inline"
                 if kind == "photo"

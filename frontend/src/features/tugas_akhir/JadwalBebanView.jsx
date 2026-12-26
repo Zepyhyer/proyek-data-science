@@ -16,6 +16,7 @@ import {
   Person,
   Pill,
   STATUS_METODE,
+  StyledSelect,
   dash,
   dateId,
   downloadCsv,
@@ -627,35 +628,41 @@ export function Jadwal({app, d, ui, role}) {
                 }
               >
                 <div className="t1-form-grid">
-                  <label>
-                    Mahasiswa (Pembimbing &amp; Penguji lengkap)
-                    <select
-                      name="jadwal_kandidat"
+                  <div className="t1-field">
+                    <span className="t1-field-label">Mahasiswa (Pembimbing &amp; Penguji lengkap)</span>
+                    <StyledSelect
+                      variant="form"
+                      searchable
+                      wide
+                      ariaLabel="Mahasiswa kandidat ujian"
+                      menuTitle="Pilih Mahasiswa"
+                      searchPlaceholder="Cari nama atau NIM…"
                       value={cand?.cid || ''}
-                      onChange={e => {
-                        const next = cands.find(c => c.cid === e.target.value);
-                        setCandCid(e.target.value);
+                      placeholder="Belum ada kandidat siap ujian"
+                      disabled={!cands.length}
+                      options={cands.map(c => ({
+                        value: c.cid,
+                        label: '[' + c.sumber + '] ' + c.nama + ' (' + c.nim + ' · ' + c.jenis + ')',
+                      }))}
+                      onChange={v => {
+                        const next = cands.find(c => c.cid === v);
+                        setCandCid(v);
                         if (next) setJenisUjian(next.jenis || 'Proposal');
                         setSaveErr('');
                       }}
-                    >
-                      {cands.map(c => (
-                        <option value={c.cid} key={c.cid}>
-                          {'[' + c.sumber + '] ' + c.nama + ' (' + c.nim + ' · ' + c.jenis + ')'}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Jenis ujian
-                    <select name="jadwal_jenis" value={jenisUjian} onChange={e => setJenisUjian(e.target.value)}>
-                      {(data.jenis_list || ['Proposal', 'Hasil', 'Skripsi', 'Tugas Akhir', 'Sidang']).map(jn => (
-                        <option value={jn} key={jn}>
-                          {jn}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    />
+                  </div>
+                  <div className="t1-field">
+                    <span className="t1-field-label">Jenis ujian</span>
+                    <StyledSelect
+                      variant="form"
+                      ariaLabel="Jenis ujian"
+                      menuTitle="Pilih Jenis Ujian"
+                      value={jenisUjian}
+                      options={data.jenis_list || ['Proposal', 'Hasil', 'Skripsi', 'Tugas Akhir', 'Sidang']}
+                      onChange={setJenisUjian}
+                    />
+                  </div>
                   <label>
                     <span className="t1-label-row">
                       <span>Tanggal ujian · khusus Jumat ({hariPicked})</span>
@@ -682,43 +689,41 @@ export function Jadwal({app, d, ui, role}) {
                       }}
                     />
                   </label>
-                  <label>
-                    Sesi waktu resmi (Jumat)
-                    <select
-                      name="jadwal_jam"
+                  <div className="t1-field">
+                    <span className="t1-field-label">Sesi waktu resmi (Jumat)</span>
+                    <StyledSelect
+                      variant="form"
+                      ariaLabel="Sesi waktu resmi"
+                      menuTitle="Pilih Sesi Jumat"
                       value={jam}
-                      onChange={e => {
-                        setJam(e.target.value);
+                      options={data.slots.map(s => ({value: s.jam, label: s.label + ' (' + s.jam + ')'}))}
+                      onChange={v => {
+                        setJam(v);
                         setSaveErr('');
                       }}
-                    >
-                      {data.slots.map(s => (
-                        <option value={s.jam} key={s.jam}>
-                          {s.label} ({s.jam})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Ruangan (4 ruang paralel)
-                    <select
-                      name="jadwal_ruang"
+                    />
+                  </div>
+                  <div className="t1-field">
+                    <span className="t1-field-label">Ruangan (4 ruang paralel)</span>
+                    <StyledSelect
+                      variant="form"
+                      wide
+                      ariaLabel="Ruangan ujian"
+                      menuTitle="Pilih Ruangan"
                       value={ruang}
-                      onChange={e => {
-                        setRuang(e.target.value);
+                      options={data.rooms.map(rg => {
+                        const taken = sameSlot.find(r => r.Ruang === rg);
+                        return {
+                          value: rg,
+                          label: rg + (taken ? ' · Terpakai (' + taken.Mahasiswa + ')' : ' · Tersedia'),
+                        };
+                      })}
+                      onChange={v => {
+                        setRuang(v);
                         setSaveErr('');
                       }}
-                    >
-                      {data.rooms.map(rg => {
-                        const taken = sameSlot.find(r => r.Ruang === rg);
-                        return (
-                          <option value={rg} key={rg}>
-                            {rg + (taken ? ' · Terpakai (' + taken.Mahasiswa + ')' : ' · Tersedia')}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </label>
+                    />
+                  </div>
                 </div>
 
                 {cand && (
@@ -981,7 +986,7 @@ export function Beban({ui, role, rawRole}) {
                     </p>
                     <div className="t1-cand-meta">
                       <KbkBadge value={mine.KBK} />
-                      <Pill kind="success">Kuota Semester: Maks 8 P1 · 8 P2 · 12 Penguji</Pill>
+                      <Pill kind="success">Kuota Semester: Maks 8 P1 · 8 P2 · 8 Penguji</Pill>
                       {mine.is_over && <span className="t1-over-pill">OVER KUOTA</span>}
                     </div>
                   </div>
@@ -1187,25 +1192,40 @@ export function Beban({ui, role, rawRole}) {
                     />
                   </div>
                 </label>
-                <select name="beban_status" value={statusF} onChange={e => setStatusF(e.target.value)} aria-label="Status dosen">
-                  <option value="">Semua status dosen</option>
-                  {unique(data.profiles, 'Status').map(s => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-                <select name="beban_kbk" value={kbkF} onChange={e => setKbkF(e.target.value)} aria-label="KBK">
-                  <option value="">Semua KBK</option>
-                  {unique(data.profiles, 'KBK').map(k => (
-                    <option key={k} value={k}>
-                      {KBK_LABEL[k] || k}
-                    </option>
-                  ))}
-                </select>
-                <select name="beban_kuota" value={kuotaF} onChange={e => setKuotaF(e.target.value)} aria-label="Status kuota">
-                  <option value="">Semua status kuota</option>
-                  <option value="over">Status OVER ({overCount})</option>
-                  <option value="aman">Dalam batas ({data.profiles.length - overCount})</option>
-                </select>
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Status dosen"
+                  menuTitle="Filter Status Dosen"
+                  value={statusF}
+                  options={[
+                    {value: '', label: 'Semua status dosen'},
+                    ...unique(data.profiles, 'Status').map(s => ({value: s, label: s})),
+                  ]}
+                  onChange={setStatusF}
+                />
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="KBK"
+                  menuTitle="Filter KBK"
+                  value={kbkF}
+                  options={[
+                    {value: '', label: 'Semua KBK'},
+                    ...unique(data.profiles, 'KBK').map(k => ({value: k, label: KBK_LABEL[k] || k})),
+                  ]}
+                  onChange={setKbkF}
+                />
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Status kuota"
+                  menuTitle="Filter Status Kuota"
+                  value={kuotaF}
+                  options={[
+                    {value: '', label: 'Semua status kuota'},
+                    {value: 'over', label: 'Status OVER (' + overCount + ')'},
+                    {value: 'aman', label: 'Dalam batas (' + (data.profiles.length - overCount) + ')'},
+                  ]}
+                  onChange={setKuotaF}
+                />
                 {hasFilter && (
                   <button
                     type="button"
@@ -1223,7 +1243,7 @@ export function Beban({ui, role, rawRole}) {
               </div>
 
               <ui.Table
-                head={['Dosen', 'Status', 'KBK', 'MK', 'Publikasi', 'TA', 'P1 (Maks 8)', 'P2 (Maks 8)', 'Penguji (Maks 12)', 'Lulus', 'Kata Kunci']}
+                head={['Dosen', 'Status', 'KBK', 'MK', 'Publikasi', 'TA', 'P1 (Maks 8)', 'P2 (Maks 8)', 'Penguji (Maks 8)', 'Lulus', 'Kata Kunci']}
                 rows={filtered.map(p => [
                   <span className="t1-dosen-cell">
                     <b>{p.Dosen}</b>
@@ -1286,13 +1306,17 @@ export function Beban({ui, role, rawRole}) {
                 sub={'Slot mengajar ' + selName + '. Dipakai oleh sistem untuk menghindari bentrok jadwal ujian.'}
                 action={
                   role === 'admin' ? (
-                    <select name="beban_ajar_dosen" value={sel} onChange={e => setPick(e.target.value)} aria-label="Pilih dosen">
-                      {busyKeys.map(k => (
-                        <option key={k} value={k}>
-                          {data.profiles.find(p => p.key === k)?.Dosen || k}
-                        </option>
-                      ))}
-                    </select>
+                    <StyledSelect
+                      variant="filter"
+                      searchable
+                      wide
+                      ariaLabel="Pilih dosen"
+                      menuTitle="Jadwal Mengajar Dosen"
+                      searchPlaceholder="Cari nama dosen…"
+                      value={sel}
+                      options={busyKeys.map(k => ({value: k, label: data.profiles.find(p => p.key === k)?.Dosen || k}))}
+                      onChange={setPick}
+                    />
                   ) : null
                 }
               >

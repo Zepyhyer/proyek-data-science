@@ -29,7 +29,7 @@ export function Rekomendasi({d, ui}) {
   const opsi = useSection('opsi');
 
   // Daftar judul mahasiswa & editor edit pembimbing/penguji
-  const [subs, setSubs] = React.useState([]);
+  const [liveSubs, setLiveSubs] = React.useState(null);
   const [liveDosen, setLiveDosen] = React.useState(null);
   const [qSub, setQSub] = React.useState('');
   const [subFilter, setSubFilter] = React.useState('Semua');
@@ -41,17 +41,29 @@ export function Rekomendasi({d, ui}) {
   const [editTab, setEditTab] = React.useState('P1'); // saran rekomendasi untuk editor
   const [editRec, setEditRec] = React.useState({busy: false, error: '', data: null});
   const [saving, setSaving] = React.useState(false);
+  const [quickBusyId, setQuickBusyId] = React.useState(null);
   const [saveMsg, setSaveMsg] = React.useState('');
   const [saveErr, setSaveErr] = React.useState('');
+  const [tableMsg, setTableMsg] = React.useState('');
   const [copied, setCopied] = React.useState(false);
-  const [rejectOpen, setRejectOpen] = React.useState(false);
+  const [rejectModalItem, setRejectModalItem] = React.useState(null);
   const [rejectReason, setRejectReason] = React.useState('');
+  const [rejectErr, setRejectErr] = React.useState('');
   const [rejecting, setRejecting] = React.useState(false);
 
   React.useEffect(() => {
-    if (opsi.data?.pengajuan) setSubs(opsi.data.pengajuan);
+    if (opsi.data?.pengajuan) setLiveSubs(opsi.data.pengajuan);
     if (opsi.data?.dosen) setLiveDosen(opsi.data.dosen);
   }, [opsi.data]);
+
+  React.useEffect(() => {
+    if (!rejectModalItem) return;
+    const onKey = e => {
+      if (e.key === 'Escape' && !rejecting) setRejectModalItem(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [rejectModalItem, rejecting]);
 
   async function fetchRecommend(payload) {
     const r = await fetch('/api/topik1/rekomendasi', {
@@ -88,7 +100,22 @@ export function Rekomendasi({d, ui}) {
     }
   }
 
-  function openEditor(item, startReject = false) {
+  function openRejectModal(item, prefill = '') {
+    const initialNote =
+      prefill && prefill.trim()
+        ? prefill
+        : item.status === 'Ditolak'
+          ? item.catatan || ''
+          : '';
+    setRejectModalItem(item);
+    setRejectReason(initialNote);
+    setRejectErr('');
+    setTimeout(() => {
+      document.getElementById('t1-reject-modal-input')?.focus();
+    }, 50);
+  }
+
+  function openEditor(item) {
     const initForm = {
       p1: item.p1_key || '',
       p2: item.p2_key || '',
@@ -99,14 +126,11 @@ export function Rekomendasi({d, ui}) {
     setEditForm(initForm);
     setSaveMsg('');
     setSaveErr('');
+    setTableMsg('');
     setCopied(false);
-    setRejectOpen(startReject);
-    setRejectReason(item.status === 'Ditolak' ? item.catatan || '' : '');
     runEditSuggestion(item, 'P1', initForm);
     setTimeout(() => {
-      const target = startReject ? document.getElementById('t1-reject-box') : document.getElementById('t1-editor-panel');
-      target?.scrollIntoView({behavior: 'smooth', block: 'start'});
-      if (startReject) document.getElementById('t1-reject-input')?.focus();
+      document.getElementById('t1-editor-panel')?.scrollIntoView({behavior: 'smooth', block: 'start'});
     }, 60);
   }
 
@@ -138,13 +162,62 @@ export function Rekomendasi({d, ui}) {
     }
   }
 
+  async function quickApprovePembimbing(item) {
+    if (!item?.p1_key || !item?.p2_key) {
+      openEditor(item);
+      return;
+    }
+    setQuickBusyId(item.id);
+    setSaveMsg('');
+    setSaveErr('');
+    setTableMsg('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/tetapkan', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d.csrf},
+        body: JSON.stringify({p1: item.p1_key, p2: item.p2_key, penguji: [], catatan: ''}),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menetapkan pembimbing.');
+      setLiveSubs(out.items || []);
+      if (out.dosen) setLiveDosen(out.dosen);
+      if (out.item && editing?.id === item.id) {
+        setEditing(out.item);
+        setEditForm({
+          p1: out.item.p1_key || '',
+          p2: out.item.p2_key || '',
+          penguji: (out.item.penguji_keys_list || []).slice(0, 3),
+          catatan: out.item.catatan || '',
+        });
+      }
+      setTableMsg(
+        'Pembimbing 1 (' +
+          item.p1_nama +
+          ') & Pembimbing 2 (' +
+          item.p2_nama +
+          ') untuk ' +
+          item.nama +
+          ' berhasil ditetapkan dan kini tampil di akun mahasiswa. Tim Penguji menyusul pada tahap berikutnya.'
+      );
+    } catch (err) {
+      setSaveErr(err.message);
+      setTableMsg('');
+    } finally {
+      setQuickBusyId(null);
+    }
+  }
+
   async function saveEdit() {
     if (!editing) return;
     setSaving(true);
     setSaveMsg('');
     setSaveErr('');
     try {
-      const cleanPenguji = editForm.penguji.filter(k => k && k !== editForm.p1 && k !== editForm.p2).slice(0, 3);
+      const isStage2 = editing.status === 'Ditetapkan';
+      const cleanPenguji = isStage2
+        ? editForm.penguji.filter(k => k && k !== editForm.p1 && k !== editForm.p2).slice(0, 3)
+        : [];
       const payload = {p1: editForm.p1, p2: editForm.p2, penguji: cleanPenguji, catatan: editForm.catatan};
       const r = await fetch('/api/topik1/pengajuan/' + editing.id + '/tetapkan', {
         method: 'POST',
@@ -154,7 +227,7 @@ export function Rekomendasi({d, ui}) {
       });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan perubahan.');
-      setSubs(out.items || []);
+      setLiveSubs(out.items || []);
       if (out.dosen) setLiveDosen(out.dosen);
       if (out.item) {
         setEditing(out.item);
@@ -167,12 +240,12 @@ export function Rekomendasi({d, ui}) {
       }
       setSaveMsg(
         editing.status === 'Ditolak'
-          ? 'Pengajuan judul diterima kembali dan penetapan Pembimbing langsung tersinkron di akun mahasiswa & dosen.'
+          ? 'Pengajuan judul diterima kembali dan Pembimbing 1 & 2 berhasil ditetapkan (Tim Penguji menyusul menjelang ujian).'
           : cleanPenguji.length > 0
             ? 'Penetapan Pembimbing & Tim Penguji berhasil disimpan. Mahasiswa siap masuk penjadwalan ujian.'
-            : 'Pembimbing 1 & 2 berhasil ditetapkan. Tim Penguji dapat menyusul setelah ACC pembimbing.'
+            : 'Pembimbing 1 & 2 berhasil ditetapkan dan langsung tampil di akun mahasiswa. Tim Penguji dapat ditambahkan pada tahap berikutnya.'
       );
-      setRejectOpen(false);
+      setRejectModalItem(null);
     } catch (err) {
       setSaveErr(err.message);
     } finally {
@@ -180,30 +253,46 @@ export function Rekomendasi({d, ui}) {
     }
   }
 
-  async function confirmReject() {
-    if (!editing) return;
+  async function confirmReject(e) {
+    if (e) e.preventDefault();
+    const target = rejectModalItem;
+    if (!target) return;
+    if (rejectReason.trim().length < 3) {
+      setRejectErr('Catatan penolakan wajib diisi minimal 3 karakter agar mahasiswa mengetahui perbaikan yang diperlukan.');
+      return;
+    }
     setRejecting(true);
+    setRejectErr('');
     setSaveMsg('');
     setSaveErr('');
+    setTableMsg('');
     try {
-      const r = await fetch('/api/topik1/pengajuan/' + editing.id + '/tolak', {
+      const r = await fetch('/api/topik1/pengajuan/' + target.id + '/tolak', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d.csrf},
-        body: JSON.stringify({alasan: rejectReason}),
+        body: JSON.stringify({alasan: rejectReason.trim()}),
       });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menolak pengajuan judul.');
-      setSubs(out.items || []);
+      setLiveSubs(out.items || []);
       if (out.dosen) setLiveDosen(out.dosen);
-      if (out.item) {
+      if (out.item && editing?.id === target.id) {
         setEditing(out.item);
-        setRejectReason(out.item.catatan || '');
       }
-      setRejectOpen(false);
-      setSaveMsg('Pengajuan judul telah ditolak. Status dan alasan penolakan langsung tampil di akun mahasiswa.');
+      const msg =
+        target.status === 'Ditolak'
+          ? 'Catatan penolakan untuk ' + target.nama + ' berhasil diperbarui.'
+          : 'Pengajuan judul ' + target.nama + ' telah ditolak beserta catatan perbaikan. Mahasiswa dapat langsung merevisi melalui Status Tugas Akhir.';
+      setRejectModalItem(null);
+      setRejectReason('');
+      if (editing?.id === target.id) {
+        setSaveMsg(msg);
+      } else {
+        setTableMsg(msg);
+      }
     } catch (err) {
-      setSaveErr(err.message);
+      setRejectErr(err.message);
     } finally {
       setRejecting(false);
     }
@@ -218,6 +307,7 @@ export function Rekomendasi({d, ui}) {
   return (
     <Loader state={opsi}>
       {o => {
+        const subs = liveSubs ?? o.pengajuan ?? [];
         const profiles = liveDosen ?? o.dosen ?? [];
         const nameOf = key => profiles.find(p => p.key === key)?.Dosen || key;
         const autoCount = subs.filter(x => x.status === 'Otomatis' || x.status === 'Menunggu').length;
@@ -304,7 +394,7 @@ export function Rekomendasi({d, ui}) {
           <>
             <div className="stats">
               <ui.Stat name="Total judul masuk" v={num(subs.length)} icon="file" color="blue" sub="Diajukan mahasiswa" />
-              <ui.Stat name="Menunggu Seleksi" v={num(autoCount)} icon="target" color="gold" sub="Belum ditetapkan pembimbing" />
+              <ui.Stat name="Menunggu Pengesahan" v={num(autoCount)} icon="target" color="gold" sub="Rekomendasi otomatis pembimbing" />
               <ui.Stat name="Sudah Ditetapkan" v={num(doneCount)} icon="check" color="green" sub="Pembimbing disahkan Prodi" />
               <ui.Stat name="Ditolak Prodi" v={num(rejectCount)} icon="alert" color="red" sub="Perlu revisi / ajukan ulang" />
             </div>
@@ -320,7 +410,6 @@ export function Rekomendasi({d, ui}) {
                       className="btn soft small"
                       onClick={() => {
                         setEditing(null);
-                        setRejectOpen(false);
                       }}
                     >
                       Tutup Editor
@@ -341,12 +430,22 @@ export function Rekomendasi({d, ui}) {
                     <div className="t1-reject-notice t1-mb" role="status">
                       <ui.Icon name="alert" />
                       <div>
-                        <b>Status saat ini: Ditolak Admin</b>
+                        <b>Status saat ini: Ditolak {editing.ditetapkan_oleh || 'Prodi'}</b>
                         <p>
-                          Alasan: {editing.catatan || '—'}. Anda dapat memperbarui alasan penolakan, atau pilih Pembimbing &amp; Penguji lalu klik{' '}
+                          Catatan penolakan: {editing.catatan || '—'}. Anda dapat memperbarui catatan penolakan, atau pilih Pembimbing &amp; Penguji lalu klik{' '}
                           <b>Terima Kembali &amp; Simpan</b> untuk mengaktifkannya kembali.
                         </p>
                       </div>
+                    </div>
+                  )}
+
+                  {editing.status !== 'Ditolak' && editing.direvisi && editing.catatan_penolakan_terakhir && (
+                    <div className="t1-note-strip t1-mb" role="status">
+                      <ui.Icon name="info" />
+                      <span>
+                        <b>Revisi ke-{editing.jumlah_revisi} dari mahasiswa.</b> Catatan penolakan sebelumnya ({editing.ditolak_terakhir_oleh || 'Prodi'}):{' '}
+                        {editing.catatan_penolakan_terakhir}
+                      </span>
                     </div>
                   )}
 
@@ -358,13 +457,21 @@ export function Rekomendasi({d, ui}) {
                     />
 
                     <div className="t1-edit-grid">
-                      <label className="t1-field">
-                        <span>Pembimbing 1 (Utama)</span>
-                        <select
-                          name="edit_p1"
+                      <div className="t1-field">
+                        <span className="t1-field-label">Pembimbing 1 (Utama)</span>
+                        <StyledSelect
+                          variant="form"
+                          searchable
+                          wide
+                          ariaLabel="Pembimbing 1 (Utama)"
+                          menuTitle="Pilih Pembimbing 1"
+                          searchPlaceholder="Cari nama dosen…"
                           value={editForm.p1}
-                          onChange={e => {
-                            const v = e.target.value;
+                          options={[
+                            {value: '', label: 'Pilih Pembimbing 1'},
+                            ...profiles.map(p => ({value: p.key, label: dosenOptLabel(p, 'P1')})),
+                          ]}
+                          onChange={v => {
                             setEditForm(x => ({
                               ...x,
                               p1: v,
@@ -374,64 +481,75 @@ export function Rekomendasi({d, ui}) {
                             setSaveMsg('');
                             setSaveErr('');
                           }}
-                        >
-                          <option value="">Pilih Pembimbing 1</option>
-                          {profiles.map(p => (
-                            <option key={p.key} value={p.key}>
-                              {dosenOptLabel(p, 'P1')}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                        />
+                      </div>
 
-                      <label className="t1-field">
-                        <span>Pembimbing 2 (Pendamping)</span>
-                        <select
-                          name="edit_p2"
+                      <div className="t1-field">
+                        <span className="t1-field-label">Pembimbing 2 (Pendamping)</span>
+                        <StyledSelect
+                          variant="form"
+                          searchable
+                          wide
+                          ariaLabel="Pembimbing 2 (Pendamping)"
+                          menuTitle="Pilih Pembimbing 2"
+                          searchPlaceholder="Cari nama dosen…"
                           value={editForm.p2}
-                          onChange={e => {
-                            const v = e.target.value;
+                          options={[
+                            {value: '', label: 'Pilih Pembimbing 2'},
+                            ...profiles
+                              .filter(p => p.key !== editForm.p1)
+                              .map(p => ({value: p.key, label: dosenOptLabel(p, 'P2')})),
+                          ]}
+                          onChange={v => {
                             setEditForm(x => ({...x, p2: v, penguji: x.penguji.filter(k => k !== v)}));
                             setSaveMsg('');
                             setSaveErr('');
                           }}
-                        >
-                          <option value="">Pilih Pembimbing 2</option>
-                          {profiles
-                            .filter(p => p.key !== editForm.p1)
-                            .map(p => (
-                              <option key={p.key} value={p.key}>
-                                {dosenOptLabel(p, 'P2')}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
+                        />
+                      </div>
                     </div>
 
-                    <small className="muted">
-                      Tim Penguji (opsional saat penetapan pembimbing awal; wajib diisi 1–3 penguji sebelum mahasiswa dijadwalkan ujian).
-                    </small>
-                    <div className="t1-penguji-selects">
-                      {[0, 1, 2].map(idx => {
-                        const curVal = editForm.penguji[idx] || '';
-                        const taken = new Set([editForm.p1, editForm.p2, ...editForm.penguji.filter((_, j) => j !== idx)]);
-                        return (
-                          <label className="t1-field" key={idx}>
-                            <span>Penguji {idx + 1}</span>
-                            <select name={'edit_penguji_' + (idx + 1)} value={curVal} onChange={e => setEditPengujiSlot(idx, e.target.value)}>
-                              <option value="">(Kosongkan)</option>
-                              {profiles
-                                .filter(p => !taken.has(p.key))
-                                .map(p => (
-                                  <option key={p.key} value={p.key}>
-                                    {dosenOptLabel(p, 'Penguji')}
-                                  </option>
-                                ))}
-                            </select>
-                          </label>
-                        );
-                      })}
-                    </div>
+                    {editing.status === 'Ditetapkan' ? (
+                      <>
+                        <small className="muted">
+                          Tahap 2 — Tim Penguji (isi 1–3 dosen penguji setelah pembimbing menyetujui kelayakan ujian agar mahasiswa siap dijadwalkan).
+                        </small>
+                        <div className="t1-penguji-selects">
+                          {[0, 1, 2].map(idx => {
+                            const curVal = editForm.penguji[idx] || '';
+                            const taken = new Set([editForm.p1, editForm.p2, ...editForm.penguji.filter((_, j) => j !== idx)]);
+                            return (
+                              <div className="t1-field" key={idx}>
+                                <span className="t1-field-label">Penguji {idx + 1}</span>
+                                <StyledSelect
+                                  variant="form"
+                                  searchable
+                                  wide
+                                  ariaLabel={'Penguji ' + (idx + 1)}
+                                  menuTitle={'Pilih Penguji ' + (idx + 1)}
+                                  searchPlaceholder="Cari nama dosen…"
+                                  value={curVal}
+                                  options={[
+                                    {value: '', label: '(Kosongkan)'},
+                                    ...profiles
+                                      .filter(p => !taken.has(p.key))
+                                      .map(p => ({value: p.key, label: dosenOptLabel(p, 'Penguji')})),
+                                  ]}
+                                  onChange={v => setEditPengujiSlot(idx, v)}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="t1-note-strip" role="status">
+                        <ui.Icon name="info" />
+                        <span>
+                          <b>Tahap 1 — Penetapan Pembimbing:</b> Tim Penguji belum ditetapkan pada tahap ini dan baru dapat ditambahkan setelah Pembimbing 1 &amp; 2 disahkan.
+                        </span>
+                      </div>
+                    )}
 
                     <label className="t1-field">
                       <span>
@@ -477,10 +595,10 @@ export function Rekomendasi({d, ui}) {
                         {saving
                           ? 'Menyimpan…'
                           : editing.status === 'Ditolak'
-                            ? 'Terima Kembali & Simpan'
+                            ? 'Terima Kembali & Tetapkan Pembimbing'
                             : editing.status === 'Ditetapkan'
-                              ? 'Simpan Perubahan'
-                              : 'Sah-kan Pembimbing'}
+                              ? 'Simpan Pembimbing & Penguji'
+                              : 'Tetapkan Pembimbing'}
                       </button>
                       {editing.status !== 'Ditolak' && (
                         <button
@@ -497,60 +615,11 @@ export function Rekomendasi({d, ui}) {
                         type="button"
                         className="btn t1-btn-danger"
                         disabled={saving || rejecting}
-                        onClick={() => {
-                          setRejectOpen(o => !o);
-                          setSaveErr('');
-                          setSaveMsg('');
-                        }}
+                        onClick={() => openRejectModal(editing, editing.status === 'Ditolak' ? editing.catatan || '' : editForm.catatan)}
                       >
-                        <ui.Icon name="alert" /> {editing.status === 'Ditolak' ? 'Ubah Alasan Penolakan' : 'Tolak Judul'}
+                        <ui.Icon name="alert" /> {editing.status === 'Ditolak' ? 'Ubah Catatan Penolakan' : 'Tolak & Beri Catatan'}
                       </button>
                     </div>
-
-                    {rejectOpen && (
-                      <div id="t1-reject-box" className="t1-reject-box">
-                        <div className="t1-reject-head">
-                          <b>Tolak Pengajuan Judul Mahasiswa</b>
-                          <small>
-                            Pengajuan yang ditolak tidak lagi aktif pada daftar bimbingan dosen, dan mahasiswa akan diminta mengajukan judul baru atau revisi.
-                          </small>
-                        </div>
-                        <label className="t1-field">
-                          <span>
-                            Alasan penolakan <span className="red-text">*</span>
-                          </span>
-                          <textarea
-                            id="t1-reject-input"
-                            rows={3}
-                            maxLength={1000}
-                            value={rejectReason}
-                            onChange={e => {
-                              setRejectReason(e.target.value);
-                              setSaveErr('');
-                            }}
-                            placeholder="Contoh: Judul terlalu umum / sudah pernah diteliti. Mohon persempit studi kasus dan jelaskan metode yang digunakan."
-                          />
-                        </label>
-                        <div className="t1-actions">
-                          <button
-                            type="button"
-                            className="btn t1-btn-danger-solid"
-                            disabled={rejecting || rejectReason.trim().length < 3}
-                            onClick={confirmReject}
-                          >
-                            <ui.Icon name="alert" /> {rejecting ? 'Memproses penolakan…' : 'Konfirmasi Tolak Judul'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn soft"
-                            disabled={rejecting}
-                            onClick={() => setRejectOpen(false)}
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      </div>
-                    )}
 
                     <RiwayatPerubahan items={editing.riwayat} />
                   </div>
@@ -558,19 +627,21 @@ export function Rekomendasi({d, ui}) {
 
                 <aside className="t1-recomm-aside" aria-live="polite">
                   <div className="v6-tabs" role="tablist" aria-label="Saran rekomendasi untuk judul mahasiswa">
-                    {roleList.map(([rk, rl]) => (
-                      <button
-                        key={rk}
-                        type="button"
-                        role="tab"
-                        aria-selected={editTab === rk}
-                        className={'btn ' + (editTab === rk ? 'primary' : 'soft')}
-                        disabled={(rk !== 'P1' && !editForm.p1) || (rk === 'Penguji' && !editForm.p2)}
-                        onClick={() => runEditSuggestion(editing, rk, editForm)}
-                      >
-                        Saran {rl}
-                      </button>
-                    ))}
+                    {roleList
+                      .filter(([rk]) => rk !== 'Penguji' || editing.status === 'Ditetapkan')
+                      .map(([rk, rl]) => (
+                        <button
+                          key={rk}
+                          type="button"
+                          role="tab"
+                          aria-selected={editTab === rk}
+                          className={'btn ' + (editTab === rk ? 'primary' : 'soft')}
+                          disabled={(rk !== 'P1' && !editForm.p1) || (rk === 'Penguji' && !editForm.p2)}
+                          onClick={() => runEditSuggestion(editing, rk, editForm)}
+                        >
+                          Saran {rl}
+                        </button>
+                      ))}
                   </div>
 
                   {editRec.busy ? (
@@ -593,8 +664,10 @@ export function Rekomendasi({d, ui}) {
 
             <ui.Card
               title={<><ui.Icon name="file" /> Daftar Judul TA Mahasiswa</>}
-              sub={'Menampilkan ' + num(filteredSubs.length) + ' dari ' + num(subs.length) + ' judul mahasiswa. Admin dapat mengubah Pembimbing/Penguji atau menolak pengajuan judul.'}
+              sub={'Menampilkan ' + num(filteredSubs.length) + ' dari ' + num(subs.length) + ' judul mahasiswa. Kajur / Admin dapat menetapkan pembimbing, menolak pengajuan, dan menulis catatan perbaikan.'}
             >
+              {tableMsg && <div className="flash t1-mb" role="status">{tableMsg}</div>}
+              {!editing && saveErr && <div className="error t1-mb" role="alert">{saveErr}</div>}
               <div className="filterbar v71-filters">
                 <label className="v71-search-field">
                   <span>Pencarian judul / mahasiswa</span>
@@ -612,36 +685,36 @@ export function Rekomendasi({d, ui}) {
                     />
                   </div>
                 </label>
-                <select
-                  name="sub_filter"
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Status penetapan"
+                  menuTitle="Filter Status Penetapan"
                   value={subFilter}
-                  onChange={e => {
-                    setSubFilter(e.target.value);
+                  options={[
+                    {value: 'Semua', label: 'Semua status (' + subs.length + ')'},
+                    {value: 'Otomatis', label: 'Menunggu seleksi (' + autoCount + ')'},
+                    {value: 'Ditetapkan', label: 'Sudah ditetapkan (' + doneCount + ')'},
+                    {value: 'Ditolak', label: 'Ditolak Prodi (' + rejectCount + ')'},
+                  ]}
+                  onChange={v => {
+                    setSubFilter(v);
                     setSubPage(1);
                   }}
-                  aria-label="Status penetapan"
-                >
-                  <option value="Semua">Semua status ({subs.length})</option>
-                  <option value="Otomatis">Menunggu seleksi ({autoCount})</option>
-                  <option value="Ditetapkan">Sudah ditetapkan ({doneCount})</option>
-                  <option value="Ditolak">Ditolak Prodi ({rejectCount})</option>
-                </select>
-                <select
-                  name="sub_kbk"
+                />
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="KBK"
+                  menuTitle="Filter KBK"
                   value={kbkSub}
-                  onChange={e => {
-                    setKbkSub(e.target.value);
+                  options={[
+                    {value: '', label: 'Semua KBK'},
+                    ...(o.kbk || []).map(k => ({value: k, label: KBK_LABEL[k] || k})),
+                  ]}
+                  onChange={v => {
+                    setKbkSub(v);
                     setSubPage(1);
                   }}
-                  aria-label="KBK"
-                >
-                  <option value="">Semua KBK</option>
-                  {(o.kbk || []).map(k => (
-                    <option key={k} value={k}>
-                      {KBK_LABEL[k] || k}
-                    </option>
-                  ))}
-                </select>
+                />
                 {hasSubFilter && (
                   <button
                     type="button"
@@ -681,7 +754,7 @@ export function Rekomendasi({d, ui}) {
                             </small>
                           )}
                           {rejected && item.catatan && (
-                            <small className="red-text t1-reject-snippet">Alasan tolak: {item.catatan}</small>
+                            <small className="red-text t1-reject-snippet">Catatan penolakan: {item.catatan}</small>
                           )}
                           <SuratBadges item={item} ui={ui} />
                         </div>,
@@ -691,34 +764,56 @@ export function Rekomendasi({d, ui}) {
                         rejected ? <span className="muted">—</span> : dash(item.penguji_nama),
                         <div>
                           <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Seleksi'}
+                            {rejected
+                              ? item.ditetapkan_oleh === 'Ketua Jurusan'
+                                ? 'Ditolak Ketua Jurusan'
+                                : 'Ditolak Prodi'
+                              : item.status === 'Ditetapkan'
+                                ? 'Disahkan Prodi'
+                                : item.status === 'Otomatis'
+                                  ? 'Rekomendasi Otomatis'
+                                  : 'Menunggu Seleksi'}
                           </Pill>
+                          {!rejected && item.direvisi && (
+                            <small style={{color:'#b45309',fontWeight:600}}>Revisi ke-{item.jumlah_revisi} mahasiswa</small>
+                          )}
+                          {!rejected && item.tahap_pengajuan && (
+                            <small style={{color:'#1d4ed8',fontWeight:600}}>{item.tahap_pengajuan}</small>
+                          )}
                           {item.acc_pembimbing && <small style={{color:'#0c947c',fontWeight:600}}>ACC Pembimbing ✓</small>}
                           {!rejected && item.diubah && <small>Update {item.jumlah_perubahan}x</small>}
                         </div>,
                         <div className="t1-row-actions">
+                          {!rejected && item.status !== 'Ditetapkan' && item.p1_key && item.p2_key && (
+                            <button
+                              type="button"
+                              className="btn small primary"
+                              disabled={quickBusyId === item.id || saving || rejecting}
+                              onClick={() => quickApprovePembimbing(item)}
+                            >
+                              {quickBusyId === item.id ? 'Menetapkan…' : 'Tetapkan Pembimbing'}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className={'btn small ' + (editing?.id === item.id && !rejectOpen ? 'primary' : 'soft')}
-                            onClick={() => openEditor(item, false)}
+                            className={'btn small ' + (editing?.id === item.id ? 'primary' : 'soft')}
+                            onClick={() => openEditor(item)}
                           >
-                            {editing?.id === item.id && !rejectOpen
+                            {editing?.id === item.id
                               ? 'Sedang Diedit'
                               : rejected
                                 ? 'Tinjau Ulang'
                                 : item.status === 'Ditetapkan'
-                                  ? 'Edit Pembimbing/Penguji'
-                                  : 'Seleksi & Tetapkan'}
+                                  ? 'Atur Pembimbing / Penguji'
+                                  : 'Ubah Pembimbing'}
                           </button>
-                          {!rejected && (
-                            <button
-                              type="button"
-                              className="btn small t1-btn-danger"
-                              onClick={() => openEditor(item, true)}
-                            >
-                              Tolak
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="btn small t1-btn-danger"
+                            onClick={() => openRejectModal(item)}
+                          >
+                            {rejected ? 'Ubah Catatan' : 'Tolak'}
+                          </button>
                         </div>,
                       ];
                     })}
@@ -727,6 +822,91 @@ export function Rekomendasi({d, ui}) {
                 </>
               )}
             </ui.Card>
+
+            {rejectModalItem && (
+              <div
+                className="t1-modal-bg"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="t1-reject-modal-title"
+                onClick={e => {
+                  if (e.target === e.currentTarget && !rejecting) setRejectModalItem(null);
+                }}
+              >
+                <form className="t1-modal" onSubmit={confirmReject}>
+                  <div className="t1-modal-head">
+                    <div>
+                      <h3 id="t1-reject-modal-title">
+                        {rejectModalItem.status === 'Ditolak' ? 'Ubah Catatan Penolakan' : 'Tolak Pengajuan Judul TA'}
+                      </h3>
+                      <p>Berikan catatan perbaikan yang jelas agar mahasiswa dapat langsung merevisi pengajuannya di halaman Status Tugas Akhir.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="t1-modal-close"
+                      aria-label="Tutup dialog"
+                      disabled={rejecting}
+                      onClick={() => setRejectModalItem(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="t1-modal-meta">
+                    <small>{rejectModalItem.nama} · {rejectModalItem.nim}</small>
+                    <b>{rejectModalItem.judul}</b>
+                  </div>
+
+                  <div className="t1-form-stack">
+                    <label className="t1-field">
+                      <div className="t1-label-row">
+                        <span>
+                          Catatan / alasan penolakan untuk mahasiswa <span className="red-text">*</span>
+                        </span>
+                        <small className="t1-char-count">{rejectReason.length}/1000</small>
+                      </div>
+                      <textarea
+                        id="t1-reject-modal-input"
+                        rows={4}
+                        maxLength={1000}
+                        required
+                        value={rejectReason}
+                        onChange={e => {
+                          setRejectReason(e.target.value);
+                          setRejectErr('');
+                        }}
+                        placeholder="Contoh: Judul terlalu umum / metode penelitian belum spesifik. Mohon persempit objek studi kasus dan lengkapi dokumen matriks TA."
+                      />
+                    </label>
+
+                    {rejectErr && <div className="error" role="alert">{rejectErr}</div>}
+
+                    <div className="t1-actions">
+                      <button
+                        type="submit"
+                        className="btn t1-btn-danger-solid"
+                        disabled={rejecting || rejectReason.trim().length < 3}
+                      >
+                        <ui.Icon name="alert" />{' '}
+                        {rejecting
+                          ? 'Menyimpan penolakan…'
+                          : rejectModalItem.status === 'Ditolak'
+                            ? 'Simpan Catatan Penolakan'
+                            : 'Konfirmasi Tolak & Kirim Catatan'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn soft"
+                        disabled={rejecting}
+                        onClick={() => setRejectModalItem(null)}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            )}
           </>
         );
       }}
@@ -827,6 +1007,16 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
   );
 }
 
+const EMPTY_MHS_FORM = {nim: '', nama: '', hp: '', pa: '', angkatan: '', tahap: 'Belum Proposal', tgl_mulai: '', p1: '', p2: ''};
+const MHS_TAHAP = ['Belum Proposal', 'Proposal', 'Skripsi'];
+const MHS_TAHAP_DOTS = {'Belum Proposal': '#d69213', Proposal: '#2563eb', Skripsi: '#7c3aed'};
+
+function angkatanFromNim(nim) {
+  const clean = String(nim || '').trim().toUpperCase().replace(/^EIE/, 'E1E');
+  const m = clean.match(/^E1E1(\d{2})/);
+  return m ? '20' + m[1] : '';
+}
+
 /* ----------------------------------------------------- 4. monitoring ta */
 export function Monitoring({d, ui, role}) {
   const state = useSection('monitoring');
@@ -838,6 +1028,13 @@ export function Monitoring({d, ui, role}) {
   const [busyNim, setBusyNim] = React.useState('');
   const [lulusMsg, setLulusMsg] = React.useState('');
   const [lulusErr, setLulusErr] = React.useState('');
+  const [formOpen, setFormOpen] = React.useState(false);
+  const [editNim, setEditNim] = React.useState('');
+  const [form, setForm] = React.useState(EMPTY_MHS_FORM);
+  const [formBusy, setFormBusy] = React.useState(false);
+  const [formErr, setFormErr] = React.useState('');
+  const [delNim, setDelNim] = React.useState('');
+  const [liveAngkatan, setLiveAngkatan] = React.useState(null);
 
   React.useEffect(() => {
     if (state.data) {
@@ -854,6 +1051,108 @@ export function Monitoring({d, ui, role}) {
     setF({q: '', kategori: '', tahap: '', angkatan: ''});
     setPage(1);
   };
+
+  function openForm(row) {
+    setFormErr('');
+    setLulusMsg('');
+    setLulusErr('');
+    setDelNim('');
+    if (row) {
+      setEditNim(row.nim);
+      setForm({
+        nim: row.nim,
+        nama: row.nama || '',
+        hp: row.hp || '',
+        pa: row.pa || '',
+        angkatan: row.angkatan || '',
+        tahap: row.tahap_dasar || 'Proposal',
+        tgl_mulai: row.tgl_mulai || '',
+        p1: row.P1 || '',
+        p2: row.P2 || '',
+      });
+    } else {
+      setEditNim('');
+      setForm(EMPTY_MHS_FORM);
+    }
+    setFormOpen(true);
+    setTimeout(() => document.getElementById('t1-mhs-form')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 60);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setFormErr('');
+  }
+
+  const setField = (k, v) => {
+    setForm(x => {
+      if (k === 'nim') {
+        const clean = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        return {...x, nim: clean, angkatan: angkatanFromNim(clean)};
+      }
+      if (k === 'p1') {
+        return {...x, p1: v, p2: x.p2 === v ? '' : x.p2};
+      }
+      return {...x, [k]: v};
+    });
+    setFormErr('');
+  };
+
+  async function mhsRequest(path, body) {
+    const r = await fetch('/api/topik1/monitoring' + path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+      body: JSON.stringify(body),
+    });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.detail || out.error || 'Permintaan gagal diproses.');
+    if (out.rows) setLiveRows(out.rows);
+    if (out.stats) setLiveStats(out.stats);
+    if (out.angkatan) setLiveAngkatan(out.angkatan);
+    return out;
+  }
+
+  async function submitForm(e) {
+    e.preventDefault();
+    const editing = !!editNim;
+    setFormBusy(true);
+    setFormErr('');
+    setLulusMsg('');
+    setLulusErr('');
+    try {
+      const out = await mhsRequest(editing ? '/' + encodeURIComponent(editNim) + '/ubah' : '', form);
+      setFormOpen(false);
+      if (!editing) {
+        setF({q: '', kategori: '', tahap: '', angkatan: ''});
+        setPage(1);
+      }
+      setLulusMsg(
+        out.result.nama +
+          ' (' +
+          out.result.nim +
+          (editing ? ') berhasil diperbarui.' : ') berhasil ditambahkan ke Monitoring TA.')
+      );
+    } catch (err) {
+      setFormErr(err.message);
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  async function removeMhs(row) {
+    setBusyNim(row.nim);
+    setLulusMsg('');
+    setLulusErr('');
+    try {
+      const out = await mhsRequest('/' + encodeURIComponent(row.nim) + '/hapus', {});
+      setLulusMsg(out.result.nama + ' (' + out.result.nim + ') dihapus dari Monitoring TA.');
+    } catch (err) {
+      setLulusErr(err.message);
+    } finally {
+      setDelNim('');
+      setBusyNim('');
+    }
+  }
 
   async function changeTahap(row, nextTahap) {
     if (!nextTahap || nextTahap === row.tahap) return;
@@ -998,13 +1297,174 @@ export function Monitoring({d, ui, role}) {
                 (role === 'admin' ? ' · Klik Tandai Lulus untuk memperbarui kelulusan dan mengurangi beban pembimbing secara langsung.' : '')
               }
               action={
-                <button className="btn soft small" type="button" onClick={() => downloadCsv(exportRows, 'monitoring_ta')}>
-                  <ui.Icon name="download" /> Unduh CSV
-                </button>
+                <div className="t1-row-actions">
+                  {role === 'admin' && (
+                    <button className="btn primary small" type="button" onClick={() => openForm(null)}>
+                      <ui.Icon name="users" /> Tambah Mahasiswa TA
+                    </button>
+                  )}
+                  <button className="btn soft small" type="button" onClick={() => downloadCsv(exportRows, 'monitoring_ta')}>
+                    <ui.Icon name="download" /> Unduh CSV
+                  </button>
+                </div>
               }
             >
               {lulusErr && <div className="error t1-mb" role="alert">{lulusErr}</div>}
               {lulusMsg && <div className="flash t1-mb" role="status">{lulusMsg}</div>}
+              {formOpen && role === 'admin' && (
+                <form id="t1-mhs-form" className="t1-add-panel t1-form-stack" onSubmit={submitForm} noValidate>
+                  <div className="t1-add-head">
+                    <b>{editNim ? 'Ubah Data Mahasiswa TA' : 'Tambah Mahasiswa TA'}</b>
+                    <small>
+                      {editNim
+                        ? 'NIM tidak dapat diubah. Perubahan Pembimbing langsung memperbarui beban bimbingan dosen.'
+                        : 'Isi NIM dan nama mahasiswa yang akan mengerjakan TA. Jika NIM sudah terdaftar di portal, nama, No. HP, Dosen PA, dan angkatan terisi otomatis.'}
+                    </small>
+                  </div>
+                  {formErr && <div className="error" role="alert">{formErr}</div>}
+                  <div className="t1-mhs-grid">
+                    <label className="t1-field">
+                      <span>
+                        NIM <em className="red-text">*</em>
+                      </span>
+                      <input
+                        name="mhs_nim"
+                        value={form.nim}
+                        onChange={e => setField('nim', e.target.value)}
+                        disabled={!!editNim}
+                        maxLength={15}
+                        placeholder="Contoh: E1E124001"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="t1-field">
+                      <span>
+                        Nama mahasiswa <em className="red-text">*</em>
+                      </span>
+                      <input
+                        name="mhs_nama"
+                        value={form.nama}
+                        onChange={e => setField('nama', e.target.value)}
+                        maxLength={120}
+                        placeholder="Nama lengkap"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="t1-field">
+                      <span>No. HP</span>
+                      <input
+                        name="mhs_hp"
+                        value={form.hp}
+                        onChange={e => setField('hp', e.target.value)}
+                        maxLength={20}
+                        inputMode="tel"
+                        placeholder="08xxxxxxxxxx"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <div className="t1-field">
+                      <span className="t1-field-label">Dosen PA</span>
+                      <StyledSelect
+                        variant="form"
+                        searchable
+                        wide
+                        ariaLabel="Dosen PA"
+                        menuTitle="Pilih Dosen PA (IT)"
+                        searchPlaceholder="Cari nama dosen PA…"
+                        value={form.pa}
+                        options={[
+                          {value: '', label: 'Belum ditentukan'},
+                          ...Array.from(new Set([...(data.pa_options || unique(allRows, 'pa')), ...(form.pa ? [form.pa] : [])])).map(x => ({
+                            value: x,
+                            label: x,
+                          })),
+                        ]}
+                        onChange={v => setField('pa', v)}
+                      />
+                    </div>
+                    <label className="t1-field">
+                      <span>Angkatan</span>
+                      <input
+                        name="mhs_angkatan"
+                        value={form.angkatan}
+                        readOnly
+                        maxLength={4}
+                        placeholder="Otomatis dari NIM (E1E1xx…)"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <div className="t1-field">
+                      <span className="t1-field-label">Tahap TA</span>
+                      <StyledSelect
+                        variant="form"
+                        ariaLabel="Tahap TA"
+                        menuTitle="Pilih Tahap TA"
+                        value={form.tahap}
+                        options={MHS_TAHAP}
+                        dotColors={MHS_TAHAP_DOTS}
+                        onChange={v => setField('tahap', v)}
+                      />
+                    </div>
+                    <label className="t1-field">
+                      <span>Tanggal mulai tahap</span>
+                      <input
+                        name="mhs_tgl_mulai"
+                        type="date"
+                        value={form.tgl_mulai}
+                        onChange={e => setField('tgl_mulai', e.target.value)}
+                        disabled={form.tahap === 'Belum Proposal'}
+                      />
+                      <small className="muted">
+                        {form.tahap === 'Belum Proposal' ? 'Tidak diperlukan pada tahap Belum Proposal.' : 'Dipakai menghitung jumlah hari. Kosong = hari ini.'}
+                      </small>
+                    </label>
+                    <div className="t1-field">
+                      <span className="t1-field-label">Pembimbing 1</span>
+                      <StyledSelect
+                        variant="form"
+                        searchable
+                        wide
+                        ariaLabel="Pembimbing 1"
+                        menuTitle="Pilih Pembimbing 1"
+                        searchPlaceholder="Cari nama dosen…"
+                        value={form.p1}
+                        options={[
+                          {value: '', label: 'Belum ditentukan'},
+                          ...(data.dosen_options || []).map(x => ({value: x, label: x})),
+                        ]}
+                        onChange={v => setField('p1', v)}
+                      />
+                    </div>
+                    <div className="t1-field">
+                      <span className="t1-field-label">Pembimbing 2</span>
+                      <StyledSelect
+                        variant="form"
+                        searchable
+                        wide
+                        ariaLabel="Pembimbing 2"
+                        menuTitle="Pilih Pembimbing 2"
+                        searchPlaceholder="Cari nama dosen…"
+                        value={form.p2}
+                        options={[
+                          {value: '', label: 'Belum ditentukan'},
+                          ...(data.dosen_options || [])
+                            .filter(x => x !== form.p1)
+                            .map(x => ({value: x, label: x})),
+                        ]}
+                        onChange={v => setField('p2', v)}
+                      />
+                    </div>
+                  </div>
+                  <div className="t1-actions">
+                    <button type="submit" className="btn primary" disabled={formBusy}>
+                      <ui.Icon name="check" /> {formBusy ? 'Menyimpan…' : editNim ? 'Simpan Perubahan' : 'Tambah Mahasiswa'}
+                    </button>
+                    <button type="button" className="btn soft" onClick={closeForm} disabled={formBusy}>
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              )}
               <div className="filterbar v71-filters">
                 <label className="v71-search-field">
                   <span>Pencarian mahasiswa</span>
@@ -1019,24 +1479,40 @@ export function Monitoring({d, ui, role}) {
                     />
                   </div>
                 </label>
-                <select name="mon_kategori" value={f.kategori} onChange={e => set('kategori', e.target.value)} aria-label="Status durasi">
-                  <option value="">Semua status durasi</option>
-                  {unique(allRows, 'kategori').map(x => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <select name="mon_tahap" value={f.tahap} onChange={e => set('tahap', e.target.value)} aria-label="Tahap">
-                  <option value="">Semua tahap</option>
-                  {unique(allRows, 'tahap').map(x => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <select name="mon_angkatan" value={f.angkatan} onChange={e => set('angkatan', e.target.value)} aria-label="Angkatan">
-                  <option value="">Semua angkatan</option>
-                  {data.angkatan.map(a => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </select>
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Status durasi"
+                  menuTitle="Filter Status Durasi"
+                  value={f.kategori}
+                  options={[
+                    {value: '', label: 'Semua status durasi'},
+                    ...unique(allRows, 'kategori').map(x => ({value: x, label: x})),
+                  ]}
+                  onChange={v => set('kategori', v)}
+                />
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Tahap"
+                  menuTitle="Filter Tahap TA"
+                  value={f.tahap}
+                  options={[
+                    {value: '', label: 'Semua tahap'},
+                    ...unique(allRows, 'tahap').map(x => ({value: x, label: x})),
+                  ]}
+                  dotColors={{'Belum Proposal': '#d69213', Proposal: '#2563eb', Skripsi: '#7c3aed', Wisuda: '#12a775'}}
+                  onChange={v => set('tahap', v)}
+                />
+                <StyledSelect
+                  variant="filter"
+                  ariaLabel="Angkatan"
+                  menuTitle="Filter Angkatan"
+                  value={f.angkatan}
+                  options={[
+                    {value: '', label: 'Semua angkatan'},
+                    ...(liveAngkatan ?? data.angkatan).map(a => ({value: a, label: 'Angkatan ' + a})),
+                  ]}
+                  onChange={v => set('angkatan', v)}
+                />
                 {hasFilter && (
                   <button type="button" className="btn soft" onClick={reset}>
                     Reset filter
@@ -1058,7 +1534,14 @@ export function Monitoring({d, ui, role}) {
                   ...(role === 'admin' ? ['Aksi'] : []),
                 ]}
                 rows={rows.slice((p - 1) * PAGE, p * PAGE).map(r => [
-                  <Person name={r.nama} nim={r.nim} sub={r.nim} />,
+                  r.manual ? (
+                    <div className="t1-person-manual">
+                      <Person name={r.nama} nim={r.nim} sub={r.nim} />
+                      <Pill kind="success">Ditambah manual</Pill>
+                    </div>
+                  ) : (
+                    <Person name={r.nama} nim={r.nim} sub={r.nim} />
+                  ),
                   dash(r.hp),
                   role === 'admin' ? dash(r.pa) : <Pill kind="pending">{r.peran.join(', ') || '—'}</Pill>,
                   r.angkatan,
@@ -1086,27 +1569,65 @@ export function Monitoring({d, ui, role}) {
                   dash(r.P2),
                   ...(role === 'admin'
                     ? [
-                        r.lulus_manual ? (
-                          <button
-                            type="button"
-                            className="btn soft small"
-                            disabled={busyNim === r.nim}
-                            onClick={() => toggleLulus(r, true)}
-                          >
-                            {busyNim === r.nim ? 'Memproses…' : 'Batalkan Lulus'}
-                          </button>
-                        ) : r.tahap === 'Wisuda' ? (
-                          <span className="muted">Sudah Wisuda</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn soft small"
-                            disabled={busyNim === r.nim}
-                            onClick={() => toggleLulus(r, false)}
-                          >
-                            {busyNim === r.nim ? 'Memproses…' : 'Tandai Lulus'}
-                          </button>
-                        ),
+                        <div className="t1-row-actions">
+                          {delNim === r.nim ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn small t1-btn-danger-solid"
+                                disabled={busyNim === r.nim}
+                                onClick={() => removeMhs(r)}
+                              >
+                                {busyNim === r.nim ? 'Menghapus…' : 'Ya, Hapus'}
+                              </button>
+                              <button type="button" className="btn soft small" disabled={busyNim === r.nim} onClick={() => setDelNim('')}>
+                                Batal
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              {r.lulus_manual ? (
+                                <button
+                                  type="button"
+                                  className="btn soft small"
+                                  disabled={busyNim === r.nim}
+                                  onClick={() => toggleLulus(r, true)}
+                                >
+                                  {busyNim === r.nim ? 'Memproses…' : 'Batalkan Lulus'}
+                                </button>
+                              ) : r.tahap === 'Wisuda' ? (
+                                <span className="muted">Sudah Wisuda</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn soft small"
+                                  disabled={busyNim === r.nim}
+                                  title={
+                                    r.tahap === 'Belum Proposal' || (r.hari_n != null && r.hari_n < (data.min_selesai_hari || 30))
+                                      ? 'Minimal ' + (data.min_selesai_hari || 30) + ' hari pengerjaan setelah Proposal/Skripsi untuk menyelesaikan TA'
+                                      : 'Tandai mahasiswa lulus / wisuda'
+                                  }
+                                  onClick={() => toggleLulus(r, false)}
+                                >
+                                  {busyNim === r.nim ? 'Memproses…' : 'Tandai Lulus'}
+                                </button>
+                              )}
+                              {r.manual && (
+                                <button type="button" className="btn soft small" disabled={busyNim === r.nim} onClick={() => openForm(r)}>
+                                  Ubah
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn small t1-btn-danger"
+                                disabled={busyNim === r.nim}
+                                onClick={() => setDelNim(r.nim)}
+                              >
+                                Hapus
+                              </button>
+                            </>
+                          )}
+                        </div>,
                       ]
                     : []),
                 ])}

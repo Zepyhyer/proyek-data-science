@@ -1,6 +1,6 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
-  AnimNum,
   ColumnFilter,
   Empty,
   FileDropField,
@@ -15,8 +15,9 @@ import {
   Person,
   Pill,
   RiwayatPerubahan,
-  SlotsCard,
+  StyledSelect,
   SuratBadges,
+  TahapPengajuanStrip,
   TimDosenGrid,
   dash,
   dateTimeId,
@@ -29,9 +30,188 @@ import {
   useSection,
 } from './TugasAkhirShared.jsx';
 
+function RingkasanDetailModal({kind, data, rawRole, ui, onClose}) {
+  const [q, setQ] = React.useState('');
+
+  React.useEffect(() => {
+    setQ('');
+  }, [kind]);
+
+  React.useEffect(() => {
+    if (!kind) return;
+    const onKey = e => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [kind, onClose]);
+
+  if (!kind || typeof document === 'undefined') return null;
+
+  const ql = q.trim().toLowerCase();
+  const profiles = data.profiles || [];
+  const lewatList = data.list_lewat_batas || data.top_lewat || [];
+  const aktifList = data.list_sedang_ta || [];
+  const lulusList = data.list_lulus || [];
+  const jadwalList = data.list_jadwal_riil || [];
+
+  let title = '';
+  let sub = '';
+  let head = [];
+  let rows = [];
+  let totalCount = 0;
+
+  if (kind === 'dosen' || kind === 'kuota') {
+    const filtered = profiles.filter(p =>
+      !ql || [p.Dosen_Gelar, p.Dosen, p.KBK, p.Status].some(v => String(v ?? '').toLowerCase().includes(ql))
+    );
+    totalCount = profiles.length;
+    title = kind === 'kuota' ? 'Detail Kuota Pembimbing 1 per Dosen' : 'Daftar Dosen Kandidat Pembimbing & Penguji';
+    sub =
+      kind === 'kuota'
+        ? 'Kuota seragam maks. 8 P1 per semester (batas lunak, lebih dari 8 ditandai OVER).'
+        : 'Seluruh dosen kandidat Prodi TI (Homebase TI dan Nonbase) beserta beban aktif semester ini.';
+    head = ['Nama Dosen', 'KBK', 'Status', 'Beban P1', 'Beban P2', 'Penguji'];
+    rows = filtered.map(p => [
+      <b>{p.Dosen_Gelar || p.Dosen}</b>,
+      <KbkBadge value={p.KBK} />,
+      <Pill kind={p.Homebase ? 'success' : 'pending'}>{p.Homebase ? 'Homebase TI' : 'Nonbase'}</Pill>,
+      <span>
+        <b>{num(p.P1)}</b>/{num(p.Kapasitas_P1 || 8)} <OverTag used={p.P1} cap={p.Kapasitas_P1 || 8} />
+      </span>,
+      <span>
+        <b>{num(p.P2)}</b>/{num(p.Kapasitas_P2 || 8)} <OverTag used={p.P2} cap={p.Kapasitas_P2 || 8} />
+      </span>,
+      <span>
+        <b>{num(p.Penguji)}</b>/{num(p.Kapasitas_Penguji || 8)} <OverTag used={p.Penguji} cap={p.Kapasitas_Penguji || 8} />
+      </span>,
+    ]);
+  } else if (kind === 'lewat') {
+    const filtered = lewatList.filter(r =>
+      !ql || [r.nama, r.nim, r.angkatan, r.tahap, r.P1, r.P2, r.kategori].some(v => String(v ?? '').toLowerCase().includes(ql))
+    );
+    totalCount = lewatList.length;
+    title = rawRole === 'kajur' ? 'Mahasiswa Melewati Batas Ujian' : 'Mahasiswa Melewati Batas 90/180 Hari';
+    sub = 'Proposal >90 hari atau Proposal ke Skripsi/TA >180 hari yang perlu verifikasi prodi.';
+    head = ['Mahasiswa / NIM', 'Angkatan', 'Tahap', 'Lama Pengerjaan', 'Pembimbing 1', 'Pembimbing 2'];
+    rows = filtered.map(r => [
+      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
+      r.angkatan,
+      <Pill kind="danger">{r.tahap}</Pill>,
+      <span className="red-text t1-strong">{r.hari_n == null ? '—' : num(r.hari_n) + ' hari'}</span>,
+      dash(r.P1),
+      dash(r.P2),
+    ]);
+  } else if (kind === 'aktif') {
+    const filtered = aktifList.filter(r =>
+      !ql || [r.nama, r.nim, r.angkatan, r.tahap, r.P1, r.P2].some(v => String(v ?? '').toLowerCase().includes(ql))
+    );
+    totalCount = aktifList.length;
+    title = 'Daftar Mahasiswa Sedang Mengerjakan TA';
+    sub = 'Seluruh mahasiswa aktif pada tahap Proposal, Skripsi, atau Tugas Akhir.';
+    head = ['Mahasiswa / NIM', 'Angkatan', 'Tahap', 'Lama Pengerjaan', 'Pembimbing 1', 'Pembimbing 2'];
+    rows = filtered.map(r => [
+      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
+      r.angkatan,
+      <Pill kind={kategoriKind(r.kategori, r.hari_n != null && ((r.tahap === 'Proposal' && r.hari_n > 90) || (['Skripsi', 'Tugas Akhir'].includes(r.tahap) && r.hari_n > 180)))}>{r.tahap}</Pill>,
+      r.hari_n == null ? '—' : num(r.hari_n) + ' hari',
+      dash(r.P1),
+      dash(r.P2),
+    ]);
+  } else if (kind === 'lulus') {
+    const filtered = lulusList.filter(r =>
+      !ql || [r.nama, r.nim, r.angkatan, r.P1, r.P2].some(v => String(v ?? '').toLowerCase().includes(ql))
+    );
+    totalCount = lulusList.length;
+    title = 'Daftar Mahasiswa Lulus / Wisuda';
+    sub = 'Mahasiswa tugas akhir yang telah dinyatakan lulus / wisuda.';
+    head = ['Mahasiswa / NIM', 'Angkatan', 'Status', 'Pembimbing 1', 'Pembimbing 2'];
+    rows = filtered.map(r => [
+      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
+      r.angkatan,
+      <Pill kind="success">{r.tahap || 'Wisuda'}</Pill>,
+      dash(r.P1),
+      dash(r.P2),
+    ]);
+  } else if (kind === 'jadwal') {
+    const filtered = jadwalList.filter(s =>
+      !ql || [s.Mahasiswa, s.NIM, s.Tanggal, s.Ruang, s.Jenis, s.Pembimbing, s.Penguji].some(v => String(v ?? '').toLowerCase().includes(ql))
+    );
+    totalCount = jadwalList.length;
+    title = 'Daftar Jadwal Ujian Riil';
+    sub = 'Jadwal ujian tugas akhir resmi yang telah ditetapkan oleh Admin Prodi / Kajur.';
+    head = ['Mahasiswa / NIM', 'Tanggal & Jam', 'Ruang', 'Jenis', 'Pembimbing', 'Penguji'];
+    rows = filtered.map(s => [
+      <Person name={s.Mahasiswa} nim={s.NIM} sub={s.NIM || s.Angkatan} />,
+      <>
+        <b>{s.Tanggal}</b>
+        <small>{s.Hari} · {s.Jam}</small>
+      </>,
+      s.Ruang,
+      <Pill kind="pending">{s.Jenis}</Pill>,
+      dash(s.Pembimbing),
+      dash(s.Penguji),
+    ]);
+  }
+
+  return createPortal(
+    <div
+      className="t1-modal-bg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="t1-ringkasan-modal-title"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="t1-modal t1-modal-xl">
+        <div className="t1-modal-head t1-modal-head-primary">
+          <div>
+            <h3 id="t1-ringkasan-modal-title">
+              {title} <span className="t1-history-count">{num(totalCount)}</span>
+            </h3>
+            <p>{sub}</p>
+          </div>
+          <button type="button" className="t1-modal-close" aria-label="Tutup detail" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="t1-modal-search">
+          <div className="v71-search-input">
+            <ui.Icon name="search" />
+            <input
+              type="search"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              placeholder="Cari nama, NIM, KBK, atau pembimbing…"
+              aria-label="Cari dalam detail ringkasan"
+            />
+          </div>
+          <small className="muted">
+            Menampilkan {num(rows.length)} dari {num(totalCount)} data
+          </small>
+        </div>
+
+        <div className="t1-modal-table-wrap">
+          {rows.length === 0 ? (
+            <Empty ui={ui} icon="search" title="Tidak ada data yang ditampilkan">
+              {totalCount === 0 ? 'Belum ada data tercatat pada kategori ini.' : 'Tidak ada hasil yang cocok dengan pencarian Anda.'}
+            </Empty>
+          ) : (
+            <ui.Table head={head} rows={rows} />
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ----------------------------------------------------- 1. beranda ta (admin) */
 export function BerandaTA({ui, rawRole}) {
   const state = useSection('ringkasan');
+  const [detailKind, setDetailKind] = React.useState(null);
 
   return (
     <Loader state={state}>
@@ -42,191 +222,118 @@ export function BerandaTA({ui, rawRole}) {
         const nonbaseCount = profiles.length - hbCount;
         const sisaP1 = profiles.reduce((n, r) => n + Math.max(0, (r.Kapasitas_P1 || 8) - r.P1), 0);
         const pctLulus = st.total ? (st.lulus / st.total) * 100 : 0;
-        const covered = st.total - (st.belum_tgl || 0);
-        const covPct = st.total ? (covered / st.total) * 100 : 0;
-
-        const statusBars = [
-          ['Lulus / Wisuda', st.lulus || 0, 'green'],
-          ['Belum proposal', st.belum_proposal || 0, 'gold'],
-          ['Periksa >90/180 hari', st.periksa || 0, 'red'],
-          ['Angkatan 2023 (TA)', st.belum_tgl || 0, 'muted'],
-          ['Dalam batas wajar', st.dalam_batas || 0, 'blue'],
-        ];
-        const maxBar = Math.max(1, ...statusBars.map(x => x[1]));
 
         return (
           <>
             {data.pengajuan_menunggu > 0 && (
               <div className="flash t1-alert-bar" role="status">
                 <span>
-                  Ada <b>{num(data.pengajuan_menunggu)} pengajuan judul TA mahasiswa</b> yang menunggu seleksi &amp; penetapan dosen oleh Admin Prodi / Kajur.
+                  Ada <b>{num(data.pengajuan_menunggu)} pengajuan judul TA mahasiswa</b> yang menunggu penetapan pembimbing oleh Ketua Jurusan / Admin Prodi.
                 </span>
                 <a className="btn primary small" href="/ta-rekomendasi">
-                  Seleksi di Rekomendasi Dosen <ui.Icon name="arrow" />
+                  Tetapkan di Rekomendasi Dosen <ui.Icon name="arrow" />
                 </a>
               </div>
             )}
 
             <div className="stats">
-              <ui.Stat
-                name="Total dosen kandidat"
-                v={num(profiles.length)}
-                icon="users"
-                color="blue"
-                sub={hbCount + ' Homebase TI · ' + nonbaseCount + ' Nonbase'}
-              />
-              <ui.Stat
-                name={rawRole === 'kajur' ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
-                v={num(st.periksa)}
-                icon="alert"
-                color="red"
-                sub="Perlu verifikasi prodi"
-              />
+              <button
+                type="button"
+                className="t1-stat-trigger"
+                aria-label="Lihat detail daftar dosen kandidat"
+                onClick={() => setDetailKind('dosen')}
+              >
+                <ui.Stat
+                  name="Total dosen kandidat"
+                  v={num(profiles.length)}
+                  icon="users"
+                  color="blue"
+                  sub={hbCount + ' Homebase TI · ' + nonbaseCount + ' Nonbase · Klik detail'}
+                />
+              </button>
+              <button
+                type="button"
+                className="t1-stat-trigger"
+                aria-label="Lihat detail mahasiswa melewati batas ujian"
+                onClick={() => setDetailKind('lewat')}
+              >
+                <ui.Stat
+                  name={rawRole === 'kajur' ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
+                  v={num(st.periksa)}
+                  icon="alert"
+                  color="red"
+                  sub="Perlu verifikasi prodi · Klik detail"
+                />
+              </button>
               {rawRole === 'kajur' ? (
                 <>
-                  <ui.Stat
-                    name="Mahasiswa sedang TA"
-                    v={num(st.aktif)}
-                    icon="book"
-                    color="gold"
-                    sub="Proposal, skripsi, atau TA"
-                  />
-                  <ui.Stat
-                    name="Total mahasiswa lulus"
-                    v={num(st.lulus)}
-                    icon="cap"
-                    color="green"
-                    sub={pctFmt(pctLulus, 1) + ' dari ' + num(st.total) + ' mahasiswa'}
-                  />
+                  <button
+                    type="button"
+                    className="t1-stat-trigger"
+                    aria-label="Lihat detail mahasiswa sedang TA"
+                    onClick={() => setDetailKind('aktif')}
+                  >
+                    <ui.Stat
+                      name="Mahasiswa sedang TA"
+                      v={num(st.aktif)}
+                      icon="book"
+                      color="gold"
+                      sub="Proposal, skripsi, atau TA · Klik detail"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="t1-stat-trigger"
+                    aria-label="Lihat detail total mahasiswa lulus"
+                    onClick={() => setDetailKind('lulus')}
+                  >
+                    <ui.Stat
+                      name="Total mahasiswa lulus"
+                      v={num(st.lulus)}
+                      icon="cap"
+                      color="green"
+                      sub={pctFmt(pctLulus, 1) + ' dari ' + num(st.total) + ' mahasiswa · Klik detail'}
+                    />
+                  </button>
                 </>
               ) : (
                 <>
-                  <ui.Stat
-                    name="Kuota P1 tersisa"
-                    v={num(sisaP1)}
-                    icon="check"
-                    color="green"
-                    sub={
-                      'Seragam maks. 8 / semester' +
-                      (profiles.some(p => p.P1 > (p.Kapasitas_P1 || 8))
-                        ? ' · ' + profiles.filter(p => p.P1 > (p.Kapasitas_P1 || 8)).length + ' dosen OVER'
-                        : '')
-                    }
-                  />
-                  <ui.Stat
-                    name="Jadwal ujian riil"
-                    v={num(data.jadwal_riil_total)}
-                    icon="clock"
-                    color="gold"
-                    sub={num(data.jadwal_total) + ' jadwal otomatis Jumat'}
-                  />
+                  <button
+                    type="button"
+                    className="t1-stat-trigger"
+                    aria-label="Lihat detail kuota P1 tersisa"
+                    onClick={() => setDetailKind('kuota')}
+                  >
+                    <ui.Stat
+                      name="Kuota P1 tersisa"
+                      v={num(sisaP1)}
+                      icon="check"
+                      color="green"
+                      sub={
+                        'Seragam maks. 8 / semester' +
+                        (profiles.some(p => p.P1 > (p.Kapasitas_P1 || 8))
+                          ? ' · ' + profiles.filter(p => p.P1 > (p.Kapasitas_P1 || 8)).length + ' dosen OVER'
+                          : '') +
+                        ' · Klik detail'
+                      }
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="t1-stat-trigger"
+                    aria-label="Lihat detail jadwal ujian riil"
+                    onClick={() => setDetailKind('jadwal')}
+                  >
+                    <ui.Stat
+                      name="Jadwal ujian riil"
+                      v={num(data.jadwal_riil_total)}
+                      icon="clock"
+                      color="gold"
+                      sub={num(data.jadwal_total) + ' jadwal otomatis Jumat · Klik detail'}
+                    />
+                  </button>
                 </>
               )}
-            </div>
-
-            <ui.Card
-              cls="v7-overview v71-overview"
-              title={<><ui.Icon name="cap" /> Ringkasan Tugas Akhir Program Studi</>}
-              action={
-                <a className="btn primary" href="/ta-rekomendasi">
-                  <ui.Icon name="target" /> Buka Rekomendasi
-                </a>
-              }
-            >
-              <div className="v71-overview-grid">
-                <div className="v71-rate">
-                  <div className="v71-ring" style={{'--rate': Math.max(0, Math.min(100, pctLulus)) + '%'}}>
-                    <div>
-                      <strong><AnimNum value={pctFmt(pctLulus, 1)} /></strong>
-                    </div>
-                  </div>
-                  <div className="v71-rate-label">
-                    Sudah lulus
-                    <ui.Info label="Tingkat kelulusan data">
-                      Proporsi mahasiswa berstatus Lulus/Wisuda dari {num(st.total)} mahasiswa pada data monitoring angkatan 2020–2023.
-                    </ui.Info>
-                  </div>
-                </div>
-
-                <div className="v71-metric v71-metric-red">
-                  <div className="v71-metric-top">
-                    <span className="v71-metric-icon">
-                      <ui.Icon name="alert" />
-                    </span>
-                    <ui.Info label="Ambang batas durasi">
-                      Batas pemantauan Program Studi: Proposal maksimal 90 hari dan Skripsi maksimal 180 hari.
-                    </ui.Info>
-                  </div>
-                  <strong><AnimNum value={num(st.periksa)} /></strong>
-                  <b>Melewati batas durasi</b>
-                  <small>Proposal &gt;90 hr / Skripsi &gt;180 hr</small>
-                </div>
-
-                <div className="v71-metric v71-metric-blue">
-                  <div className="v71-metric-top">
-                    <span className="v71-metric-icon">
-                      <ui.Icon name="database" />
-                    </span>
-                    <ui.Info label="Cakupan monitoring">
-                      Jumlah mahasiswa yang telah memiliki status atau tanggal tahap terukur dari seluruh 355 mahasiswa 2020–2023.
-                    </ui.Info>
-                  </div>
-                  <strong>
-                    <AnimNum value={num(covered)} />
-                    <span className="v71-denominator"> / {num(st.total)}</span>
-                  </strong>
-                  <b>Cakupan monitoring 2020–2023</b>
-                  <div className="v71-coverage">
-                    <div className="v7-coverage-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(covPct)}>
-                      <i style={{width: covPct + '%'}} />
-                    </div>
-                    <small>{pctFmt(covPct, 1)}</small>
-                  </div>
-                </div>
-
-                <div className="v71-metric v71-metric-green">
-                  <div className="v71-metric-top">
-                    <span className="v71-metric-icon">
-                      <ui.Icon name="clock" />
-                    </span>
-                    <ui.Info label="Jadwal ujian hari Jumat">
-                      Kandidat dengan penguji lengkap yang dijadwalkan khusus hari Jumat (Pagi, Siang, Sore) pada 4 ruangan paralel.
-                    </ui.Info>
-                  </div>
-                  <strong><AnimNum value={num(data.jadwal_total)} /></strong>
-                  <b>Jadwal Otomatis Jumat</b>
-                  <small>Pagi · Siang · Sore · 4 ruang paralel</small>
-                </div>
-              </div>
-              <div className="v71-overview-footer">
-                <span>
-                  <ui.Icon name="info" /> Beban dosen aktif mengecualikan mahasiswa Lulus/Wisuda.
-                </span>
-                <a href="/ta-monitoring">
-                  Buka Monitoring TA <ui.Icon name="arrow" />
-                </a>
-              </div>
-            </ui.Card>
-
-            <div className="two-col t1-equal-grid">
-              <ui.Card
-                title={<><ui.Icon name="bars" /> Distribusi Status Monitoring TA</>}
-                sub={'Rekap ' + num(st.total) + ' mahasiswa angkatan ' + Object.keys(st.per_angkatan).join('–')}
-              >
-                <ul className="t1-bars">
-                  {statusBars.map(([lbl, cnt, tone]) => (
-                    <li key={lbl}>
-                      <span>{lbl}</span>
-                      <div className={'progress t1-prog-' + tone}>
-                        <i style={{width: Math.round((cnt / maxBar) * 100) + '%'}} />
-                      </div>
-                      <em>{num(cnt)}</em>
-                    </li>
-                  ))}
-                </ul>
-              </ui.Card>
-
-              <SlotsCard profiles={profiles} ui={ui} />
             </div>
 
             <ui.Card
@@ -251,6 +358,14 @@ export function BerandaTA({ui, rawRole}) {
             </ui.Card>
 
             <NotesCard items={data.catatan} ui={ui} />
+
+            <RingkasanDetailModal
+              kind={detailKind}
+              data={data}
+              rawRole={rawRole}
+              ui={ui}
+              onClose={() => setDetailKind(null)}
+            />
           </>
         );
       }}
@@ -258,29 +373,574 @@ export function BerandaTA({ui, rawRole}) {
   );
 }
 
+function RejectNoteCallout({actor, note, ui}) {
+  return (
+    <div className="t1-reject-callout" role="status">
+      <span className="t1-reject-callout-icon" aria-hidden="true">
+        <ui.Icon name="alert" />
+      </span>
+      <div className="t1-reject-callout-body">
+        <span className="t1-reject-callout-eyebrow">
+          Catatan Penolakan · {actor || 'Ketua Jurusan'}
+        </span>
+        <p className="t1-reject-callout-text">
+          {note || 'Silakan revisi judul, abstrak, atau dokumen lampiran Anda sebelum mengajukan kembali.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function RejectedSubmissionCard({item, ui, onRevise, reviseDisabled = false}) {
+  const actor = item.ditetapkan_oleh || 'Ketua Jurusan';
+  const hasDocs = !!(item.surat_pa_url || item.surat_kbk_url || item.surat_plagiarisme_url);
+
+  return (
+    <article className="t1-sub-item t1-sub-rejected">
+      <div className="t1-sub-head">
+        <Pill kind="danger">
+          {actor === 'Ketua Jurusan' ? 'Ditolak Ketua Jurusan' : 'Ditolak Prodi'}
+        </Pill>
+        {item.kemiripan_skor != null && (
+          <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
+            Kemiripan {num(item.kemiripan_skor, 1)}%
+          </Pill>
+        )}
+        <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />
+        <small className="t1-sub-date">{dateTimeId(item.updated_at || item.created_at)}</small>
+      </div>
+
+      <div className="t1-sub-main-row">
+        <b className="t1-sub-title">{item.judul}</b>
+        {onRevise && (
+          <div className="t1-reject-actions">
+            <button
+              type="button"
+              className="btn primary small t1-reject-cta"
+              disabled={reviseDisabled}
+              title={
+                reviseDisabled
+                  ? 'Batalkan pengajuan aktif terlebih dahulu sebelum merevisi pengajuan ini.'
+                  : 'Buka pop-up untuk merevisi dan mengirim ulang pengajuan ini'
+              }
+              onClick={() => onRevise(item)}
+            >
+              <ui.Icon name="file" /> Revisi Pengajuan
+            </button>
+          </div>
+        )}
+      </div>
+
+      <RejectNoteCallout actor={actor} note={item.catatan} ui={ui} />
+
+      {hasDocs && <SuratBadges item={item} ui={ui} />}
+
+      <RiwayatPerubahan items={item.riwayat} collapsible />
+    </article>
+  );
+}
+
+function ReviseSubmissionModal({item, kbkList, csrf, ui, onSuccess, onCancel}) {
+  const [judul, setJudul] = React.useState(item.judul || '');
+  const [abstrak, setAbstrak] = React.useState(item.abstrak || '');
+  const [kbk, setKbk] = React.useState(item.kbk_pilihan || '');
+  const [suratPa, setSuratPa] = React.useState(null);
+  const [suratKbk, setSuratKbk] = React.useState(null);
+  const [suratPlagiarisme, setSuratPlagiarisme] = React.useState(null);
+  const suratPaRef = React.useRef(null);
+  const suratKbkRef = React.useRef(null);
+  const suratPlagiarismeRef = React.useRef(null);
+  const [similarity, setSimilarity] = React.useState(null);
+  const [similarityBusy, setSimilarityBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+
+  React.useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'Escape' && !busy) onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    const id = window.setTimeout(() => {
+      document.getElementById('t1-revise-judul-' + item.id)?.focus();
+    }, 45);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.clearTimeout(id);
+    };
+  }, [busy, item.id, onCancel]);
+
+  function validateAndSetFile(file, setter, ref, label) {
+    setError('');
+    if (!file) {
+      setter(null);
+      return;
+    }
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!['pdf', 'docx'].includes(ext)) {
+      if (ref.current) ref.current.value = '';
+      setter(null);
+      setError(`Format ${label} hanya mendukung PDF atau DOCX.`);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      if (ref.current) ref.current.value = '';
+      setter(null);
+      setError(`Ukuran ${label} maksimal 5 MB.`);
+      return;
+    }
+    setter(file);
+  }
+
+  async function checkSimilarity() {
+    setSimilarityBusy(true);
+    setSimilarity(null);
+    try {
+      const res = await fetch('/api/topik4/kemiripan', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf || ''},
+        body: JSON.stringify({judul: judul.trim(), abstrak: abstrak.trim(), top_k: 3}),
+      });
+      if (!res.ok) throw Error('Pemeriksaan belum tersedia');
+      const info = await res.json();
+      setSimilarity(info);
+    } catch (e) {
+      setSimilarity({ringkasan: e.message});
+    } finally {
+      setSimilarityBusy(false);
+    }
+  }
+
+  async function submitRevise(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('judul', judul);
+      fd.append('abstrak', abstrak);
+      fd.append('kbk', kbk);
+      if (suratPa) fd.append('surat_pa', suratPa);
+      if (suratKbk) fd.append('surat_kbk', suratKbk);
+      if (suratPlagiarisme) fd.append('surat_plagiarisme', suratPlagiarisme);
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/revisi', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {Accept: 'application/json', 'X-CSRF-Token': csrf || ''},
+        body: fd,
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan revisi pengajuan.');
+      onSuccess(out);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="t1-modal-bg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="t1-revise-modal-title"
+      onClick={e => {
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div className="t1-modal t1-modal-wide">
+        <div className="t1-modal-head t1-modal-head-primary">
+          <div>
+            <h3 id="t1-revise-modal-title">Revisi Pengajuan Tugas Akhir</h3>
+            <p>Perbaiki judul, abstrak, KBK, atau dokumen lampiran sesuai catatan penolakan, lalu kirim ulang.</p>
+          </div>
+          <button
+            type="button"
+            className="t1-modal-close"
+            aria-label="Tutup pop-up revisi"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            ×
+          </button>
+        </div>
+
+        <RejectNoteCallout actor={item.ditetapkan_oleh || 'Ketua Jurusan'} note={item.catatan} ui={ui} />
+
+        <form className="t1-form-stack" onSubmit={submitRevise}>
+          <label className="t1-field">
+            <span>
+              Judul tugas akhir (hasil revisi) <span className="red-text">*</span>
+            </span>
+            <textarea
+              id={'t1-revise-judul-' + item.id}
+              required
+              rows={3}
+              maxLength={300}
+              value={judul}
+              onChange={e => {
+                setJudul(e.target.value);
+                setSimilarity(null);
+              }}
+              placeholder="Perbaiki rencana judul tugas akhir Anda sesuai catatan"
+            />
+          </label>
+
+          <label className="t1-field">
+            <span>
+              Abstrak / ringkasan rencana penelitian <span className="muted">(opsional)</span>
+            </span>
+            <textarea
+              rows={3}
+              maxLength={5000}
+              value={abstrak}
+              onChange={e => setAbstrak(e.target.value)}
+              placeholder="Perjelas latar belakang, studi kasus, metode, dan data penelitian."
+            />
+          </label>
+
+          <div className="t1-field">
+            <span className="t1-field-label">
+              Kelompok bidang keahlian (KBK) <span className="muted">(opsional)</span>
+            </span>
+            <StyledSelect
+              variant="form"
+              ariaLabel="Kelompok bidang keahlian (KBK)"
+              menuTitle="Pilih KBK"
+              value={kbk}
+              options={[
+                {value: '', label: 'Biarkan sistem mendeteksi otomatis dari judul'},
+                ...(kbkList || ['KBJ', 'KCV', 'RPL']).map(k => ({value: k, label: KBK_LABEL[k] || k})),
+              ]}
+              onChange={setKbk}
+            />
+          </div>
+
+          <div className="t1-drop-stack">
+            <div>
+              <FileDropField
+                id={'t1-rev-pa-' + item.id}
+                label="Dokumen Pengajuan Judul Tugas Akhir"
+                required={false}
+                file={suratPa}
+                inputRef={suratPaRef}
+                onFile={f => validateAndSetFile(f, setSuratPa, suratPaRef, 'Dokumen Pengajuan Judul Tugas Akhir')}
+                ui={ui}
+              />
+              {item.has_surat_pa && !suratPa && (
+                <small className="t1-existing-file-note">Lampiran sebelumnya sudah tersimpan — unggah baru jika ingin mengganti.</small>
+              )}
+            </div>
+            <div>
+              <FileDropField
+                id={'t1-rev-kbk-' + item.id}
+                label="Dokumen Matriks Tugas Akhir"
+                required={false}
+                file={suratKbk}
+                inputRef={suratKbkRef}
+                onFile={f => validateAndSetFile(f, setSuratKbk, suratKbkRef, 'Dokumen Matriks Tugas Akhir')}
+                ui={ui}
+              />
+              {item.has_surat_kbk && !suratKbk && (
+                <small className="t1-existing-file-note">Lampiran sebelumnya sudah tersimpan — unggah baru jika ingin mengganti.</small>
+              )}
+            </div>
+            <div>
+              <FileDropField
+                id={'t1-rev-plag-' + item.id}
+                label="Dokumen Kemiripan Judul (Plagiarisme)"
+                required={false}
+                file={suratPlagiarisme}
+                inputRef={suratPlagiarismeRef}
+                onFile={f => validateAndSetFile(f, setSuratPlagiarisme, suratPlagiarismeRef, 'Dokumen Kemiripan Judul (Plagiarisme)')}
+                ui={ui}
+              />
+              {item.has_surat_plagiarisme && !suratPlagiarisme && (
+                <small className="t1-existing-file-note">Lampiran sebelumnya sudah tersimpan — unggah baru jika ingin mengganti.</small>
+              )}
+            </div>
+          </div>
+
+          <div className="t1-actions">
+            <button
+              type="button"
+              className="btn soft small"
+              disabled={similarityBusy || judul.trim().length < 5}
+              onClick={checkSimilarity}
+            >
+              {similarityBusy ? 'Memeriksa…' : 'Periksa Kemiripan Judul'}
+            </button>
+          </div>
+
+          {similarity && (
+            <div className="v71-guide-strip" style={{display: 'grid', gap: 6}}>
+              <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap'}}>
+                <b>Hasil Pemeriksaan Kemiripan &amp; Keselarasan Riset</b>
+                {similarity.status_keseluruhan && (
+                  <Pill kind={similarity.status_keseluruhan === 'Aman' ? 'success' : ['Serupa', 'Periksa pembimbing'].includes(similarity.status_keseluruhan) ? 'danger' : 'pending'}>
+                    {similarity.status_keseluruhan}
+                  </Pill>
+                )}
+              </div>
+              <span>{similarity.ringkasan || similarity.summary || 'Pemeriksaan selesai.'}</span>
+            </div>
+          )}
+
+          {error && <div className="error" role="alert">{error}</div>}
+
+          <div className="t1-actions t1-modal-footer">
+            <button type="submit" className="btn primary" disabled={busy || !judul.trim()}>
+              {busy ? (
+                <>
+                  <span className="v61-spinner" aria-hidden="true" /> Mengirim revisi…
+                </>
+              ) : (
+                <>
+                  <ui.Icon name="arrow" /> Kirim Revisi Pengajuan
+                </>
+              )}
+            </button>
+            <button type="button" className="btn soft" disabled={busy} onClick={onCancel}>
+              Batal
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 /* ------------------------------------------------- 2. status ta (mahasiswa) */
-export function StatusSaya({ui}) {
+export function StatusSaya({app, d, ui}) {
   const state = useSection('status');
+  const [livePengajuan, setLivePengajuan] = React.useState(null);
+  const [stageBusy, setStageBusy] = React.useState(null);
+  const [revisingId, setRevisingId] = React.useState(null);
+  const [stageMsg, setStageMsg] = React.useState('');
+  const [stageErr, setStageErr] = React.useState('');
+
+  React.useEffect(() => {
+    if (state.data?.pengajuan) setLivePengajuan(state.data.pengajuan);
+  }, [state.data]);
+
+  async function advanceStageStatus(item) {
+    setStageBusy(item.id);
+    setStageMsg('');
+    setStageErr('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/tahap-berikutnya', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui tahap pengajuan.');
+      if (out.items) setLivePengajuan(out.items);
+      setStageMsg('Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.');
+    } catch (err) {
+      setStageErr(err.message);
+    } finally {
+      setStageBusy(null);
+    }
+  }
+
+  async function doCancelStatusItem(pid) {
+    setStageMsg('');
+    setStageErr('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + pid + '/batal', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal membatalkan pengajuan.');
+      if (out.items) setLivePengajuan(out.items);
+      setStageMsg('Pengajuan judul dibatalkan.');
+    } catch (err) {
+      setStageErr(err.message);
+    }
+  }
+
+  function cancelStatusItem(pid) {
+    if (app?.askConfirm) {
+      app.askConfirm('Batalkan pengajuan judul TA ini? Anda dapat mengajukan judul baru setelah dibatalkan.', () => doCancelStatusItem(pid));
+    } else if (window.confirm('Batalkan pengajuan judul ini?')) {
+      doCancelStatusItem(pid);
+    }
+  }
+
   return (
     <Loader state={state}>
       {data => {
+        const pengajuanList = livePengajuan ?? data.pengajuan ?? [];
+        const hasActiveSub = pengajuanList.some(x => x.status !== 'Ditolak');
+        const kbkList = data.kbk || ['KBJ', 'KCV', 'RPL'];
+        const revisingItem = pengajuanList.find(x => x.id === revisingId && x.status === 'Ditolak') || null;
+
+        const riwayatCard = (
+          <>
+            <ui.Card
+              title={<><ui.Icon name="book" /> Riwayat &amp; Status Pengajuan Saya</>}
+              sub={pengajuanList.length ? num(pengajuanList.length) + ' pengajuan tercatat' : 'Belum ada judul yang diajukan'}
+              action={
+                <a className="btn primary small" href="/ta-pengajuan">
+                  <ui.Icon name="file" /> Ajukan Judul TA
+                </a>
+              }
+            >
+              {stageErr && <div className="error t1-mb" role="alert">{stageErr}</div>}
+              {stageMsg && <div className="flash t1-mb" role="status">{stageMsg}</div>}
+              {pengajuanList.length === 0 ? (
+                <Empty ui={ui} icon="file" title="Belum ada pengajuan judul">
+                  Anda belum mengirim pengajuan judul TA. Klik tombol <b>Ajukan Judul TA</b> di atas untuk mulai mengajukan.
+                </Empty>
+              ) : (
+                <div className="t1-sub-list">
+                  {pengajuanList.map(item => {
+                    const rejected = item.status === 'Ditolak';
+                    if (rejected) {
+                      return (
+                        <RejectedSubmissionCard
+                          key={item.id}
+                          item={item}
+                          ui={ui}
+                          reviseDisabled={hasActiveSub}
+                          onRevise={it => {
+                            setRevisingId(it.id);
+                            setStageMsg('');
+                            setStageErr('');
+                          }}
+                        />
+                      );
+                    }
+                    return (
+                      <article className="t1-sub-item" key={item.id}>
+                        <div className="t1-sub-head">
+                          <Pill kind={item.status === 'Ditetapkan' ? 'success' : 'pending'}>
+                            {item.status === 'Ditetapkan'
+                              ? 'Pembimbing Ditetapkan'
+                              : 'Menunggu Penetapan Kajur'}
+                          </Pill>
+                          {item.direvisi && (
+                            <Pill kind="pending">Revisi ke-{item.jumlah_revisi}</Pill>
+                          )}
+                          {item.kemiripan_skor != null && (
+                            <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
+                              Kemiripan {num(item.kemiripan_skor, 1)}%
+                            </Pill>
+                          )}
+                          {item.acc_pembimbing && <Pill kind="success">ACC Ujian ✓</Pill>}
+                          {item.diubah && <Pill kind="pending">Diperbarui {item.jumlah_perubahan}x</Pill>}
+                          <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />
+                          <small className="t1-sub-date">{dateTimeId(item.updated_at || item.created_at)}</small>
+                        </div>
+                        <b className="t1-sub-title">{item.judul}</b>
+                        {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
+                        <div className="t1-stage-hero-inline">
+                          <TahapPengajuanStrip stage={item.tahap_pengajuan || 'Pengajuan Judul'} />
+                          {item.tahap_berikutnya ? (
+                            <button
+                              type="button"
+                              className="btn primary t1-stage-cta"
+                              disabled={stageBusy === item.id || item.status !== 'Ditetapkan'}
+                              title={
+                                item.status !== 'Ditetapkan'
+                                  ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
+                                  : 'Lanjutkan ke tahap ' + item.tahap_berikutnya
+                              }
+                              onClick={() => advanceStageStatus(item)}
+                            >
+                              <ui.Icon name="arrow" />{' '}
+                              {stageBusy === item.id ? 'Memproses…' : 'Lanjut ke ' + item.tahap_berikutnya}
+                            </button>
+                          ) : (
+                            <span className="t1-stage-done-badge">
+                              <ui.Icon name="check" /> Tahap Sidang Komisi
+                            </span>
+                          )}
+                        </div>
+                        {item.status === 'Ditetapkan' && (item.p1_nama || item.p2_nama) && (
+                          <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
+                        )}
+                        <SuratBadges item={item} ui={ui} />
+                        {item.status === 'Ditetapkan' ? (
+                          <>
+                            {(!item.penguji_list || item.penguji_list.length === 0) && (
+                              <small className="muted">Tim penguji belum ditetapkan — akan ditambahkan Prodi setelah pembimbing menyetujui kelayakan ujian.</small>
+                            )}
+                            <small>
+                              Ditetapkan oleh {item.ditetapkan_oleh} ({dateTimeId(item.updated_at)})
+                              {item.catatan ? ' · Catatan: ' + item.catatan : ''}
+                            </small>
+                          </>
+                        ) : (
+                          <>
+                            <small className="muted">
+                              Pengajuan judul Anda sedang menunggu penetapan Pembimbing 1 &amp; 2 oleh Ketua Jurusan / Prodi. Nama pembimbing akan tampil setelah ditetapkan, dan Tim Penguji menyusul menjelang ujian.
+                            </small>
+                            <div className="t1-actions t1-mt-sm">
+                              <button type="button" className="btn soft small" onClick={() => cancelStatusItem(item.id)}>
+                                Batalkan pengajuan
+                              </button>
+                            </div>
+                          </>
+                        )}
+                        <RiwayatPerubahan items={item.riwayat} collapsible />
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </ui.Card>
+
+            {revisingItem && (
+              <ReviseSubmissionModal
+                item={revisingItem}
+                kbkList={kbkList}
+                csrf={d?.csrf || ''}
+                ui={ui}
+                onCancel={() => setRevisingId(null)}
+                onSuccess={out => {
+                  if (out.items) setLivePengajuan(out.items);
+                  setRevisingId(null);
+                  setStageErr('');
+                  setStageMsg(
+                    'Revisi pengajuan TA berhasil dikirim! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi.'
+                  );
+                }}
+              />
+            )}
+          </>
+        );
+
         if (!data.found) {
           return (
-            <ui.Card title={<><ui.Icon name="book" /> Status TA Saya</>}>
-              <Empty ui={ui} icon="book" title="Belum ada data TA">
-                Data tugas akhir untuk NIM Anda belum tercatat pada data monitoring. Hubungi admin program studi jika Anda sudah mulai mengajukan judul.
-              </Empty>
-            </ui.Card>
+            <>
+              {riwayatCard}
+              {pengajuanList.length === 0 && (
+                <ui.Card title={<><ui.Icon name="book" /> Status TA Saya</>}>
+                  <Empty ui={ui} icon="book" title="Belum ada data TA">
+                    Data tugas akhir untuk NIM Anda belum tercatat pada data monitoring. Hubungi admin program studi jika Anda sudah mulai mengajukan judul.
+                  </Empty>
+                </ui.Card>
+              )}
+            </>
           );
         }
         const r = data.row;
         const now = stepIndex(r.tahap);
         const sisa = r.sisa_hari;
-        const latestSub = (data.pengajuan || [])[0];
-        const latestActiveSub = (data.pengajuan || []).find(x => x.status !== 'Ditolak');
-        const p1Display = latestActiveSub?.p1_nama || (dash(r.P1) !== '—' ? r.P1 : '');
-        const p2Display = latestActiveSub?.p2_nama || (dash(r.P2) !== '—' ? r.P2 : '');
-        const pengujiDisplay = latestActiveSub?.penguji_nama || '';
+        const latestApprovedSub = pengajuanList.find(x => x.status === 'Ditetapkan');
+        const p1Display = latestApprovedSub?.p1_nama || (dash(r.P1) !== '—' ? r.P1 : '');
+        const p2Display = latestApprovedSub?.p2_nama || (dash(r.P2) !== '—' ? r.P2 : '');
+        const pengujiDisplay = latestApprovedSub?.penguji_nama || '';
         return (
           <>
             <ui.Card cls="v71-student-profile">
@@ -327,64 +987,7 @@ export function StatusSaya({ui}) {
               </div>
             </ui.Card>
 
-            {latestSub && (
-              <ui.Card
-                title={<><ui.Icon name="file" /> Pengajuan Judul, Pendamping &amp; Penguji Terbaru</>}
-                sub={
-                  latestSub.status === 'Ditolak'
-                    ? 'Ditolak oleh ' + latestSub.ditetapkan_oleh + ' · ' + dateTimeId(latestSub.updated_at)
-                    : latestSub.status === 'Ditetapkan'
-                      ? 'Disahkan oleh ' + latestSub.ditetapkan_oleh + ' · ' + dateTimeId(latestSub.updated_at)
-                      : 'Diajukan pada ' + dateTimeId(latestSub.created_at) + ' · Menunggu seleksi & penetapan pembimbing oleh Prodi/Kajur'
-                }
-                action={
-                  <a className={'btn small ' + (latestSub.status === 'Ditolak' ? 'primary' : 'soft')} href="/ta-pengajuan">
-                    {latestSub.status === 'Ditolak' ? 'Ajukan Judul Baru' : 'Kelola Pengajuan'} <ui.Icon name="arrow" />
-                  </a>
-                }
-              >
-                <div className={'t1-sub-item' + (latestSub.status === 'Ditolak' ? ' t1-sub-rejected' : '')}>
-                  <div className="t1-sub-head">
-                    <Pill kind={latestSub.status === 'Ditolak' ? 'danger' : latestSub.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                      {latestSub.status === 'Ditolak'
-                        ? 'Ditolak Admin'
-                        : latestSub.status === 'Ditetapkan'
-                          ? 'Disahkan Prodi'
-                          : 'Menunggu Seleksi Prodi'}
-                    </Pill>
-                    {latestSub.status !== 'Ditolak' && latestSub.diubah && (
-                      <Pill kind="pending">Update Admin {latestSub.jumlah_perubahan}x</Pill>
-                    )}
-                    <KbkBadge value={latestSub.kbk_pilihan || latestSub.kbk_prediksi} />
-                  </div>
-                  <b>{latestSub.judul}</b>
-                  {latestSub.status === 'Ditolak' ? (
-                    <div className="t1-reject-notice" role="status">
-                      <ui.Icon name="alert" />
-                      <div>
-                        <b>Pengajuan judul ini ditolak oleh Admin Prodi</b>
-                        <p>{latestSub.catatan || 'Silakan revisi topik/judul Anda dan ajukan kembali melalui menu Pengajuan Judul TA.'}</p>
-                      </div>
-                    </div>
-                  ) : latestSub.status === 'Ditetapkan' ? (
-                    <>
-                      <TimDosenGrid p1={latestSub.p1_nama} p2={latestSub.p2_nama} pengujiList={latestSub.penguji_list} />
-                      <SuratBadges item={latestSub} ui={ui} />
-                      {(!latestSub.penguji_list || latestSub.penguji_list.length === 0) && (
-                        <small className="muted">Tim penguji akan ditetapkan Prodi setelah pembimbing menyetujui kelayakan ujian.</small>
-                      )}
-                      {latestSub.catatan && <small>Catatan Admin: {latestSub.catatan}</small>}
-                    </>
-                  ) : (
-                    <>
-                      <SuratBadges item={latestSub} ui={ui} />
-                      <small className="muted">Judul sedang ditinjau Admin Prodi / Kajur untuk seleksi &amp; penetapan Pembimbing 1 dan 2.</small>
-                    </>
-                  )}
-                  <RiwayatPerubahan items={latestSub.riwayat} />
-                </div>
-              </ui.Card>
-            )}
+            {riwayatCard}
 
             <ui.Card
               title={<><ui.Icon name="chart" /> Tahapan Tugas Akhir</>}
@@ -462,19 +1065,36 @@ export function PengajuanJudul({app, d, ui}) {
     try{const res=await fetch('/api/topik4/kemiripan',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':d.csrf||''},body:JSON.stringify({judul:judul.trim(),abstrak:abstrak.trim(),top_k:3})});if(!res.ok)throw Error('Pemeriksaan belum tersedia');const info=await res.json();setSimilarity(info)}
     catch(e){setSimilarity({ringkasan:e.message})}finally{setSimilarityBusy(false)}
   };
-  const [judul, setJudul] = React.useState(d.query?.judul || '');
+  const getInitialJudul = () => {
+    if (d.query?.judul) return d.query.judul;
+    if (typeof window !== 'undefined' && window.location?.search) {
+      return new URLSearchParams(window.location.search).get('judul') || '';
+    }
+    return '';
+  };
+  const [judul, setJudul] = React.useState(getInitialJudul);
   const [abstrak, setAbstrak] = React.useState('');
   const [kbk, setKbk] = React.useState('');
   const [suratPa, setSuratPa] = React.useState(null);
   const [suratKbk, setSuratKbk] = React.useState(null);
+  const [suratPlagiarisme, setSuratPlagiarisme] = React.useState(null);
   const suratPaRef = React.useRef(null);
   const suratKbkRef = React.useRef(null);
+  const suratPlagiarismeRef = React.useRef(null);
   const [busy, setBusy] = React.useState(false);
+  const [stageBusyId, setStageBusyId] = React.useState(null);
+  const [stageNotice, setStageNotice] = React.useState('');
+  const [stageError, setStageError] = React.useState('');
   const [error, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
 
   React.useEffect(() => {
-    if (d.query?.judul) setJudul(d.query.judul);
+    const qJudul =
+      d.query?.judul ||
+      (typeof window !== 'undefined' && window.location?.search
+        ? new URLSearchParams(window.location.search).get('judul') || ''
+        : '');
+    if (qJudul) setJudul(qJudul);
   }, [d.query?.judul]);
 
   React.useEffect(() => {
@@ -506,26 +1126,25 @@ export function PengajuanJudul({app, d, ui}) {
   function clearFiles() {
     setSuratPa(null);
     setSuratKbk(null);
+    setSuratPlagiarisme(null);
     if (suratPaRef.current) suratPaRef.current.value = '';
     if (suratKbkRef.current) suratKbkRef.current.value = '';
+    if (suratPlagiarismeRef.current) suratPlagiarismeRef.current.value = '';
   }
 
   async function submit(e) {
     e.preventDefault();
     setError('');
     setNotice('');
-    if (!suratPa || !suratKbk) {
-      setError('Wajib mengunggah Dokumen Pengajuan Tugas Akhir dan Dokumen Kartu Bimbingan Tugas Akhir (PDF atau DOCX).');
-      return;
-    }
     setBusy(true);
     try {
       const fd = new FormData();
       fd.append('judul', judul);
       fd.append('abstrak', abstrak);
       fd.append('kbk', kbk);
-      fd.append('surat_pa', suratPa);
-      fd.append('surat_kbk', suratKbk);
+      if (suratPa) fd.append('surat_pa', suratPa);
+      if (suratKbk) fd.append('surat_kbk', suratKbk);
+      if (suratPlagiarisme) fd.append('surat_plagiarisme', suratPlagiarisme);
       const r = await fetch('/api/topik1/pengajuan', {
         method: 'POST',
         credentials: 'same-origin',
@@ -539,7 +1158,11 @@ export function PengajuanJudul({app, d, ui}) {
       setAbstrak('');
       setKbk('');
       clearFiles();
-      setNotice('Judul serta Dokumen Pengajuan dan Kartu Bimbingan TA berhasil diajukan! Menunggu seleksi & penetapan Pembimbing 1 & 2 oleh Admin Prodi / Kajur.');
+      setNotice(
+        suratPa || suratKbk || suratPlagiarisme
+          ? 'Judul & dokumen TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi (Tim Penguji menyusul menjelang ujian).'
+          : 'Judul TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi (Tim Penguji menyusul menjelang ujian).'
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -547,67 +1170,97 @@ export function PengajuanJudul({app, d, ui}) {
     }
   }
 
-  async function doCancelItem(pid) {
-    setError('');
-    setNotice('');
+  async function advanceStage(item) {
+    setStageBusyId(item.id);
+    setStageError('');
+    setStageNotice('');
     try {
-      const r = await fetch('/api/topik1/pengajuan/' + pid + '/batal', {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/tahap-berikutnya', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d.csrf},
         body: '{}',
       });
       const out = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal membatalkan pengajuan.');
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal melanjutkan tahap pengajuan.');
       setItems(out.items || []);
-      setNotice('Pengajuan judul dibatalkan.');
+      setStageNotice('Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.');
     } catch (err) {
-      setError(err.message);
+      setStageError(err.message);
+    } finally {
+      setStageBusyId(null);
     }
-  }
-
-  function cancelItem(pid) {
-    if (app?.askConfirm) {
-      app.askConfirm('Batalkan pengajuan judul TA ini? Anda dapat mengajukan judul baru setelah dibatalkan.', () => doCancelItem(pid));
-    } else if (window.confirm('Batalkan pengajuan judul ini?')) {
-      doCancelItem(pid);
-    }
-  }
-
-  function reviseFrom(item) {
-    setJudul(item.judul || '');
-    setAbstrak(item.abstrak || '');
-    setKbk(item.kbk_pilihan || '');
-    clearFiles();
-    setError('');
-    setNotice('Judul sebelumnya disalin ke formulir. Silakan perbaiki dan unggah kembali Dokumen Pengajuan & Kartu Bimbingan TA sebelum mengajukan.');
-    setTimeout(() => document.getElementById('t1-mhs-judul')?.focus(), 40);
   }
 
   return (
     <Loader state={state}>
       {data => {
         const list = items ?? data.items ?? [];
+        const activeSub = list.find(x => x.status !== 'Ditolak');
         return (
-          <div className="t1-recomm-grid">
+          <>
+            {activeSub && (
+              <section className="card v6-card t1-stage-hero" aria-label="Progres tahap pengajuan TA">
+                <div className="t1-stage-hero-main">
+                  <div className="t1-stage-hero-copy">
+                    <span className="t1-stage-eyebrow">PROGRES TAHAP TUGAS AKHIR</span>
+                    <h3>{activeSub.judul}</h3>
+                    <TahapPengajuanStrip stage={activeSub.tahap_pengajuan || 'Pengajuan Judul'} />
+                  </div>
+                  <div className="t1-stage-hero-action t1-actions">
+                    {activeSub.tahap_berikutnya ? (
+                      <button
+                        type="button"
+                        className="btn primary t1-stage-cta"
+                        disabled={stageBusyId === activeSub.id || activeSub.status !== 'Ditetapkan'}
+                        title={
+                          activeSub.status !== 'Ditetapkan'
+                            ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
+                            : 'Lanjutkan ke tahap ' + activeSub.tahap_berikutnya
+                        }
+                        onClick={() => advanceStage(activeSub)}
+                      >
+                        <ui.Icon name="arrow" />{' '}
+                        {stageBusyId === activeSub.id ? 'Memproses…' : 'Lanjut ke ' + activeSub.tahap_berikutnya}
+                      </button>
+                    ) : (
+                      <span className="t1-stage-done-badge">
+                        <ui.Icon name="check" /> Tahap Sidang Komisi
+                      </span>
+                    )}
+                    <a className="btn soft" href="/ta-status">
+                      <ui.Icon name="book" /> Cek Status TA
+                    </a>
+                  </div>
+                </div>
+                {stageNotice && <div className="flash t1-mt-sm" role="status">{stageNotice}</div>}
+                {stageError && <div className="error t1-mt-sm" role="alert">{stageError}</div>}
+              </section>
+            )}
+
             <ui.Card
               title={<><ui.Icon name="file" /> Formulir Pengajuan Judul TA</>}
-              sub="Isi rencana judul, abstrak singkat, serta unggah Dokumen Pengajuan Tugas Akhir dan Dokumen Kartu Bimbingan Tugas Akhir (PDF/DOCX)."
+              sub="Isi rencana judul, abstrak singkat, serta lampiran Dokumen Pengajuan Judul Tugas Akhir, Dokumen Matriks Tugas Akhir, dan Dokumen Kemiripan Judul (Plagiarisme) (PDF/DOCX, opsional)."
               action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    setJudul('');
-                    setAbstrak('');
-                    setKbk('');
-                    clearFiles();
-                    setError('');
-                    setNotice('');
-                  }}
-                >
-                  Atur ulang
-                </button>
+                <div className="t1-row-actions">
+                  <a className="btn soft small" href="/ta-status">
+                    <ui.Icon name="book" /> Cek Status Tugas Akhir <ui.Icon name="arrow" />
+                  </a>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setJudul('');
+                      setAbstrak('');
+                      setKbk('');
+                      clearFiles();
+                      setError('');
+                      setNotice('');
+                    }}
+                  >
+                    Atur ulang
+                  </button>
+                </div>
               }
             >
               <form className="t1-form-stack" onSubmit={submit}>
@@ -652,35 +1305,49 @@ export function PengajuanJudul({app, d, ui}) {
                   />
                 </label>
 
-                <label>
-                  <span>
+                <div className="t1-field">
+                  <span className="t1-field-label">
                     Kelompok bidang keahlian (KBK) <span className="muted">(opsional)</span>
                   </span>
-                  <select name="kbk" value={kbk} onChange={e => setKbk(e.target.value)}>
-                    <option value="">Biarkan sistem mendeteksi otomatis dari judul</option>
-                    {(data.kbk || []).map(k => (
-                      <option key={k} value={k}>
-                        {KBK_LABEL[k] || k}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <StyledSelect
+                    variant="form"
+                    ariaLabel="Kelompok bidang keahlian (KBK)"
+                    menuTitle="Pilih KBK"
+                    value={kbk}
+                    options={[
+                      {value: '', label: 'Biarkan sistem mendeteksi otomatis dari judul'},
+                      ...(data.kbk || []).map(k => ({value: k, label: KBK_LABEL[k] || k})),
+                    ]}
+                    onChange={setKbk}
+                  />
+                </div>
 
                 <div className="t1-drop-stack">
                   <FileDropField
                     id="t1-mhs-surat-pa"
-                    label="Dokumen Pengajuan Tugas Akhir"
+                    label="Dokumen Pengajuan Judul Tugas Akhir"
+                    required={false}
                     file={suratPa}
                     inputRef={suratPaRef}
-                    onFile={f => validateAndSetFile(f, setSuratPa, suratPaRef, 'Dokumen Pengajuan Tugas Akhir')}
+                    onFile={f => validateAndSetFile(f, setSuratPa, suratPaRef, 'Dokumen Pengajuan Judul Tugas Akhir')}
                     ui={ui}
                   />
                   <FileDropField
                     id="t1-mhs-surat-kbk"
-                    label="Dokumen Kartu Bimbingan Tugas Akhir"
+                    label="Dokumen Matriks Tugas Akhir"
+                    required={false}
                     file={suratKbk}
                     inputRef={suratKbkRef}
-                    onFile={f => validateAndSetFile(f, setSuratKbk, suratKbkRef, 'Dokumen Kartu Bimbingan Tugas Akhir')}
+                    onFile={f => validateAndSetFile(f, setSuratKbk, suratKbkRef, 'Dokumen Matriks Tugas Akhir')}
+                    ui={ui}
+                  />
+                  <FileDropField
+                    id="t1-mhs-surat-plagiarisme"
+                    label="Dokumen Kemiripan Judul (Plagiarisme)"
+                    required={false}
+                    file={suratPlagiarisme}
+                    inputRef={suratPlagiarismeRef}
+                    onFile={f => validateAndSetFile(f, setSuratPlagiarisme, suratPlagiarismeRef, 'Dokumen Kemiripan Judul (Plagiarisme)')}
                     ui={ui}
                   />
                 </div>
@@ -689,111 +1356,45 @@ export function PengajuanJudul({app, d, ui}) {
                 {similarity&&<div className="v71-guide-strip" style={{display:'grid',gap:6}}>
                  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
                   <b>Hasil Pemeriksaan Kemiripan &amp; Keselarasan Riset</b>
-                  {similarity.status_keseluruhan&&<Pill kind={similarity.status_keseluruhan==='Aman'?'success':similarity.status_keseluruhan==='Periksa pembimbing'?'danger':'pending'}>{similarity.status_keseluruhan}</Pill>}
+                  {similarity.status_keseluruhan&&<Pill kind={similarity.status_keseluruhan==='Aman'?'success':['Serupa','Periksa pembimbing'].includes(similarity.status_keseluruhan)?'danger':'pending'}>{similarity.status_keseluruhan}</Pill>}
                  </div>
                  <span>{similarity.ringkasan||similarity.summary||'Pemeriksaan selesai.'}</span>
                  {similarity.roadmap_status?.label&&<small>Keselarasan Roadmap: <b>{similarity.roadmap_status.label}</b> ({similarity.roadmap_status.skor_persen??0}%)</small>}
                  <div><a className="btn soft small" href={'/cek-kemiripan?judul='+encodeURIComponent(judul)}>Lihat Detail 5 Judul Pembanding →</a></div>
                 </div>}
                 {error && <div className="error" role="alert">{error}</div>}
-                {notice && <div className="flash" role="status">{notice}</div>}
+                {notice && (
+                  <div className="flash t1-alert-bar" role="status">
+                    <span>{notice}</span>
+                    <a className="btn soft small" href="/ta-status">
+                      Cek Status Tugas Akhir <ui.Icon name="arrow" />
+                    </a>
+                  </div>
+                )}
 
-                <button className="btn primary full" disabled={busy}>
-                  {busy ? (
-                    <>
-                      <span className="v61-spinner" aria-hidden="true" /> Mengirim pengajuan…
-                    </>
-                  ) : (
-                    <>
-                      <ui.Icon name="arrow" /> Ajukan Judul TA
-                    </>
-                  )}
-                </button>
+                <div className="t1-actions">
+                  <button className="btn primary" disabled={busy}>
+                    {busy ? (
+                      <>
+                        <span className="v61-spinner" aria-hidden="true" /> Mengirim pengajuan…
+                      </>
+                    ) : (
+                      <>
+                        <ui.Icon name="arrow" /> Ajukan Judul TA
+                      </>
+                    )}
+                  </button>
+                  <a className="btn soft" href="/ta-status">
+                    <ui.Icon name="book" /> Cek Status Tugas Akhir
+                  </a>
+                </div>
               </form>
             </ui.Card>
 
-            <aside className="t1-recomm-aside">
-              <ui.Card
-                title={<><ui.Icon name="book" /> Riwayat &amp; Status Pengajuan Saya</>}
-                sub={list.length ? num(list.length) + ' pengajuan tercatat' : 'Belum ada judul yang diajukan'}
-              >
-                {list.length === 0 ? (
-                  <Empty ui={ui} icon="file" title="Belum ada pengajuan judul">
-                    Isi formulir serta unggah Dokumen Pengajuan &amp; Kartu Bimbingan Tugas Akhir di sebelah kiri lalu klik <b>Ajukan Judul TA</b>. Setelah judul diajukan, Admin Prodi / Kajur akan menyeleksi dan menetapkan Pembimbing 1 &amp; 2 di sini.
-                  </Empty>
-                ) : (
-                  <div className="t1-sub-list">
-                    {list.map(item => {
-                      const rejected = item.status === 'Ditolak';
-                      return (
-                        <article className={'t1-sub-item' + (rejected ? ' t1-sub-rejected' : '')} key={item.id}>
-                          <div className="t1-sub-head">
-                            <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                              {rejected ? 'Ditolak Prodi' : item.status === 'Ditetapkan' ? 'Disahkan Prodi' : 'Menunggu Seleksi Prodi'}
-                            </Pill>
-                            {item.kemiripan_skor != null && (
-                              <Pill kind={item.kemiripan_skor >= 60 ? 'danger' : 'success'}>
-                                Kemiripan {num(item.kemiripan_skor, 1)}%
-                              </Pill>
-                            )}
-                            {item.acc_pembimbing && <Pill kind="success">ACC Ujian ✓</Pill>}
-                            {!rejected && item.diubah && <Pill kind="pending">Diperbarui {item.jumlah_perubahan}x</Pill>}
-                            <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />
-                            <small className="t1-sub-date">{dateTimeId(item.updated_at || item.created_at)}</small>
-                          </div>
-                          <b>{item.judul}</b>
-                          {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
-                          {rejected ? (
-                            <>
-                              <div className="t1-reject-notice" role="status">
-                                <ui.Icon name="alert" />
-                                <div>
-                                  <b>Pengajuan judul ditolak oleh {item.ditetapkan_oleh || 'Admin Prodi'}</b>
-                                  <p>{item.catatan || 'Silakan revisi judul atau ajukan topik baru.'}</p>
-                                </div>
-                              </div>
-                              <div className="t1-actions t1-mt-sm">
-                                <button type="button" className="btn primary small" onClick={() => reviseFrom(item)}>
-                                  <ui.Icon name="file" /> Revisi &amp; ajukan ulang
-                                </button>
-                              </div>
-                            </>
-                          ) : item.status === 'Ditetapkan' ? (
-                            <>
-                              <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
-                              <SuratBadges item={item} ui={ui} />
-                              {(!item.penguji_list || item.penguji_list.length === 0) && (
-                                <small className="muted">Tim penguji akan ditetapkan Prodi setelah pembimbing menyetujui kelayakan ujian.</small>
-                              )}
-                              <small>
-                                Disahkan oleh {item.ditetapkan_oleh} ({dateTimeId(item.updated_at)})
-                                {item.catatan ? ' · Catatan: ' + item.catatan : ''}
-                              </small>
-                            </>
-                          ) : (
-                            <>
-                              <SuratBadges item={item} ui={ui} />
-                              <small className="muted">Menunggu seleksi judul dan penetapan Pembimbing 1 &amp; 2 oleh Prodi/Kajur.</small>
-                              <div className="t1-actions t1-mt-sm">
-                                <button type="button" className="btn soft small" onClick={() => cancelItem(item.id)}>
-                                  Batalkan pengajuan
-                                </button>
-                              </div>
-                            </>
-                          )}
-                          <RiwayatPerubahan items={item.riwayat} />
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </ui.Card>
-
-              <NoteStrip ui={ui}>
-                Alur penetapan berjalan 2 tahap sesuai SOP universitas: (1) ajukan judul dan periksa kemiripan, (2) Prodi/Kajur menyeleksi dan menetapkan Pembimbing 1 &amp; 2 terlebih dahulu, lalu menetapkan Tim Penguji menjelang ujian proposal.
-              </NoteStrip>
-            </aside>
-          </div>
+            <NoteStrip ui={ui}>
+              Alur penetapan berjalan 2 tahap: (1) setelah judul diajukan, Ketua Jurusan / Prodi meninjau rekomendasi dan menetapkan Pembimbing 1 &amp; 2 (belum tampil di akun Anda sampai ditetapkan); (2) Tim Penguji menyusul menjelang ujian proposal. Pantau seluruh riwayat dan status pengajuan Anda melalui tombol <b>Cek Status Tugas Akhir</b>.
+            </NoteStrip>
+          </>
         );
       }}
     </Loader>
@@ -962,7 +1563,7 @@ export function TugasAkhirDosen({d, ui}) {
 
             <ui.Card
               title={<><ui.Icon name="bars" /> Ringkasan Beban Tugas Akhir · {data.dosen}</>}
-              sub="Jumlah tugas akhir aktif dibanding kuota semester (maks. 8 P1, 8 P2, 12 Penguji). Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
+              sub="Jumlah tugas akhir aktif dibanding kuota semester (maks. 8 P1, 8 P2, 8 Penguji). Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
             >
               <ul className="t1-load-bars">
                 {barItems.map(([lbl, used, cap]) => {

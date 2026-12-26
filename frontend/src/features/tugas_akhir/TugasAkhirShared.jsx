@@ -28,7 +28,7 @@ export const EYEBROW = {
 export const SUB_BY_ROLE = {
   'ta-status': () => 'Pantau tahap pengerjaan, batas waktu 90/180 hari, serta pembimbing dan penguji tugas akhir Anda.',
   'ta-pengajuan': () =>
-    'Ajukan rencana judul, abstrak singkat, serta unggah Dokumen Pengajuan Tugas Akhir dan Dokumen Kartu Bimbingan Tugas Akhir (PDF/DOCX). Admin Prodi / Kajur akan menyeleksi judul serta menetapkan Pembimbing 1, Pembimbing 2, dan Tim Penguji secara bertahap.',
+    'Ajukan rencana judul, abstrak singkat, serta lampiran Dokumen Pengajuan Judul Tugas Akhir, Dokumen Matriks Tugas Akhir, dan Dokumen Kemiripan Judul (Plagiarisme) (PDF/DOCX, opsional). Kelola juga progres tahap dari Pengajuan Judul, Pengajuan Proposal, hingga Sidang Komisi.',
   'ta-tugas-akhir': () =>
     'Ringkasan jumlah dan daftar tugas akhir mahasiswa di mana Anda bertugas sebagai Pembimbing 1, Pendamping (P2), maupun Dosen Penguji.',
   'ta-beranda': () =>
@@ -49,8 +49,8 @@ export const SUB_BY_ROLE = {
         : 'Tentukan jadwal ujian resmi khusus hari Jumat pada 3 sesi (Pagi 08:00–10:00 · Siang 13:00–15:00 · Sore 15:30–17:30). Setiap dosen maksimal 2 mahasiswa di jam yang sama.',
   'ta-beban': role =>
     role === 'dosen'
-      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 P1, 8 P2, 12 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
-      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 P1, 8 P2, 12 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
+      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 P1, 8 P2, 8 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
+      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 P1, 8 P2, 8 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
 };
 
 export const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -352,94 +352,137 @@ export function TimDosenGrid({p1, p2, pengujiList = []}) {
   );
 }
 
-export function RiwayatPerubahan({items = []}) {
+export function RiwayatPerubahan({items = [], collapsible = false}) {
+  const [open, setOpen] = React.useState(false);
   if (!items.length) return null;
-  return (
-    <div className="t1-history">
-      <div className="t1-history-title">Riwayat status &amp; penetapan dosen</div>
-      {items.map(h => {
-        const isReject = h.aksi === 'Ditolak';
-        const isRestore = h.aksi === 'Dipulihkan';
-        const isEdit = h.aksi === 'Diubah';
-        const isSubmit = h.aksi === 'Diajukan';
-        const p1Changed = isEdit && h.p1_lama && h.p1_lama !== h.p1_baru;
-        const p2Changed = isEdit && h.p2_lama && h.p2_lama !== h.p2_baru;
-        const uChanged = isEdit && h.penguji_lama && h.penguji_lama !== h.penguji_baru;
-        const pillKind = isReject ? 'danger' : h.aksi === 'Otomatis' || isSubmit || isEdit ? 'pending' : 'success';
-        const pillLabel = isReject
-          ? 'Ditolak Admin'
-          : isRestore
-            ? 'Diterima Kembali & Ditetapkan'
+  const list = items.map(h => {
+    const isReject = h.aksi === 'Ditolak';
+    const isRevise = h.aksi === 'Direvisi';
+    const isRestore = h.aksi === 'Dipulihkan';
+    const isEdit = h.aksi === 'Diubah';
+    const isSubmit = h.aksi === 'Diajukan';
+    const isStage = h.aksi === 'Tahap';
+    const actorLabel = h.oleh || 'Prodi';
+    const p1Changed = (isEdit || isRevise) && h.p1_lama && h.p1_lama !== h.p1_baru;
+    const p2Changed = (isEdit || isRevise) && h.p2_lama && h.p2_lama !== h.p2_baru;
+    const uChanged = isEdit && h.penguji_lama && h.penguji_lama !== h.penguji_baru;
+    const pillKind = isReject
+      ? 'danger'
+      : isStage
+        ? 'success'
+        : h.aksi === 'Otomatis' || isSubmit || isEdit || isRevise
+          ? 'pending'
+          : 'success';
+    const dotTone = isReject
+      ? 't1-hist-danger'
+      : isStage || isRestore || h.aksi === 'Ditetapkan' || h.aksi === 'ACC Ujian'
+        ? 't1-hist-success'
+        : isEdit || isSubmit
+          ? 't1-hist-warn'
+          : 't1-hist-info';
+    const pillLabel = isReject
+      ? 'Ditolak ' + actorLabel
+      : isRevise
+        ? 'Direvisi Mahasiswa'
+        : isRestore
+          ? 'Diterima Kembali & Ditetapkan'
+          : isStage
+            ? 'Perpindahan Tahap'
             : isSubmit
               ? 'Diajukan Mahasiswa'
               : h.aksi === 'Otomatis'
-                ? 'Menunggu Seleksi Prodi'
+                ? 'Rekomendasi Otomatis'
                 : isEdit
-                  ? 'Diubah Admin'
-                  : 'Disahkan Admin';
-        return (
-          <article className="v6-note t1-history-item" key={h.id}>
-            <div className="t1-sub-head">
-              <Pill kind={pillKind}>{pillLabel}</Pill>
-              <small className="t1-inline-small">
-                {dateTimeId(h.created_at)} · oleh {h.oleh}
-              </small>
+                  ? 'Diubah ' + actorLabel
+                  : 'Disahkan ' + actorLabel;
+    return (
+      <article className={'v6-note t1-history-item ' + dotTone} key={h.id}>
+        <div className="t1-sub-head">
+          <Pill kind={pillKind}>{pillLabel}</Pill>
+          <small className="t1-inline-small">
+            {dateTimeId(h.created_at)} · oleh {actorLabel}
+          </small>
+        </div>
+        <div className="t1-history-body">
+          {isReject ? (
+            <div>
+              <b>Catatan:</b> {h.catatan || 'Pengajuan ditolak.'}
             </div>
-            <div className="t1-history-body">
-              {isReject ? (
-                <>
-                  <div className="red-text">
-                    <b>Pengajuan judul ditolak oleh Admin.</b>
-                  </div>
-                  {h.catatan && (
-                    <div>
-                      <b>Alasan penolakan:</b> {h.catatan}
-                    </div>
+          ) : isSubmit || isStage || (isRevise && !h.p1_baru && !h.p2_baru) ? (
+            <div>{h.catatan || 'Tahap pengajuan diperbarui.'}</div>
+          ) : (
+            <>
+              {isRevise && h.catatan && <div>{h.catatan}</div>}
+              <div>
+                <b>Pembimbing 1:</b>{' '}
+                {p1Changed ? (
+                  <>
+                    <span className="t1-old">{h.p1_lama}</span> → <b className="blue-text">{h.p1_baru}</b>
+                  </>
+                ) : (
+                  h.p1_baru
+                )}
+              </div>
+              <div>
+                <b>Pendamping (P2):</b>{' '}
+                {p2Changed ? (
+                  <>
+                    <span className="t1-old">{h.p2_lama}</span> → <b className="blue-text">{h.p2_baru}</b>
+                  </>
+                ) : (
+                  h.p2_baru
+                )}
+              </div>
+              {(h.penguji_baru || h.penguji_lama) && (
+                <div>
+                  <b>Penguji:</b>{' '}
+                  {uChanged ? (
+                    <>
+                      <span className="t1-old">{h.penguji_lama}</span> → <b className="blue-text">{h.penguji_baru}</b>
+                    </>
+                  ) : (
+                    h.penguji_baru || '—'
                   )}
-                </>
-              ) : isSubmit ? (
-                <div>{h.catatan || 'Judul diajukan dan menunggu seleksi Prodi / Kajur.'}</div>
-              ) : (
-                <>
-                  <div>
-                    <b>Pembimbing 1:</b>{' '}
-                    {p1Changed ? (
-                      <>
-                        <span className="t1-old">{h.p1_lama}</span> → <b className="blue-text">{h.p1_baru}</b>
-                      </>
-                    ) : (
-                      h.p1_baru
-                    )}
-                  </div>
-                  <div>
-                    <b>Pendamping (P2):</b>{' '}
-                    {p2Changed ? (
-                      <>
-                        <span className="t1-old">{h.p2_lama}</span> → <b className="blue-text">{h.p2_baru}</b>
-                      </>
-                    ) : (
-                      h.p2_baru
-                    )}
-                  </div>
-                  {(h.penguji_baru || h.penguji_lama) && (
-                    <div>
-                      <b>Penguji:</b>{' '}
-                      {uChanged ? (
-                        <>
-                          <span className="t1-old">{h.penguji_lama}</span> → <b className="blue-text">{h.penguji_baru}</b>
-                        </>
-                      ) : (
-                        h.penguji_baru || '—'
-                      )}
-                    </div>
-                  )}
-                  {h.catatan && <small>Catatan: {h.catatan}</small>}
-                </>
+                </div>
               )}
-            </div>
-          </article>
-        );
-      })}
+              {!isRevise && h.catatan && <small>Catatan: {h.catatan}</small>}
+            </>
+          )}
+        </div>
+      </article>
+    );
+  });
+
+  if (collapsible) {
+    return (
+      <div className={'t1-history-fold' + (open ? ' open' : '')}>
+        <button
+          type="button"
+          className="t1-history-fold-btn"
+          aria-expanded={open}
+          onClick={() => setOpen(o => !o)}
+        >
+          <span className="t1-history-fold-label">
+            <span>Riwayat aktivitas</span>
+            <span className="t1-history-count">{items.length}</span>
+          </span>
+          <svg className="t1-col-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <div className="t1-history-fold-grid" aria-hidden={!open}>
+          <div className="t1-history-fold-inner">
+            <div className="t1-history-fold-body">{list}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="t1-history">
+      <div className="t1-history-title">Riwayat status &amp; penetapan dosen</div>
+      {list}
     </div>
   );
 }
@@ -502,25 +545,55 @@ export function Meter({used, cap}) {
   );
 }
 
+export const TAHAP_PENGAJUAN_STEPS = ['Pengajuan Judul', 'Pengajuan Proposal', 'Sidang Komisi'];
+
+export function TahapPengajuanStrip({stage = 'Pengajuan Judul'}) {
+  const idx = Math.max(0, TAHAP_PENGAJUAN_STEPS.indexOf(stage));
+  return (
+    <div className="t1-stage-bar" aria-label="Tahap pengajuan TA">
+      {TAHAP_PENGAJUAN_STEPS.map((step, i) => {
+        const done = i < idx;
+        const now = i === idx;
+        return (
+          <React.Fragment key={step}>
+            <span className={'t1-stage-step' + (done ? ' done' : now ? ' now' : '')}>
+              <span className="t1-stage-num">{done ? '✓' : i + 1}</span>
+              <span>{step}</span>
+            </span>
+            {i < TAHAP_PENGAJUAN_STEPS.length - 1 && (
+              <span className={'t1-stage-arrow' + (done ? ' done' : '')} aria-hidden="true">→</span>
+            )}
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SuratBadges({item, ui}) {
-  if (!item?.surat_pa_url && !item?.surat_kbk_url) return null;
+  if (!item?.surat_pa_url && !item?.surat_kbk_url && !item?.surat_plagiarisme_url) return null;
   return (
     <div className="t1-doc-links">
       {item.surat_pa_url && (
         <a className="btn soft small" href={item.surat_pa_url} target="_blank" rel="noopener noreferrer">
-          <ui.Icon name="file" /> Dokumen Pengajuan Tugas Akhir
+          <ui.Icon name="file" /> Dokumen Pengajuan Judul Tugas Akhir
         </a>
       )}
       {item.surat_kbk_url && (
         <a className="btn soft small" href={item.surat_kbk_url} target="_blank" rel="noopener noreferrer">
-          <ui.Icon name="file" /> Dokumen Kartu Bimbingan Tugas Akhir
+          <ui.Icon name="file" /> Dokumen Matriks Tugas Akhir
+        </a>
+      )}
+      {item.surat_plagiarisme_url && (
+        <a className="btn soft small" href={item.surat_plagiarisme_url} target="_blank" rel="noopener noreferrer">
+          <ui.Icon name="file" /> Dokumen Kemiripan Judul (Plagiarisme)
         </a>
       )}
     </div>
   );
 }
 
-export function FileDropField({id, label, file, inputRef, onFile, ui}) {
+export function FileDropField({id, label, file, inputRef, onFile, ui, required = false}) {
   const [drag, setDrag] = React.useState(false);
   const ext = file ? (file.name.split('.').pop() || '').toUpperCase() : '';
   const sizeLabel = file
@@ -539,7 +612,7 @@ export function FileDropField({id, label, file, inputRef, onFile, ui}) {
   return (
     <div className="t1-field">
       <label htmlFor={id} className="t1-drop-label">
-        {label} <span className="red-text">*</span>
+        {label} {required ? <span className="red-text">*</span> : <span className="muted">(opsional)</span>}
       </label>
       <div
         className={'t1-dropzone' + (drag ? ' is-drag' : '') + (file ? ' has-file' : '')}
@@ -556,7 +629,7 @@ export function FileDropField({id, label, file, inputRef, onFile, ui}) {
           ref={inputRef}
           className="t1-drop-input"
           type="file"
-          required={!file}
+          required={required && !file}
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={e => onFile(e.target.files?.[0] || null)}
         />
@@ -612,7 +685,7 @@ export function FileDropField({id, label, file, inputRef, onFile, ui}) {
 function usePopoverMenu(onSelect) {
   const [open, setOpen] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
-  const [pos, setPos] = React.useState({top: 0, left: 0, originX: 24, minWidth: 200});
+  const [pos, setPos] = React.useState({top: 0, bottom: null, left: 0, originX: 24, minWidth: 200, maxHeight: 320, flipUp: false});
   const btnRef = React.useRef(null);
   const menuRef = React.useRef(null);
   const closeTimerRef = React.useRef(0);
@@ -643,15 +716,16 @@ function usePopoverMenu(onSelect) {
     window.clearTimeout(closeTimerRef.current);
     const r = btnRef.current?.getBoundingClientRect();
     if (r) {
-      const w = Math.max(estWidth, Math.round(r.width));
+      const w = Math.min(window.innerWidth - 24, Math.max(estWidth, Math.round(r.width)));
       const left = Math.max(12, Math.min(r.left, window.innerWidth - w - 12));
-      const spaceBelow = window.innerHeight - r.bottom;
-      const top =
-        spaceBelow < 220 && r.top > 220
-          ? Math.max(12, r.top - 210)
-          : Math.min(r.bottom + 6, Math.max(12, window.innerHeight - 240));
+      const spaceBelow = window.innerHeight - r.bottom - 12;
+      const spaceAbove = r.top - 12;
+      const flipUp = spaceBelow < 230 && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(160, Math.min(340, Math.floor((flipUp ? spaceAbove : spaceBelow) - 8)));
+      const top = flipUp ? null : Math.max(12, r.bottom + 6);
+      const bottom = flipUp ? Math.max(12, window.innerHeight - r.top + 6) : null;
       const originX = Math.max(16, Math.min(w - 16, Math.round(r.left - left + r.width / 2)));
-      setPos({top, left, originX, minWidth: w});
+      setPos({top, bottom, left, originX, minWidth: w, maxHeight, flipUp});
     }
     setMounted(true);
     setOpen(true);
@@ -691,49 +765,134 @@ function usePopoverMenu(onSelect) {
   return {open, mounted, pos, btnRef, menuRef, toggleOpen, pick};
 }
 
-export function StyledSelect({value, options, onChange, disabled = false, ariaLabel, menuTitle = 'Pilih opsi', dotColors = {}}) {
-  const {open, mounted, pos, btnRef, menuRef, toggleOpen, pick} = usePopoverMenu(onChange);
-  const dot = dotColors[value];
+export function StyledSelect({
+  value,
+  options,
+  onChange,
+  disabled = false,
+  ariaLabel,
+  menuTitle = 'Pilih opsi',
+  dotColors = {},
+  variant = 'compact',
+  placeholder = 'Pilih opsi',
+  searchable = false,
+  searchPlaceholder = 'Cari opsi…',
+  wide = false,
+}) {
+  const [query, setQuery] = React.useState('');
+  const searchRef = React.useRef(null);
+  const {open, mounted, pos, btnRef, menuRef, toggleOpen, pick} = usePopoverMenu(v => {
+    setQuery('');
+    onChange(v);
+  });
 
-  const menu = mounted && typeof document !== 'undefined'
-    ? createPortal(
-        <div
-          ref={menuRef}
-          className={'t1-col-menu t1-select-menu ' + (open ? 'is-open' : 'is-closing')}
-          style={{
-            top: pos.top + 'px',
-            left: pos.left + 'px',
-            minWidth: pos.minWidth + 'px',
-            transformOrigin: pos.originX + 'px top',
-          }}
-          role="listbox"
-          aria-label={ariaLabel}
-        >
-          <div className="t1-col-menu-head">{menuTitle}</div>
-          {options.map(opt => {
-            const active = value === opt;
-            const c = dotColors[opt];
-            return (
-              <button
-                key={opt}
-                type="button"
-                role="option"
-                aria-selected={active}
-                className={'t1-col-opt' + (active ? ' active' : '') + (opt === 'Wisuda' ? ' is-wisuda' : '')}
-                onClick={() => pick(opt)}
-              >
-                <span className="t1-select-opt-label">
-                  {c && <span className="t1-select-dot" style={{background: c}} aria-hidden="true" />}
-                  <span>{opt}</span>
-                </span>
-                {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
-              </button>
-            );
-          })}
-        </div>,
-        document.body
-      )
-    : null;
+  const normalized = React.useMemo(
+    () =>
+      (options || []).map(opt =>
+        opt && typeof opt === 'object' ? {value: String(opt.value ?? ''), label: String(opt.label ?? opt.value ?? '')} : {value: String(opt), label: String(opt)}
+      ),
+    [options]
+  );
+
+  const curVal = String(value ?? '');
+  const selectedItem = normalized.find(o => o.value === curVal);
+  const displayLabel = selectedItem ? selectedItem.label : curVal || placeholder;
+  const isEmptySelection = !curVal;
+  const dot = dotColors[curVal];
+  const showSearch = searchable || normalized.length > 8;
+
+  React.useEffect(() => {
+    if (!open) {
+      setQuery('');
+      return;
+    }
+    if (showSearch) {
+      const id = window.setTimeout(() => searchRef.current?.focus(), 35);
+      return () => window.clearTimeout(id);
+    }
+  }, [open, showSearch]);
+
+  const ql = query.trim().toLowerCase();
+  const visibleOpts = ql ? normalized.filter(o => o.label.toLowerCase().includes(ql) || o.value.toLowerCase().includes(ql)) : normalized;
+
+  const menuStyle = {
+    left: pos.left + 'px',
+    minWidth: pos.minWidth + 'px',
+    maxHeight: pos.maxHeight + 'px',
+    transformOrigin: pos.originX + 'px ' + (pos.flipUp ? 'bottom' : 'top'),
+  };
+  if (pos.flipUp && pos.bottom != null) {
+    menuStyle.bottom = pos.bottom + 'px';
+  } else {
+    menuStyle.top = (pos.top ?? 0) + 'px';
+  }
+
+  const menu =
+    mounted && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={menuRef}
+            className={
+              't1-col-menu t1-select-menu ' +
+              (open ? 'is-open' : 'is-closing') +
+              (pos.flipUp ? ' flip-up' : '') +
+              (wide || variant === 'form' ? ' is-wide' : '')
+            }
+            style={menuStyle}
+            role="listbox"
+            aria-label={ariaLabel}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="t1-col-menu-head">{menuTitle}</div>
+            {showSearch && (
+              <div className="t1-select-search">
+                <input
+                  ref={searchRef}
+                  type="text"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder={searchPlaceholder}
+                  aria-label={'Cari ' + (ariaLabel || menuTitle)}
+                />
+              </div>
+            )}
+            <div className="t1-select-list">
+              {visibleOpts.length === 0 ? (
+                <div className="t1-select-empty">Tidak ditemukan</div>
+              ) : (
+                visibleOpts.map(opt => {
+                  const active = curVal === opt.value;
+                  const c = dotColors[opt.value];
+                  return (
+                    <button
+                      key={opt.value === '' ? '__empty__' : opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={'t1-col-opt' + (active ? ' active' : '') + (opt.value === 'Wisuda' ? ' is-wisuda' : '')}
+                      onClick={() => pick(opt.value)}
+                    >
+                      <span className="t1-select-opt-label">
+                        {c && <span className="t1-select-dot" style={{background: c}} aria-hidden="true" />}
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  const btnCls =
+    't1-select-btn' +
+    (variant === 'form' ? ' t1-select-form' : variant === 'filter' ? ' t1-select-filter' : '') +
+    (open ? ' open' : '') +
+    (curVal === 'Wisuda' ? ' is-wisuda' : '') +
+    (variant === 'filter' && !isEmptySelection ? ' is-filtered' : '');
 
   return (
     <>
@@ -745,14 +904,17 @@ export function StyledSelect({value, options, onChange, disabled = false, ariaLa
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={disabled}
-        className={'t1-select-btn' + (open ? ' open' : '') + (value === 'Wisuda' ? ' is-wisuda' : '')}
-        onClick={() => !disabled && toggleOpen(192)}
+        className={btnCls}
+        onClick={e => {
+          e.preventDefault();
+          if (!disabled) toggleOpen(variant === 'compact' ? 192 : 240);
+        }}
       >
-        <span className="t1-select-opt-label">
+        <span className={'t1-select-opt-label' + (variant === 'form' && isEmptySelection ? ' is-placeholder' : '')}>
           {dot && <span className="t1-select-dot" style={{background: dot}} aria-hidden="true" />}
-          <span>{value}</span>
+          <span title={displayLabel}>{displayLabel}</span>
         </span>
-        <svg className="t1-col-caret" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg className="t1-col-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="6 9 12 15 18 9" />
         </svg>
       </button>
@@ -768,49 +930,62 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
   const matched = options.find(o => (Array.isArray(o) ? o[0] : o) === value);
   const badge = activeText || (matched ? (Array.isArray(matched) ? matched[1] : matched) : value);
 
+  const menuStyle = {
+    left: pos.left + 'px',
+    maxHeight: pos.maxHeight + 'px',
+    transformOrigin: pos.originX + 'px ' + (pos.flipUp ? 'bottom' : 'top'),
+  };
+  if (pos.flipUp && pos.bottom != null) {
+    menuStyle.bottom = pos.bottom + 'px';
+  } else {
+    menuStyle.top = (pos.top ?? 0) + 'px';
+  }
+
   const menu = mounted && typeof document !== 'undefined'
     ? createPortal(
         <div
           ref={menuRef}
-          className={'t1-col-menu ' + (open ? 'is-open' : 'is-closing')}
-          style={{top: pos.top + 'px', left: pos.left + 'px', transformOrigin: pos.originX + 'px top'}}
+          className={'t1-col-menu ' + (open ? 'is-open' : 'is-closing') + (pos.flipUp ? ' flip-up' : '')}
+          style={menuStyle}
           role="listbox"
           aria-label={'Filter ' + label}
         >
           <div className="t1-col-menu-head">Filter {label}</div>
-          <button
-            type="button"
-            role="option"
-            aria-selected={!hasValue}
-            className={'t1-col-opt' + (!hasValue ? ' active' : '')}
-            onClick={() => pick('')}
-          >
-            <span>{allLabel}</span>
-            {!hasValue && <span className="t1-col-check" aria-hidden="true">✓</span>}
-          </button>
-          <div className="t1-col-sep" />
-          {options.map(opt => {
-            const val = Array.isArray(opt) ? opt[0] : opt;
-            const txt = Array.isArray(opt) ? opt[1] : opt;
-            const count = Array.isArray(opt) ? opt[2] : undefined;
-            const active = value === val;
-            return (
-              <button
-                key={val}
-                type="button"
-                role="option"
-                aria-selected={active}
-                className={'t1-col-opt' + (active ? ' active' : '')}
-                onClick={() => pick(val)}
-              >
-                <span>{txt}</span>
-                <span className="t1-col-opt-meta">
-                  {count !== undefined && <span className="t1-col-opt-cnt">{count}</span>}
-                  {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
-                </span>
-              </button>
-            );
-          })}
+          <div className="t1-select-list">
+            <button
+              type="button"
+              role="option"
+              aria-selected={!hasValue}
+              className={'t1-col-opt' + (!hasValue ? ' active' : '')}
+              onClick={() => pick('')}
+            >
+              <span>{allLabel}</span>
+              {!hasValue && <span className="t1-col-check" aria-hidden="true">✓</span>}
+            </button>
+            <div className="t1-col-sep" />
+            {options.map(opt => {
+              const val = Array.isArray(opt) ? opt[0] : opt;
+              const txt = Array.isArray(opt) ? opt[1] : opt;
+              const count = Array.isArray(opt) ? opt[2] : undefined;
+              const active = value === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={'t1-col-opt' + (active ? ' active' : '')}
+                  onClick={() => pick(val)}
+                >
+                  <span>{txt}</span>
+                  <span className="t1-col-opt-meta">
+                    {count !== undefined && <span className="t1-col-opt-cnt">{count}</span>}
+                    {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>,
         document.body
       )

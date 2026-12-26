@@ -152,7 +152,7 @@ def _export_normalized_csvs(csv_dir: Path, data_dict: dict, milp_dict: dict) -> 
                 lulus_awal=p["Lulus"],
                 kapasitas_p1=8,
                 kapasitas_p2=8,
-                kapasitas_penguji=12,
+                kapasitas_penguji=UNIFORM_CAPACITY["Penguji"],
                 kata_kunci=p["Kata"],
             )
             for p in data_dict["profiles"]

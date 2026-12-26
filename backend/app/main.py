@@ -114,18 +114,35 @@ def render(req: Request, template: str = "page.html", **ctx):
         "title": "Masuk",
         "query": {},
         "display_name": u["ref"] if u else "",
+        "avatar_url": None,
+        "has_photo": False,
         "selected": "dosen",
         "error": None,
     }
-    if u and u["role"] == "mahasiswa":
+    if u:
         with connect() as c:
-            own = owned(c, u, u["ref"])
-            base["display_name"] = own["nama_mahasiswa"]
-            base["nav"] = [
-                n
-                for n in NAV[u["role"]]
-                if n[0] != "pa" or (own["status_mahasiswa"] == "aktif" and not own["pembimbing_akademik"])
-            ]
+            c.execute(
+                "CREATE TABLE IF NOT EXISTS user_photos("
+                "uid INTEGER PRIMARY KEY REFERENCES users(id),"
+                "photo BLOB NOT NULL,photo_type TEXT NOT NULL,updated_at TEXT NOT NULL)"
+            )
+            up = c.execute("SELECT updated_at FROM user_photos WHERE uid=?", (u["id"],)).fetchone()
+            if up:
+                base["avatar_url"] = f"/account-photo/{u['id']}?v={up['updated_at']}"
+                base["has_photo"] = True
+            if u["role"] == "mahasiswa":
+                own = owned(c, u, u["ref"])
+                base["display_name"] = own["nama_mahasiswa"]
+                base["nav"] = [
+                    n
+                    for n in NAV[u["role"]]
+                    if n[0] != "pa" or (own["status_mahasiswa"] == "aktif" and not own["pembimbing_akademik"])
+                ]
+                if not base["has_photo"]:
+                    pr = c.execute("SELECT photo_type FROM profiles WHERE nim=? AND photo IS NOT NULL", (u["ref"],)).fetchone()
+                    if pr and pr["photo_type"]:
+                        base["avatar_url"] = f"/profile-file/{u['ref']}/photo"
+                        base["has_photo"] = True
     if u and u["role"] == "kajur":
         base["display_name"] = "Rizal Adi Saputra, S.T., M.Kom."
     context = base | ctx

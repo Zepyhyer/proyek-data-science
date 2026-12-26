@@ -187,12 +187,14 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         chk_row = next(x for x in admin.get('/api/prestasi-detail').json()['topic3_prestasi']['rows'] if x['id'] == row['id'])
         assert chk_row['status_verifikasi'] == 'Terverifikasi Admin Prodi'
 
-        # 8c. TA submission (Opsi 1 two-stage SOP + required PDF/DOCX uploads):
-        # 1) Reject JSON without required PDF/DOCX; valid PDF+DOCX submit -> status='Menunggu' with empty P1/P2/Penguji & similarity recorded; duplicate rejected.
+        # 8c. TA submission (Opsi 1 two-stage SOP + optional PDF/DOCX uploads):
+        # 1) Allow JSON submit without files -> cancel; valid PDF+DOCX submit -> status='Menunggu' with empty P1/P2/Penguji & similarity recorded; duplicate rejected.
         # 2) Admin selects P1+P2 using /api/topik1/rekomendasi -> status='Ditetapkan' (still NOT in exam_candidates because Penguji empty).
         # 3) Pembimbing (Kajur here as P1/P2) gives ACC Layak Ujian.
         # 4) Admin assigns Penguji -> enters exam_candidates for Friday scheduling!
-        assert st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Judul Tanpa Berkas', 'abstrak': '', 'kbk': 'KCV'}).status_code == 400
+        r_no_file = st.post('/api/topik1/pengajuan', headers={'x-csrf-token': sc}, json={'judul': 'Judul Tanpa Berkas', 'abstrak': '', 'kbk': 'KCV'})
+        assert r_no_file.status_code == 200 and not r_no_file.json()['item'].get('has_surat_pa')
+        assert st.post(f"/api/topik1/pengajuan/{r_no_file.json()['item']['id']}/batal", headers={'x-csrf-token': sc}, json={}).status_code == 200
         import io as _io, zipfile as _zf
         _pdf = b'%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n'
         _buf = _io.BytesIO()
@@ -211,7 +213,7 @@ with TestClient(app.app, base_url='http://localhost') as anon, \
         )
         assert r_ta.status_code == 200
         ta_item = r_ta.json()['item']
-        assert ta_item['status'] == 'Menunggu' and not ta_item['p1_key'] and not ta_item['p2_key'] and not ta_item['penguji_keys_list']
+        assert ta_item['status'] == 'Otomatis' and ta_item['p1_key'] and ta_item['p2_key'] and ta_item['p1_key'] != ta_item['p2_key'] and not ta_item['penguji_keys_list']
         assert ta_item.get('has_surat_pa') and ta_item.get('has_surat_kbk')
         assert ta_item.get('kemiripan_skor') is not None
         assert st.get(ta_item['surat_pa_url']).status_code == 200

@@ -43,7 +43,6 @@ import {
   Semester,
   Notes,
   NoteForm,
-  TopicCards,
   Alerts,
   ActionFocus,
   CohortReportTable,
@@ -340,7 +339,6 @@ function Pages({ app, d }) {
   return (
     <>
       {banner}
-      {['dashboard', 'profil', 'peringatan', 'notifikasi'].includes(p) && <TopicCards d={d} />}
       {body || <Card title="Halaman tidak tersedia" />}
     </>
   );
@@ -643,7 +641,17 @@ class App extends React.Component {
                 </a>
                 <MotionToggle app={this} compact />
                 <a className="v7-profile-link" href="/pengaturan" title={'Profil & Pengaturan Akun (' + roleShort + ')'}>
-                  <span className="v7-avatar">{(d.display_name || roleShort).charAt(0).toUpperCase()}</span>
+                  <span className="v7-avatar">
+                    {d.avatar_url ? (
+                      <img
+                        src={d.avatar_url}
+                        alt={d.display_name || roleShort}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
+                      />
+                    ) : (
+                      (d.display_name || roleShort).charAt(0).toUpperCase()
+                    )}
+                  </span>
                   <span className="profile-name">{d.display_name}<small>{roleShort}</small></span>
                 </a>
               </div>

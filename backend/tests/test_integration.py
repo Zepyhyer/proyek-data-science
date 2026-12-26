@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v72-check-') as tmp:
         # Profile uploads
         picture=io.BytesIO();Image.new('RGB',(32,32),'navy').save(picture,'PNG')
         check(post(m,'/profil',{'phone':'08123','email':'demo@example.invalid','bio':'Profil uji'},files={'photo':('foto.png',picture.getvalue(),'image/png')}).status_code==303,'Mahasiswa unggah foto dan perbarui biodata')
-        check(m.get('/profile-file/'+nim+'/photo').headers['content-type']=='image/jpeg','Foto disanitasi menjadi JPEG')
+        check(m.get('/profile-file/'+nim+'/photo').headers['content-type']=='image/webp','Foto disanitasi menjadi WebP')
         from reportlab.pdfgen import canvas
         doc=io.BytesIO();can=canvas.Canvas(doc);can.drawString(80,700,'Profil uji');can.save()
         check(post(m,'/profil',{'phone':'08123','email':'demo@example.invalid','bio':'Profil uji'},files={'document':('profil.pdf',doc.getvalue(),'application/pdf')}).status_code==303,'Mahasiswa dapat mengunggah dokumen profil PDF')

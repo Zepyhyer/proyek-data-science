@@ -8,7 +8,15 @@ export function Topic4Pages({ d }) {
   const role = d.u?.role || '';
   const page =
     d.page === 'tren-topik' ? <T4TrenPage /> :
-    d.page === 'cek-kemiripan' ? <T4KemiripanPage initialTitle={d.query?.judul||""} csrf={d.csrf} role={role}/> :
+    d.page === 'cek-kemiripan' ? (
+      <T4KemiripanPage
+        initialTitle={d.query?.judul || ''}
+        csrf={d.csrf}
+        role={role}
+        user={d.u}
+        displayName={d.display_name}
+      />
+    ) :
     d.page === 'keselarasan-roadmap' ? <T4RoadmapPage role={role}/> :
     d.page === 'dosen-penguji' ? <T4DosenPage /> :
     d.page === 'arsip-ta' ? <T4ArsipPage /> : null;

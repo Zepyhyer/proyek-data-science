@@ -5,23 +5,93 @@ import { Card, Form, MotionToggle, Paging, Select, Table } from '../../component
 const EdomModelAuditView = React.lazy(() => import('../edom/index.jsx').then(m => ({ default: m.EdomModelAuditView })));
 
 export function Password({ app, d }) {
+  const [preview, setPreview] = React.useState('');
+  const [pickedName, setPickedName] = React.useState('');
+  const initials = String(d.display_name || d.u?.role || '?')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(w => w[0])
+    .join('')
+    .toUpperCase();
+  const photoSrc = preview || d.avatar_url || '';
+
+  function onPickPhoto(e) {
+    const f = e.target.files?.[0];
+    setPickedName(f ? f.name : '');
+    if (!f) {
+      setPreview('');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setPreview(typeof reader.result === 'string' ? reader.result : '');
+    reader.readAsDataURL(f);
+  }
+
   return (
     <div className="two-col wide">
-      <Card title="Informasi Akun &amp; Preferensi">
-        <div className="v6-profile" style={{ marginBottom: 14 }}>
-          <div><small>Nama Tampilan</small><b>{d.display_name}</b></div>
-          <div><small>Peran Akun</small><b>{ROLE[d.u.role]}</b></div>
-          <div><small>ID Login</small><b>{d.u.login}</b></div>
-          <div><small>Referensi</small><b>{d.u.ref}</b></div>
-        </div>
-        <div className="inline-form">
-          {d.u.role === 'mahasiswa' && <a className="btn soft small" href="/profil">Profil Saya →</a>}
-          {d.u.role === 'mahasiswa' && d.s?.Dosen_PA && <a className="btn soft small" href="/pa">Kelola / Pindah PA →</a>}
-          {d.u.role === 'dosen' && <a className="btn soft small" href="/ta-beban">Profil &amp; Kuota Dosen →</a>}
-          <a className="btn soft small" href="/panduan">Informasi Sistem →</a>
-        </div>
-        <div style={{ marginTop: 14 }}><MotionToggle app={app} /></div>
-      </Card>
+      <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+        <Card title="Informasi Akun &amp; Preferensi">
+          <div className="v6-profile" style={{ marginBottom: 14 }}>
+            <div><small>Nama Tampilan</small><b>{d.display_name}</b></div>
+            <div><small>Peran Akun</small><b>{ROLE[d.u.role]}</b></div>
+            <div><small>ID Login</small><b>{d.u.login}</b></div>
+            <div><small>Referensi</small><b>{d.u.ref}</b></div>
+          </div>
+          <div className="inline-form">
+            {d.u.role === 'mahasiswa' && <a className="btn soft small" href="/profil">Profil Saya →</a>}
+            {d.u.role === 'mahasiswa' && d.s?.Dosen_PA && <a className="btn soft small" href="/pa">Kelola / Pindah PA →</a>}
+            {d.u.role === 'dosen' && <a className="btn soft small" href="/ta-beban">Profil &amp; Kuota Dosen →</a>}
+            <a className="btn soft small" href="/panduan">Informasi Sistem →</a>
+          </div>
+          <div style={{ marginTop: 14 }}><MotionToggle app={app} /></div>
+        </Card>
+
+        {['mahasiswa', 'dosen'].includes(d.u.role) && (
+          <Card
+            title="Foto Profil Akun"
+            sub="Unggah foto WebP (disarankan), PNG, atau JPG maks. 3 MB — otomatis dikompres ke WebP agar ringan."
+          >
+            <Form app={app} d={d} action="/account/photo" cls="form-stack">
+              <div className="t1-photo-upload-row">
+                <div className="t1-photo-thumb">
+                  {photoSrc ? (
+                    <img src={photoSrc} alt={'Foto profil ' + d.display_name} />
+                  ) : (
+                    <span>{initials}</span>
+                  )}
+                </div>
+                <label style={{ flex: 1, minWidth: 0 }}>
+                  Pilih berkas foto profil
+                  <small className="muted">
+                    Pasfoto formal 3 × 4 cm. Format WebP/PNG/JPG (maks. 3 MB).
+                    {pickedName ? ' · Dipilih: ' + pickedName : ''}
+                  </small>
+                  <input name="photo" type="file" required accept="image/webp,image/png,image/jpeg" onChange={onPickPhoto} />
+                </label>
+              </div>
+              <div className="inline-form">
+                <button className="btn primary">Simpan Foto Profil</button>
+              </div>
+            </Form>
+            {d.has_photo && (
+              <div style={{ marginTop: 10 }}>
+                <Form
+                  app={app}
+                  d={d}
+                  action="/account/photo/delete"
+                  confirm="Hapus foto profil Anda saat ini?"
+                  confirmTitle="Hapus Foto Profil"
+                  confirmLabel="Ya, Hapus"
+                >
+                  <button className="btn soft small">Hapus Foto Profil</button>
+                </Form>
+              </div>
+            )}
+          </Card>
+        )}
+      </div>
+
       <Card title="Ubah Kata Sandi">
         <Form app={app} d={d} action="/password" cls="form-stack">
           {[
@@ -216,7 +286,7 @@ export function AuditMetodologiPage({ d }) {
           <div className="v75-risk-grid" style={{ marginTop: 12 }}>
             <div><small>Pencocokan Pembimbing</small><b>TF-IDF + BM25 + Reciprocal Rank Fusion (RRF)</b></div>
             <div><small>Penjadwalan Ujian Jumat</small><b>SciPy HiGHS MILP (3 sesi × 4 ruangan)</b></div>
-            <div><small>Batas Beban Dosen</small><b>8 P1 · 8 P2 · 12 Penguji (Soft Limit)</b></div>
+            <div><small>Batas Beban Dosen</small><b>8 P1 · 8 P2 · 8 Penguji (Soft Limit)</b></div>
           </div>
         </Card>
       )}

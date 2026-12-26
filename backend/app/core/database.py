@@ -134,6 +134,7 @@ def init():
         CREATE TABLE IF NOT EXISTS login_aliases(role TEXT NOT NULL,alias TEXT NOT NULL,user_id INTEGER NOT NULL REFERENCES users(id),PRIMARY KEY(role,alias));
         CREATE UNIQUE INDEX IF NOT EXISTS idx_login_alias_case ON login_aliases(role,lower(alias));
         CREATE TABLE IF NOT EXISTS profiles(nim TEXT PRIMARY KEY REFERENCES students(nim),phone TEXT,email TEXT,bio TEXT,photo BLOB,photo_type TEXT,document BLOB);
+        CREATE TABLE IF NOT EXISTS user_photos(uid INTEGER PRIMARY KEY REFERENCES users(id),photo BLOB NOT NULL,photo_type TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mentoring(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL,start_at TEXT NOT NULL,end_at TEXT NOT NULL,topic TEXT NOT NULL,state TEXT NOT NULL,request_at TEXT NOT NULL,response TEXT,completed_at TEXT,completed_date TEXT);
         CREATE TABLE IF NOT EXISTS mentoring_demo(id TEXT PRIMARY KEY REFERENCES mentoring(id));
         CREATE TABLE IF NOT EXISTS confirmations(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),cycle INTEGER NOT NULL,session_ids TEXT NOT NULL,advisor TEXT,state TEXT NOT NULL,created TEXT NOT NULL,decided TEXT,decision_by TEXT,note TEXT,UNIQUE(nim,cycle));

@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='uho-v74-react-') as tmp:
         d=get(m,'/prediksi');check(d['s']['prediction']['lama_studi_perkiraan_bulan'] is not None,'Student duration')
         photo=BytesIO();Image.new('RGB',(12,12),'blue').save(photo,'PNG')
         r=post(m,'/profil',{'phone':'0812345678','email':'uji@example.test','bio':'Uji React'},files={'photo':('avatar.png',photo.getvalue(),'image/png')})
-        check(r.status_code==200 and r.json()['profile']['photo_type']=='image/jpeg','React multipart profile')
+        check(r.status_code==200 and r.json()['profile']['photo_type']=='image/webp','React multipart profile')
         payloads.append({'path':'/profil','d':r.json()})
         check(m.get('/profile-file/'+nim+'/photo').status_code==200,'Photo served with authorization')
         # Mutations run through the same JSON API and redirects used by React.

@@ -71,7 +71,7 @@ export function Topic1Pages({app, d, ui}) {
     p === 'ta-beranda' ? (
       <BerandaTA ui={ui} rawRole={rawRole} />
     ) : p === 'ta-status' ? (
-      <StatusSaya ui={ui} />
+      <StatusSaya app={app} d={d} ui={ui} />
     ) : p === 'ta-pengajuan' ? (
       <PengajuanJudul app={app} d={d} ui={ui} />
     ) : p === 'ta-tugas-akhir' ? (

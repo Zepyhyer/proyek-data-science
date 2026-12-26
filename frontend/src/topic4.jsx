@@ -644,8 +644,16 @@ function T4DosenPage() {
             `${d.frekuensi_menguji}x`,
             `${d.jumlah_publikasi} pub`,
             <div style={{ display: 'flex', gap: '4px' }}>
-              <a className="btn soft small" href={d.google_scholar_url} target="_blank" rel="noreferrer">Scholar</a>
-              <a className="btn soft small" href={d.sinta_url} target="_blank" rel="noreferrer">SINTA</a>
+              {d.google_scholar_url ? (
+                <a className="btn soft small" href={d.google_scholar_url} target="_blank" rel="noreferrer">Scholar</a>
+              ) : (
+                <span className="btn soft small" style={{ opacity: 0.5, cursor: 'default' }} title="Profil Google Scholar belum terdata">Scholar —</span>
+              )}
+              {d.sinta_url ? (
+                <a className="btn soft small" href={d.sinta_url} target="_blank" rel="noreferrer">SINTA</a>
+              ) : (
+                <span className="btn soft small" style={{ opacity: 0.5, cursor: 'default' }} title="Profil SINTA belum terdata">SINTA —</span>
+              )}
             </div>,
           ])}
         />

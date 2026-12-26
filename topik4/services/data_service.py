@@ -32,6 +32,7 @@ from ..utils.text_utils import (
     normalize_lecturer_key,
     pecah_judul,
     safe_read_table,
+    sanitize_profile_url,
     split_person_list,
 )
 
@@ -291,6 +292,9 @@ class DataRepository:
                 key = normalize_lecturer_key(nm)
                 nip = clean_nip(r.get("nip"))
                 vp = VERIFIED_PROFILES.get(key, {})
+                csv_sinta_id = _clean_str(r.get("sinta_id")) or vp.get("sinta_id")
+                csv_scholar_url = _clean_str(r.get("google_scholar_url"))
+                csv_sinta_url = _clean_str(r.get("sinta_url"))
                 dosen_map[key] = {
                     "nip": nip,
                     "nama_key": key,
@@ -307,9 +311,9 @@ class DataRepository:
                     "tahun_menguji_min": None,
                     "tahun_menguji_max": None,
                     "jumlah_publikasi": 0,
-                    "sinta_id": vp.get("sinta_id"),
-                    "google_scholar_url": build_scholar_search_url(nm),
-                    "sinta_url": build_sinta_search_url(nm),
+                    "sinta_id": csv_sinta_id,
+                    "google_scholar_url": build_scholar_search_url(nm, csv_scholar_url),
+                    "sinta_url": build_sinta_search_url(nm, csv_sinta_id, csv_sinta_url),
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
                 }
 
@@ -924,6 +928,9 @@ class DataRepository:
             y_min = int(r["tahun_menguji_min"]) if pd.notna(r.get("tahun_menguji_min")) else None
             y_max = int(r["tahun_menguji_max"]) if pd.notna(r.get("tahun_menguji_max")) else None
             rentang = f"{y_min}-{y_max}" if (y_min and y_max and y_min != y_max) else (str(y_min) if y_min else "Belum tercatat")
+            s_id = _clean_str(r.get("sinta_id"))
+            scholar_u = sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"])
+            sinta_u = sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], s_id)
             items.append({
                 "nip": _clean_str(r.get("nip")),
                 "nama_key": r["nama_key"],
@@ -939,9 +946,9 @@ class DataRepository:
                 "frekuensi_membimbing": int(r.get("frekuensi_membimbing") or 0),
                 "rentang_tahun_menguji": rentang,
                 "jumlah_publikasi": int(r.get("jumlah_publikasi") or 0),
-                "sinta_id": _clean_str(r.get("sinta_id")),
-                "google_scholar_url": r.get("google_scholar_url"),
-                "sinta_url": r.get("sinta_url"),
+                "sinta_id": s_id,
+                "google_scholar_url": scholar_u,
+                "sinta_url": sinta_u,
                 "catatan_verifikasi": _clean_str(r.get("catatan_verifikasi")),
             })
 
@@ -1006,8 +1013,8 @@ class DataRepository:
                 "frekuensi_membimbing": int(r.get("frekuensi_membimbing") or 0),
                 "jumlah_publikasi": len(pubs),
                 "sinta_id": _clean_str(r.get("sinta_id")),
-                "google_scholar_url": r.get("google_scholar_url"),
-                "sinta_url": r.get("sinta_url"),
+                "google_scholar_url": sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"]),
+                "sinta_url": sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], _clean_str(r.get("sinta_id"))),
                 "catatan_verifikasi": _clean_str(r.get("catatan_verifikasi")),
             },
             "tema_roadmap_selaras": aligned_themes,

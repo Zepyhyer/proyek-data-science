@@ -221,6 +221,14 @@ def normalisasi_sinonim(t: str) -> str:
     return re.sub(r"\b(\w+)(?:\s+\1\b)+", r"\1", t)
 
 
+def bersih_judul_kemiripan(judul: str) -> str:
+    """Bersihkan judul untuk perbandingan kemiripan utama: hapus lokasi, studi kasus, dan kata baku."""
+    t = bersih_dasar(judul)
+    t = normalisasi_sinonim(t)
+    t = _hapus_baku(t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def _hapus_baku(t: str) -> str:
     t = _POLA_BAKU.sub(" ", t)
     tok = t.split()

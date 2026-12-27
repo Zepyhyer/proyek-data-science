@@ -240,10 +240,10 @@ def run():
             tok_m = invites_m[0]["token"]
             assert invites_m[0]["form_mode"] == "minat"
 
-            pub_m = c_pub.get(f"/api/maba-form?token={tok_m}").json()
+            pub_m = c_pub.get(f"/api/isi-minat?token={tok_m}").json()
             assert pub_m["invite"]["form_mode"] == "minat"
             r_pm = c_pub.post(
-                "/api/maba-form/submit",
+                "/api/isi-minat/submit",
                 data={
                     "csrf": pub_m["csrf"],
                     "token": tok_m,
@@ -294,10 +294,10 @@ def run():
             tok_p = invites_p[0]["token"]
             assert invites_p[0]["form_mode"] == "prestasi"
 
-            pub_p = c_pub.get(f"/api/maba-form?token={tok_p}").json()
+            pub_p = c_pub.get(f"/api/lapor-prestasi?token={tok_p}").json()
             assert pub_p["invite"]["form_mode"] == "prestasi"
             r_pp = c_pub.post(
-                "/api/maba-form/prestasi/submit",
+                "/api/lapor-prestasi/submit",
                 data={
                     "csrf": pub_p["csrf"],
                     "token": tok_p,

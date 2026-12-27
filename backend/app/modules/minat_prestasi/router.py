@@ -173,6 +173,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             "link_bukti": link_bukti,
         }
 
+    @router.get("/isi-minat")
+    @router.get("/lapor-prestasi")
     @router.get("/maba-form")
     def invite_login(req: Request):
         token = (req.query_params.get("token") or "").strip()
@@ -204,7 +206,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 notice = (
                     "Mode Pratinjau Dosen PA: mahasiswa dapat langsung mengisi formulir ini tanpa login."
                     if u["role"] == "dosen"
-                    else "Mode Pratinjau Admin/Kajur: tautan aktif dan dapat langsung diisi mahasiswa tanpa login. Buka di jendela Incognito/Private bila ingin mencoba pengisian sebagai Maba."
+                    else "Mode Pratinjau Admin/Kajur: tautan aktif dan dapat langsung diisi mahasiswa tanpa login. Untuk mencoba mengisi sebagai responden, buka tautan ini di jendela Incognito/Private."
                 )
                 return render(
                     req,
@@ -246,11 +248,12 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             maba_prestasi_result=maba_prestasi_result,
         )
 
+    @router.post("/isi-minat/submit")
     @router.post("/maba-form/submit")
     async def maba_form_submit(req: Request):
         u = user(req)
         if u and u["role"] in ("admin", "kajur", "dosen"):
-            raise HTTPException(400, "Sesi staf aktif. Gunakan jendela Incognito/Private untuk menguji kirim formulir Maba.")
+            raise HTTPException(400, "Sesi staf aktif. Gunakan jendela Incognito/Private untuk menguji kirim formulir sebagai mahasiswa.")
         f = await form(req)
         token = str(f.get("token", "")).strip()
         nim = str(f.get("nim", "")).strip().upper()
@@ -340,13 +343,14 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             "recommendations": recs,
         }
         flash(req, f"Terima kasih, {final_name}! Minat & bakat Anda berhasil disimpan.")
-        return redirect(f"/maba-form?token={token}")
+        return redirect(f"/isi-minat?token={token}")
 
+    @router.post("/lapor-prestasi/submit")
     @router.post("/maba-form/prestasi/submit")
     async def maba_form_prestasi_submit(req: Request):
         u = user(req)
         if u and u["role"] in ("admin", "kajur", "dosen"):
-            raise HTTPException(400, "Sesi staf aktif. Gunakan jendela Incognito/Private untuk menguji kirim formulir Maba.")
+            raise HTTPException(400, "Sesi staf aktif. Gunakan jendela Incognito/Private untuk menguji kirim formulir sebagai mahasiswa.")
         f = await form(req)
         token = str(f.get("token", "")).strip()
         nim = str(f.get("nim", "")).strip().upper()
@@ -412,7 +416,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             "status_verifikasi": "Menunggu Verifikasi Kajur",
         }
         flash(req, f"Terima kasih, {final_name}! Laporan prestasi berhasil dikirim dan menunggu verifikasi Kajur.")
-        return redirect(f"/maba-form?token={token}")
+        return redirect(f"/lapor-prestasi?token={token}")
 
     @router.post("/minat/save")
     async def minat_save(req: Request):
@@ -538,7 +542,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         form_mode = "prestasi" if str(f.get("form_mode", "minat")).strip() == "prestasi" else "minat"
         default_lbl = "Formulir Lapor Prestasi TI UHO" if form_mode == "prestasi" else "Formulir Minat & Bakat TI UHO"
         label = str(f.get("label", default_lbl)).strip() or default_lbl
-        prefix = "ti-prs-" if form_mode == "prestasi" else "ti-"
+        prefix = "prestasi-" if form_mode == "prestasi" else "minat-"
         token = prefix + secrets.token_urlsafe(6).lower()
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with connect() as c:
@@ -547,7 +551,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 "INSERT INTO topic3_invites(token,target_scope,label,created_by,is_active,created_at,form_mode) VALUES(?,?,?,?,?,?,?)",
                 (token, scope_target, label, "Admin TI", 1, now, form_mode),
             )
-        flash(req, f"Tautan formulir baru dibuat dan dibuka: /maba-form?token={token}")
+        path = "/lapor-prestasi" if form_mode == "prestasi" else "/isi-minat"
+        flash(req, f"Tautan formulir baru dibuat dan dibuka: {path}?token={token}")
         return redirect("/prestasi-detail" if form_mode == "prestasi" else "/minat-bakat")
 
     @router.post("/minat/invite/toggle")

@@ -191,8 +191,9 @@ def ensure_topic_tables(c) -> None:
         c.execute(
             """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
             VALUES (?,?,?,?,?,?,?)""",
-            ("ti-uho-prestasi-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+            ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
         )
+    c.execute("UPDATE topic3_invites SET target_scope='Semua Mahasiswa TI UHO' WHERE target_scope='Semua Mahasiswa TI (Aktif & Maba)'")
     # Seed only once, through the central application migration.
 
 
@@ -326,12 +327,12 @@ def _seed_preview_topic3(c) -> None:
     c.execute(
         """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
         VALUES (?,?,?,?,?,?,?)""",
-        ("ti-uho-minat-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now, "minat"),
+        ("ti-uho-minat-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now, "minat"),
     )
     c.execute(
         """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
         VALUES (?,?,?,?,?,?,?)""",
-        ("ti-uho-prestasi-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+        ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
     )
 
 

@@ -162,10 +162,10 @@ def home(req: Request):
     if u:
         return redirect(nxt or "/dashboard")
     extra = {"next_url": nxt}
-    if nxt.startswith("/maba-form"):
+    if nxt.startswith(("/isi-minat", "/lapor-prestasi", "/maba-form")):
         extra.update(
             selected="mahasiswa",
-            invite_notice="Masuk dengan akun mahasiswa (NIM) untuk langsung mengisi Formulir Minat & Bakat.",
+            invite_notice="Masuk dengan akun mahasiswa (NIM) untuk langsung mengisi formulir.",
         )
     return render(req, "login.html", **extra)
 

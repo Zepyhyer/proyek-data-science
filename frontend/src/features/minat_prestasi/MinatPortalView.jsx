@@ -1,6 +1,7 @@
 import React from 'react';
 
 const MODE_LABELS={minat:'Khusus Minat',prestasi:'Khusus Prestasi'};
+const invitePath=(m)=>m==='prestasi'?'/lapor-prestasi':'/isi-minat';
 
 export class InviteBox extends React.Component{
  constructor(props){super(props);this.state={copied:''};this._timer=null;}
@@ -12,10 +13,10 @@ export class InviteBox extends React.Component{
  }
  render(){
   const {app,d,invites=[],mode='minat',ui}=this.props;const {Card,Select,Form}=ui;
-  const isPres=mode==='prestasi';
+  const isPres=mode==='prestasi';const path=invitePath(mode);
   const active=invites[0];const activeCount=invites.filter(x=>Number(x.is_active)===1).length;
   const isOpen=Boolean(active&&Number(active.is_active)===1);
-  const full=active?location.origin+'/maba-form?token='+active.token:'';
+  const full=active?location.origin+path+'?token='+active.token:'';
   const cardTitle=isPres?'Tautan Pelaporan Prestasi':'Tautan Pengisian Minat & Bakat';
   const cardSub=isPres?'Atur pembukaan dan penutupan formulir laporan prestasi. Mahasiswa tanpa login dapat langsung lapor (otomatis Menunggu Verifikasi Kajur).':'Atur pembukaan dan penutupan formulir minat. Mahasiswa dapat langsung membuka link dan mengisi tanpa login.';
   const defLabel=isPres?'Formulir Lapor Prestasi TI UHO':'Formulir Minat & Bakat TI UHO';
@@ -33,7 +34,7 @@ export class InviteBox extends React.Component{
      <div className="v71-invite-actions">
       <button type="button" className={'btn small '+(this.state.copied===active.token?'primary':'soft')} onClick={()=>this.copy(full,active.token)}>{this.state.copied===active.token?'Tersalin ✓':'Salin Link'}</button>
       <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={active.token}/><input type="hidden" name="is_active" value={isOpen?'0':'1'}/><button className={'btn small '+(isOpen?'soft':'primary')}>{isOpen?'Matikan':'Buka'}</button></Form>
-      {isOpen&&<a className="btn soft small" href={'/maba-form?token='+active.token}>Buka Form</a>}
+      {isOpen&&<a className="btn soft small" href={path+'?token='+active.token}>Buka Form</a>}
      </div>
     </div>}
     <details className="v75-details">
@@ -41,12 +42,12 @@ export class InviteBox extends React.Component{
      <div style={{display:'grid',gap:10,marginTop:10}}>
       <Form app={app} d={d} action="/minat/invite" cls="filterbar" style={{margin:0}}>
        <input type="hidden" name="form_mode" value={mode}/>
-       <Select name="target_scope" options={['Semua Mahasiswa TI','Mahasiswa Aktif 2023–2025','Mahasiswa Baru 2026','Mahasiswa Baru 2027']} value={active?.target_scope||'Semua Mahasiswa TI'}/>
+       <Select name="target_scope" options={['Semua Mahasiswa TI UHO','Mahasiswa Aktif 2023–2025','Angkatan 2026','Angkatan 2027']} value={active?.target_scope||'Semua Mahasiswa TI UHO'}/>
        <input name="label" defaultValue={defLabel} placeholder="Label tautan" style={{flex:1,minWidth:150}}/>
        <button className="btn primary small">Buat Baru</button>
       </Form>
       {activeCount>0&&<Form app={app} d={d} action="/minat/invite/close-all" style={{margin:0}}><input type="hidden" name="form_mode" value={mode}/><button className="btn soft small">Matikan Semua Tautan</button></Form>}
-      {invites.length>0&&invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+'/maba-form?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
+      {invites.length>0&&invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+path+'?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
        <span className={'pill '+(on?'success':'danger')} style={{fontSize:11}}>{on?'Dibuka':'Ditutup'}</span>
        <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · <code>?token={inv.token}</code></small></div>
        <div className="v71-invite-actions">
@@ -241,9 +242,9 @@ export class MabaFormPage extends React.Component{
    </div>;
    return d.u?<Card title="Tautan Undangan">{inner}</Card>:<main className="login-shell"><section className="v71-maba-card"><div className="v71-maba-head"><div><Brand/><p>Formulir Undangan · TI UHO</p></div><a href="/" className="btn soft small">Kembali ke Login →</a></div>{inner}</section></main>;
   }
-  const link=location.origin+'/maba-form?token='+inv.token;
-  const res=d.maba_result;const pres=d.maba_prestasi_result;
   const mode=inv.form_mode==='prestasi'?'prestasi':'minat';
+  const link=location.origin+invitePath(mode)+'?token='+inv.token;
+  const res=d.maba_result;const pres=d.maba_prestasi_result;
   const isStaff=Boolean(d.u&&['admin','kajur','dosen'].includes(d.u.role));
   const defCohort=String(inv.target_scope||'').includes('2027')?2027:2026;
   const isSma=this.state.jenjang==='Saat SMA';
@@ -263,7 +264,7 @@ export class MabaFormPage extends React.Component{
      <div className="v71-chip-list" style={{marginBottom:10}}>{(res.top_keywords||[]).map(k=><span className="v71-chip" key={k}>#{k}</span>)}</div>
      <RecBox recs={res.recommendations} fmt={fmt}/>
     </Card>}
-    <form id="t3-maba-minat-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/maba-form/submit',new FormData(e.currentTarget));}}>
+    <form id="t3-maba-minat-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/isi-minat/submit',new FormData(e.currentTarget));}}>
      <input type="hidden" name="csrf" value={d.csrf}/>
      <input type="hidden" name="token" value={inv.token}/>
      <div className="v75-form-grid">
@@ -276,7 +277,7 @@ export class MabaFormPage extends React.Component{
      <label>Prestasi Saat SMA / Sebelumnya (opsional)<input name="prestasi_sma" maxLength={2000} defaultValue={res?.prestasi_sma||''} placeholder="Kosongkan jika belum ada"/></label>
      <div className="inline-form">
       {isStaff
-       ?<><a href={d.u.role==='dosen'?'/minat-bimbingan':'/minat-bakat'} className="btn primary">Kembali ke Pemetaan Minat</a>{['admin','kajur'].includes(d.u.role)&&<a href="/minat-simulasi" className="btn soft">Uji Pemetaan Minat →</a>}<Form app={app} d={d} action="/logout" cls="inline-form"><button className="btn soft">Keluar untuk Uji Sebagai Maba</button></Form></>
+       ?<><a href={d.u.role==='dosen'?'/minat-bimbingan':'/minat-bakat'} className="btn primary">Kembali ke Pemetaan Minat</a>{['admin','kajur'].includes(d.u.role)&&<a href="/minat-simulasi" className="btn soft">Uji Pemetaan Minat →</a>}</>
        :<button className="btn primary" disabled={Boolean(app?.state?.busy)}><Icon name="target"/>{app?.state?.busy?'Menyimpan…':'Kirim Minat & Lihat Rekomendasi'}</button>}
      </div>
     </form>
@@ -287,7 +288,7 @@ export class MabaFormPage extends React.Component{
      <span className="pill pending">{pres.status_verifikasi}</span>
     </Card>}
     <div className="v71-guide-strip" style={{marginBottom:12}}><span>Laporan prestasi yang dikirim lewat tautan ini otomatis berstatus <b>Menunggu Verifikasi Kajur</b> dan dapat diperiksa di dashboard Kajur/Admin.</span></div>
-    <form id="t3-maba-prestasi-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/maba-form/prestasi/submit',new FormData(e.currentTarget));}}>
+    <form id="t3-maba-prestasi-form" className="form-stack" onSubmit={e=>{e.preventDefault();if(!isStaff)app.submit('/lapor-prestasi/submit',new FormData(e.currentTarget));}}>
      <input type="hidden" name="csrf" value={d.csrf}/>
      <input type="hidden" name="token" value={inv.token}/>
      <div className="v71-form-grid">
@@ -311,7 +312,7 @@ export class MabaFormPage extends React.Component{
      </div>
      <div className="inline-form">
       {isStaff
-       ?<><a href="/prestasi-detail" className="btn primary">Buka Verifikasi Prestasi</a><Form app={app} d={d} action="/logout" cls="inline-form"><button className="btn soft">Keluar untuk Uji Sebagai Maba</button></Form></>
+       ?<a href="/prestasi-detail" className="btn primary">Buka Verifikasi Prestasi</a>
        :<button className="btn primary" disabled={Boolean(app?.state?.busy)}><Icon name="cap"/>{app?.state?.busy?'Mengirim…':'Kirim Laporan Prestasi'}</button>}
      </div>
     </form>

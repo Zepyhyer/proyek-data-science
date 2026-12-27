@@ -32,10 +32,10 @@ for (const file of srcFiles) {
     }
   }
   // Verify every capitalized JSX component referenced in file is declared, destructured, imported, or passed via props
-  const stripped = code
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/.*$/gm, '')
-    .replace(/(["'`])(?:\\.|(?!\1)[\s\S])*?\1/g, '""');
+  const stripped = code.replace(
+    /(["'`])(?:\\.|(?!\1)[\s\S])*?\1|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+    (full, quote) => (quote ? '""' : ''),
+  );
   const declared = new Set(['React']);
   for (const m of stripped.matchAll(/\b(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) declared.add(m[1]);
   for (const m of stripped.matchAll(/\(\s*\{([^}]+)\}\s*\)/g)) {

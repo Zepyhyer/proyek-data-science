@@ -102,7 +102,7 @@ def strip_records(items,admin=False,kind=''):
     return clean
 def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements,pa_request_rows,filtered,req):
     # Only explicit page metadata and already role-scoped objects.
-    keys=('csrf','flash','snapshot','model_version','role_label','nav','u','page','title','query','display_name','avatar_url','has_photo','selected','error','kajur_login','generated','profile','current','available','catalog','candidates','candidate_count','request_total','pending_count','pg','pages','audit_rows','total_filtered','accounts','reminder','pa_pending','next_url','invite','invite_invalid','invite_closed','invite_preview','invite_notice','maba_result')
+    keys=('csrf','flash','snapshot','model_version','role_label','nav','u','page','title','query','display_name','avatar_url','has_photo','session_idle_seconds','selected','error','kajur_login','generated','profile','current','available','catalog','candidates','candidate_count','request_total','pending_count','pg','pages','audit_rows','total_filtered','accounts','reminder','pa_pending','next_url','invite','invite_invalid','invite_closed','invite_preview','invite_notice','maba_result','maba_prestasi_result')
     d={k:ctx[k] for k in keys if k in ctx};u=ctx.get('u')
     if 'audit_rows' in d:d['audit_rows']=[{**a,'before_display':audit_values(a.get('before_value')),'after_display':audit_values(a.get('after_value'))} for a in d['audit_rows']]
     if not u:d['page']='maba-form' if d.get('page')=='maba-form' else 'login';return d
@@ -220,5 +220,14 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         else:
             d['topic3_prestasi_pending']=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
     if p=='pa':d['pa_requests']=strip_records(ctx.get('pa_requests',[]))
-    if p=='pengguna' and ctx.get('accounts'):d['accounts']=[{**a,'name':next((s['Nama_Mahasiswa'] for s in all_views if s['NIM']==a['ref']),a['ref'])} for a in ctx['accounts']]
+    if p=='pengguna' and ctx.get('accounts'):
+        d['accounts']=[
+            {
+                **a,
+                'name':by_nim[a['ref']]['Nama_Mahasiswa'] if a['ref'] in by_nim else a['ref'],
+                'angkatan':by_nim[a['ref']]['Angkatan'] if a['ref'] in by_nim else None,
+                'advisor':by_nim[a['ref']]['Dosen_PA'] if a['ref'] in by_nim else None,
+            }
+            for a in ctx['accounts']
+        ]
     return d

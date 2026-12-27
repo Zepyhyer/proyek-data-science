@@ -119,6 +119,11 @@ export function ManageStudentsPanel({ app, d }) {
       sub="Tambahkan mahasiswa baru (Maba/pindahan) atau impor pembaruan nilai semester secara massal via CSV."
       action={
         <div className="inline-form">
+          {d.u?.role === 'kajur' && (
+            <a className="btn soft small" href="/pengguna">
+              Buat Akun Mahasiswa Baru →
+            </a>
+          )}
           <button type="button" className={'btn small ' + (mode === 'create' ? 'primary' : 'soft')} onClick={() => setMode(mode === 'create' ? '' : 'create')}>
             {mode === 'create' ? 'Tutup Form' : '+ Tambah Mahasiswa'}
           </button>

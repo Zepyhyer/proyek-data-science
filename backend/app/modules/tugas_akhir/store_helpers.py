@@ -9,11 +9,128 @@ from .engine import norm
 
 DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 
-# Ambang monitoring: Proposal 90 hari, Proposal->Skripsi/TA 180 hari, minimal pengerjaan 30 hari sebelum lulus.
-BATAS_HARI = {"Proposal": 90, "Skripsi": 180, "Tugas Akhir": 180}
-MIN_SELESAI_HARI = 30
+# Ambang monitoring: Proposal 90 hari, Proposal->Skripsi/TA 180 hari.
+# Default 0 untuk mode demo agar alur Proposal -> Skripsi -> Lulus bisa diuji di hari yang sama;
+# set TA_MIN_SELESAI_HARI=30 (atau ubah default ke 30) untuk mengaktifkan kembali batas minimal 30 hari.
+BATAS_HARI = {"Proposal": 90, "Skripsi": 180, "Tugas Akhir": 180, "Sidang Komisi": 180, "Ujian Skripsi": 180}
+MIN_SELESAI_HARI = max(0, int(os.environ.get("TA_MIN_SELESAI_HARI", "0") or 0))
 ALUR = ["Belum Proposal", "Proposal", "Skripsi / Tugas Akhir", "Wisuda"]
-TAHAP_PENGAJUAN = ("Pengajuan Judul", "Pengajuan Proposal", "Sidang Komisi")
+TAHAP_PENGAJUAN = ("Pengajuan Judul", "Pengajuan Proposal", "Sidang Komisi", "Ujian Skripsi")
+
+# 12 berkas pendaftaran ujian proposal sesuai SOP Jurusan Teknik Informatika UHO.
+# Set TA_REQUIRE_PROPOSAL_DOCS=1 untuk mewajibkan seluruh 12 berkas saat maju ke Pengajuan Proposal
+# (default 0 untuk mode demo agar mahasiswa dapat mengunggah sebagian/seluruh berkas atau langsung lanjut).
+REQUIRE_PROPOSAL_DOCS = os.environ.get("TA_REQUIRE_PROPOSAL_DOCS", "0").strip() == "1"
+PROPOSAL_DOCS = (
+    ("formulir_pendaftaran", 1, "Formulir pendaftaran ujian proposal", "SOP Jurusan"),
+    ("bukti_ukt", 2, "Bukti pembayaran UKT semester berjalan", "Pasal 63 ayat (2)"),
+    ("krs_ta", 3, "KRS semester berjalan yang memprogramkan Tugas Akhir (EEA68080)", "Pasal 90 ayat (4)"),
+    ("transkrip_sementara", 4, "Transkrip nilai sementara (minimal 120 SKS lulus)", "SOP Jurusan"),
+    ("ijazah_sma", 5, "Fotokopi ijazah SMA/sederajat", ""),
+    ("kesediaan_pembimbing", 6, "Surat Kesediaan Pembimbing", "SOP Jurusan"),
+    (
+        "kartu_bimbingan",
+        7,
+        "Kartu bimbingan tahap proposal dari setiap pembimbing, minimal 4 dan maksimal 8 kali (Lampiran 2)",
+        "SOP Jurusan",
+    ),
+    (
+        "lembar_persetujuan",
+        8,
+        "Lembar persetujuan ujian proposal yang ditandatangani kedua pembimbing",
+        "SOP Jurusan",
+    ),
+    (
+        "bukti_kehadiran",
+        9,
+        "Bukti Kehadiran Peserta Ujian Proposal, minimal 7 kali (Lampiran 5)",
+        "SOP Jurusan",
+    ),
+    ("sertifikat_toefl", 10, "Bukti/Sertifikat TOEFL yang dikeluarkan UPA Bahasa UHO", "SOP Jurusan"),
+    (
+        "naskah_proposal",
+        11,
+        "Naskah proposal (BAB I–III) cetak sesuai jumlah pembimbing dan penguji, serta PDF",
+        "SOP Jurusan",
+    ),
+    ("cek_similarity", 12, "Hasil cek similarity proposal (paling tinggi 20%)", "Pasal 120 ayat (11); SOP Jurusan"),
+)
+PROPOSAL_DOC_BY_KEY = {
+    key: {"key": key, "no": no, "label": label, "dasar": dasar}
+    for key, no, label, dasar in PROPOSAL_DOCS
+}
+
+# 6 berkas pendaftaran sidang komisi sesuai SOP Jurusan Teknik Informatika UHO.
+# Set TA_REQUIRE_KOMISI_DOCS=1 untuk mewajibkan seluruh 6 berkas saat maju ke Sidang Komisi
+# (default 0 untuk mode demo agar mahasiswa dapat mengunggah sebagian/seluruh berkas atau langsung lanjut).
+REQUIRE_KOMISI_DOCS = os.environ.get("TA_REQUIRE_KOMISI_DOCS", "0").strip() == "1"
+KOMISI_DOCS = (
+    ("formulir_komisi", 1, "Formulir pendaftaran sidang komisi", "SOP Jurusan"),
+    ("krs_komisi", 2, "KRS semester berjalan yang memprogramkan Tugas Akhir", "Pasal 90 ayat (4)"),
+    ("berita_acara_proposal", 3, "Berita acara ujian proposal", "Pasal 122 ayat (2) huruf d"),
+    (
+        "kartu_bimbingan_komisi",
+        4,
+        "Kartu bimbingan tahap sidang komisi dari setiap pembimbing, minimal 4 dan maksimal 8 kali (Lampiran 2)",
+        "SOP Jurusan",
+    ),
+    ("naskah_hasil", 5, "Naskah hasil penelitian (BAB I–VI) untuk kedua pembimbing", "SOP Jurusan"),
+    ("bahan_presentasi", 6, "Bahan presentasi hasil penelitian", "SOP Jurusan"),
+)
+KOMISI_DOC_BY_KEY = {
+    key: {"key": key, "no": no, "label": label, "dasar": dasar}
+    for key, no, label, dasar in KOMISI_DOCS
+}
+
+# 14 berkas pendaftaran ujian skripsi sesuai SOP Jurusan Teknik Informatika UHO.
+# Set TA_REQUIRE_SKRIPSI_DOCS=1 untuk mewajibkan seluruh 14 berkas saat maju ke Ujian Skripsi
+# (default 0 untuk mode demo agar mahasiswa dapat mengunggah sebagian/seluruh berkas atau langsung lanjut).
+REQUIRE_SKRIPSI_DOCS = os.environ.get("TA_REQUIRE_SKRIPSI_DOCS", "0").strip() == "1"
+SKRIPSI_DOCS = (
+    ("formulir_skripsi", 1, "Formulir pendaftaran ujian skripsi", "SOP Jurusan"),
+    (
+        "bukti_ukt_skripsi",
+        2,
+        "Bukti pembayaran UKT semester berjalan / bebas tanggungan biaya",
+        "Pasal 119 huruf l",
+    ),
+    ("krs_skripsi", 3, "KRS semester berjalan yang memprogramkan Tugas Akhir", "Pasal 90 ayat (4)"),
+    (
+        "transkrip_skripsi",
+        4,
+        "Transkrip nilai: seluruh mata kuliah kecuali TA lulus tanpa nilai E, IPK ≥ 2,76",
+        "Pasal 122 ayat (2) huruf a–b",
+    ),
+    ("surat_tugas_pembimbing", 5, "Surat Tugas Pembimbing Yang Masih Berlaku", "SOP Jurusan"),
+    ("daftar_hadir_komisi", 6, "Daftar Hadir Peserta Sidang Komisi (Lampiran 7)", "SOP Jurusan"),
+    ("berita_acara_komisi", 7, "Berita Acara Sidang Komisi (Lampiran 8)", "SOP Jurusan"),
+    ("kartu_bimbingan_lengkap", 8, "Kartu Bimbingan Lengkap", "Pasal 120 ayat (6)–(8)"),
+    (
+        "lembar_persetujuan_skripsi",
+        9,
+        "Lembar persetujuan ujian skripsi yang ditandatangani kedua pembimbing",
+        "SOP Jurusan",
+    ),
+    ("sertifikat_toefl_skripsi", 10, "Bukti/Sertifikat TOEFL", "SOP Jurusan"),
+    (
+        "bebas_plagiat",
+        11,
+        "Surat pernyataan bebas plagiat bermeterai (Lampiran 10)",
+        "Pasal 120 ayat (11)",
+    ),
+    (
+        "naskah_skripsi",
+        12,
+        "Naskah skripsi cetak untuk 2 pembimbing dan 3 penguji, serta PDF",
+        "SOP Jurusan",
+    ),
+    ("cek_similarity_skripsi", 13, "Hasil cek similarity naskah skripsi (paling tinggi 20%)", "SOP Jurusan"),
+    ("bukti_submisi_jurnal", 14, "Bukti submisi artikel jurnal dari hasil skripsi", "SOP Jurusan"),
+)
+SKRIPSI_DOC_BY_KEY = {
+    key: {"key": key, "no": no, "label": label, "dasar": dasar}
+    for key, no, label, dasar in SKRIPSI_DOCS
+}
 
 # Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
 UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 8}
@@ -21,7 +138,7 @@ UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 8}
 # Batas keras penjadwalan ujian: khusus hari Jumat, 3 sesi resmi, maks. 2 mahasiswa/jam per dosen.
 MAX_SESI_PER_JAM = 2
 HARI_PY = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
-JENIS_UJIAN = ("Proposal", "Hasil", "Skripsi", "Tugas Akhir", "Sidang")
+JENIS_UJIAN = ("Proposal", "Hasil", "Skripsi", "Tugas Akhir", "Sidang", "Sidang Komisi")
 SLOT_UJIAN = [
     {"label": "Pagi", "jam": "08:00 - 10:00"},
     {"label": "Siang", "jam": "13:00 - 15:00"},
@@ -31,9 +148,14 @@ SLOT_UJIAN = [
 CATATAN = [
     "Alur TA mengikuti 2 tahap: saat mahasiswa mengajukan judul, sistem menyiapkan rekomendasi Pembimbing 1 & Pembimbing 2 di sisi Ketua Jurusan / Admin Prodi (belum tampil di akun mahasiswa hingga ditetapkan). Ketua Jurusan / Prodi menetapkan Pembimbing 1 & 2 terlebih dahulu tanpa Tim Penguji.",
     "Setelah Pembimbing disahkan dan proposal disetujui pembimbing (ACC Layak Ujian), Ketua Jurusan / Admin Prodi menetapkan 1-3 Dosen Penguji pada menu Seleksi & Penetapan sehingga mahasiswa siap dijadwalkan ujian pada hari Jumat.",
-    "Batas durasi pemantauan TA: Proposal maks. 90 hari dan Proposal ke Skripsi/TA maks. 180 hari. Mahasiswa tidak dapat menyelesaikan TA / ditandai Lulus jika lama pengerjaan kurang dari 30 hari.",
+    (
+        f"Batas durasi pemantauan TA: Proposal maks. 90 hari dan Proposal ke Skripsi/TA maks. 180 hari. "
+        f"Mahasiswa tidak dapat menyelesaikan TA / ditandai Lulus jika lama pengerjaan kurang dari {MIN_SELESAI_HARI} hari."
+        if MIN_SELESAI_HARI > 0
+        else "Batas durasi pemantauan TA: Proposal maks. 90 hari dan Proposal ke Skripsi/TA maks. 180 hari (batas minimal hari penyelesaian sedang dilonggarkan untuk mode demo)."
+    ),
     "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
-    "Jadwal Otomatis Jumat (57 kandidat) dioptimasi menggunakan model MILP (SciPy HiGHS) khusus hari Jumat: 57/57 terjadwal valid, maks. 2 mahasiswa/jam per dosen (12 irisan paralel 2/2, maks. 2 ujian/dosen/Jumat), dan bebas bentrok jadwal mengajar Jumat.",
+    "Jadwal ujian hari Jumat disusun saat mahasiswa menekan tombol Ajukan Jadwal pada tahap Pengajuan Proposal maupun Ujian Skripsi dengan aturan bebas bentrok jadwal mengajar Jumat, jeda minimal 30 hari, dan maksimal 2 mahasiswa/jam per dosen, serta dapat diubah dan dikonfirmasi (Fix) oleh Ketua Jurusan.",
     "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun Nonbase): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 8 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
 ]
 
@@ -110,6 +232,7 @@ CREATE TABLE IF NOT EXISTS topik1_jadwal (
     pembimbing_keys TEXT NOT NULL,
     penguji_keys TEXT NOT NULL,
     konflik TEXT NOT NULL,
+    status_jadwal TEXT NOT NULL DEFAULT 'Fix',
     oleh TEXT NOT NULL,
     created_at TEXT NOT NULL
 )
@@ -219,6 +342,36 @@ def ensure_pengajuan_table(c):
             updated_at TEXT NOT NULL
         )"""
     )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_proposal_berkas (
+            pengajuan_id INTEGER NOT NULL,
+            doc_key TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            orig_name TEXT NOT NULL DEFAULT '',
+            uploaded_at TEXT NOT NULL,
+            PRIMARY KEY (pengajuan_id, doc_key)
+        )"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_komisi_berkas (
+            pengajuan_id INTEGER NOT NULL,
+            doc_key TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            orig_name TEXT NOT NULL DEFAULT '',
+            uploaded_at TEXT NOT NULL,
+            PRIMARY KEY (pengajuan_id, doc_key)
+        )"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_skripsi_berkas (
+            pengajuan_id INTEGER NOT NULL,
+            doc_key TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            orig_name TEXT NOT NULL DEFAULT '',
+            uploaded_at TEXT NOT NULL,
+            PRIMARY KEY (pengajuan_id, doc_key)
+        )"""
+    )
     cols_p = _table_columns(c, "topik1_pengajuan")
     for col in ("penguji_keys", "penguji_nama", "surat_pa_file", "surat_kbk_file", "surat_plagiarisme_file"):
         if col not in cols_p:
@@ -230,3 +383,6 @@ def ensure_pengajuan_table(c):
     for col in ("penguji_lama", "penguji_baru"):
         if col not in cols_h:
             c.execute(f"ALTER TABLE topik1_riwayat ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    cols_j = _table_columns(c, "topik1_jadwal")
+    if "status_jadwal" not in cols_j:
+        c.execute("ALTER TABLE topik1_jadwal ADD COLUMN status_jadwal TEXT NOT NULL DEFAULT 'Fix'")

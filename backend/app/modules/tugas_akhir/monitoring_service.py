@@ -1,8 +1,9 @@
 """Layanan monitoring TA, kelulusan, dan beban bimbingan dosen secara real-time."""
 import csv
 import json
+import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 
 from pathlib import Path
@@ -22,7 +23,7 @@ from .store_helpers import (
 )
 
 
-MANUAL_TAHAP = ("Belum Proposal", "Proposal", "Skripsi")
+MANUAL_TAHAP = ("Belum Proposal", "Proposal", "Sidang Komisi", "Skripsi", "Wisuda")
 
 
 class MonitoringMixin:
@@ -34,15 +35,17 @@ class MonitoringMixin:
         tahap = r["tahap"]
         batas = BATAS_HARI.get(tahap)
         hari = ""
-        if tahap in ("Proposal", "Skripsi") and r.get("tgl_mulai"):
+        if tahap in ("Proposal", "Sidang Komisi", "Skripsi") and r.get("tgl_mulai"):
             try:
                 hari = max(0, (date.today() - date.fromisoformat(r["tgl_mulai"])).days)
             except ValueError:
                 hari = ""
-        if tahap == "Belum Proposal":
+        if tahap == "Wisuda":
+            kategori = "Lulus"
+        elif tahap == "Belum Proposal":
             kategori = "Belum proposal"
         elif hari != "" and batas and hari > batas:
-            kategori = f"Periksa >{batas} hari ({tahap})"
+            kategori = "Melewati Batas"
         else:
             kategori = "Dalam batas"
         return dict(
@@ -86,31 +89,40 @@ class MonitoringMixin:
         return next((r for r in self.manual_monitor_rows() if norm_nim(r["nim"]) == nim_std), None)
 
     def _titled_dosen_map(self):
-        """Peta kunci dosen kandidat -> nama lengkap bergelar (dari students, dosen.csv, dan monitor)."""
+        """Peta kunci dosen -> nama lengkap bergelar (utamakan nama kanonik bergelar dari profiles)."""
         titled = {}
+        for k, p in self.profile_by_key.items():
+            if p.get("Dosen"):
+                titled[k] = p["Dosen"]
 
         def register(raw_name):
             clean = " ".join(str(raw_name or "").split())
             if not clean:
                 return
             k = self.dosen_key(clean)
-            if k and k in self.profile_by_key and k not in titled:
+            if k and k not in titled:
                 titled[k] = clean
 
-        with connect() as c:
-            ensure_pengajuan_table(c)
-            for r in c.execute("SELECT DISTINCT advisor FROM students WHERE advisor IS NOT NULL").fetchall():
-                register(r["advisor"])
         dosen_csv = ROOT / "data" / "riset" / "Dataset" / "dosen.csv"
         if dosen_csv.is_file():
             with dosen_csv.open(encoding="utf-8-sig", newline="") as fh:
                 for r in csv.DictReader(fh, delimiter=";"):
                     register(r.get("nama_dosen"))
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            for r in c.execute("SELECT DISTINCT advisor FROM students WHERE advisor IS NOT NULL").fetchall():
+                register(r["advisor"])
         for m in self.d.get("monitor", []):
             register(m.get("pa"))
-        for k, p in self.profile_by_key.items():
-            titled.setdefault(k, p["Dosen"])
         return titled
+
+    def _format_dosen_name(self, raw_name, titled_map=None):
+        clean = " ".join(str(raw_name or "").split())
+        if not clean:
+            return ""
+        tmap = titled_map if titled_map is not None else self._titled_dosen_map()
+        k = self.dosen_key(clean)
+        return tmap.get(k, clean) if k else clean
 
     def dosen_titled_options(self):
         """Daftar 18 dosen kandidat (Pembimbing 1 & 2) dengan nama lengkap bergelar."""
@@ -118,37 +130,41 @@ class MonitoringMixin:
         return sorted((titled[p["key"]] for p in self.d.get("profiles", [])), key=lambda x: x.casefold())
 
     def pa_options(self):
-        """Daftar unik nama dosen IT untuk dropdown Dosen PA (utamakan nama bergelar dari tabel students)."""
+        """Daftar unik nama dosen IT bergelar untuk dropdown Dosen PA."""
+        titled = self._titled_dosen_map()
         by_key = {}
 
         def add_name(name):
-            clean = " ".join(str(name or "").split())
+            clean = self._format_dosen_name(name, titled)
             if not clean:
                 return
             k = self.dosen_key(clean) or norm(clean)
             if k not in by_key:
                 by_key[k] = clean
 
+        for nm in self.dosen_titled_options():
+            add_name(nm)
         with connect() as c:
             ensure_pengajuan_table(c)
             for r in c.execute("SELECT DISTINCT advisor FROM students WHERE advisor IS NOT NULL").fetchall():
                 add_name(r["advisor"])
-        for nm in self.dosen_titled_options():
-            add_name(nm)
         for m in self.d.get("monitor", []):
             add_name(m.get("pa"))
         return sorted(by_key.values(), key=lambda x: x.casefold())
 
-    def _dosen_canonical(self, name, label):
+    def _dosen_canonical(self, name, label, allow_names=()):
         name = " ".join(str(name or "").split())
         if not name:
             return ""
         key = self.dosen_key(name)
-        if not key or key not in self.profile_by_key:
-            raise ValueError(f"{label} harus dipilih dari daftar dosen kandidat.")
-        return self._titled_dosen_map().get(key, self.profile_by_key[key]["Dosen"])
+        if key and key in self.profile_by_key:
+            return self._titled_dosen_map().get(key, self.profile_by_key[key]["Dosen"])
+        allowed_clean = {" ".join(str(x or "").split()).casefold() for x in (allow_names or ()) if str(x or "").strip()}
+        if name.casefold() in allowed_clean:
+            return self._format_dosen_name(name)
+        raise ValueError(f"{label} harus dipilih dari daftar dosen kandidat.")
 
-    def _clean_mahasiswa_ta(self, body):
+    def _clean_mahasiswa_ta(self, body, allow_existing_dosen=()):
         def text(key, limit, label):
             v = " ".join(str(body.get(key) or "").split())
             if len(v) > limit:
@@ -166,10 +182,12 @@ class MonitoringMixin:
         if not re.fullmatch(r"20\d{2}", angkatan):
             raise ValueError("Angkatan harus berupa tahun, misalnya 2022.")
         tahap = str(body.get("tahap") or "").strip()
+        if tahap == "Tugas Akhir":
+            tahap = "Skripsi"
         if tahap not in MANUAL_TAHAP:
             raise ValueError(f"Tahap harus salah satu dari: {', '.join(MANUAL_TAHAP)}.")
         tgl = str(body.get("tgl_mulai") or "").strip()
-        if tahap == "Belum Proposal":
+        if tahap in ("Belum Proposal", "Wisuda"):
             tgl = ""
         elif tgl:
             try:
@@ -180,8 +198,8 @@ class MonitoringMixin:
                 raise ValueError("Tanggal mulai tidak boleh di masa depan.")
         else:
             tgl = date.today().isoformat()
-        p1 = self._dosen_canonical(body.get("p1"), "Pembimbing 1")
-        p2 = self._dosen_canonical(body.get("p2"), "Pembimbing 2")
+        p1 = self._dosen_canonical(body.get("p1"), "Pembimbing 1", allow_names=allow_existing_dosen)
+        p2 = self._dosen_canonical(body.get("p2"), "Pembimbing 2", allow_names=allow_existing_dosen)
         if p2 and not p1:
             raise ValueError("Isi Pembimbing 1 terlebih dahulu sebelum Pembimbing 2.")
         if p1 and p1 == p2:
@@ -242,20 +260,70 @@ class MonitoringMixin:
 
     def update_mahasiswa_ta(self, nim, body, actor):
         nim_std = norm_nim(nim)
-        if not self.manual_row(nim_std):
-            raise ValueError("Hanya mahasiswa yang ditambahkan manual yang dapat diubah. Data awal prodi tidak dapat diedit.")
+        hidden = self.hidden_monitor_nims()
+        existing_manual = self.manual_row(nim_std)
+        existing_base = None if nim_std in hidden else self.monitor_by_nim.get(nim_std)
+        existing_sub = next(
+            (s for s in self.list_pengajuan("admin", "") if norm_nim(s.get("nim")) == nim_std and s.get("status") == "Ditetapkan"),
+            None,
+        )
+        if not existing_manual and not existing_base and not existing_sub:
+            raise ValueError("Data mahasiswa pada Monitoring TA tidak ditemukan.")
+
+        ref_row = existing_manual or existing_base or {}
+        allow_existing = [
+            ref_row.get("P1") or "",
+            ref_row.get("P2") or "",
+            (existing_sub.get("p1_nama") if existing_sub else "") or "",
+            (existing_sub.get("p2_nama") if existing_sub else "") or "",
+        ]
         merged = dict(body)
         m_nim = re.match(r"^E1E1(\d{2})", nim_std)
         if m_nim:
             merged["angkatan"] = "20" + m_nim.group(1)
-        data = self._clean_mahasiswa_ta(merged)
+        elif not str(merged.get("angkatan") or "").strip():
+            merged["angkatan"] = str(ref_row.get("angkatan") or (existing_sub.get("angkatan") if existing_sub else "") or "")
+        if not str(merged.get("tgl_mulai") or "").strip():
+            if existing_manual and existing_manual.get("tgl_mulai"):
+                merged["tgl_mulai"] = existing_manual["tgl_mulai"]
+            elif existing_base and existing_base.get("hari") not in ("", None):
+                try:
+                    h_days = max(0, int(float(existing_base["hari"])))
+                    merged["tgl_mulai"] = (date.today() - timedelta(days=h_days)).isoformat()
+                except (TypeError, ValueError):
+                    pass
+
+        data = self._clean_mahasiswa_ta(merged, allow_existing_dosen=allow_existing)
+        ts = now_iso()
         with connect() as c:
             ensure_pengajuan_table(c)
             c.execute(
-                "UPDATE topik1_mahasiswa_ta SET nama=?, hp=?, pa=?, angkatan=?, tahap=?, tgl_mulai=?, p1_nama=?, p2_nama=?, updated_at=? WHERE nim=?",
-                (data["nama"], data["hp"], data["pa"], data["angkatan"], data["tahap"], data["tgl_mulai"],
-                 data["p1_nama"], data["p2_nama"], now_iso(), nim_std),
+                "INSERT INTO topik1_mahasiswa_ta "
+                "(nim,nama,hp,pa,angkatan,tahap,tgl_mulai,p1_nama,p2_nama,created_by,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(nim) DO UPDATE SET "
+                "nama=excluded.nama, hp=excluded.hp, pa=excluded.pa, angkatan=excluded.angkatan, "
+                "tahap=excluded.tahap, tgl_mulai=excluded.tgl_mulai, p1_nama=excluded.p1_nama, "
+                "p2_nama=excluded.p2_nama, updated_at=excluded.updated_at",
+                (
+                    nim_std,
+                    data["nama"],
+                    data["hp"],
+                    data["pa"],
+                    data["angkatan"],
+                    data["tahap"],
+                    data["tgl_mulai"],
+                    data["p1_nama"],
+                    data["p2_nama"],
+                    actor,
+                    ts,
+                    ts,
+                ),
             )
+            c.execute("DELETE FROM topik1_tahap_override WHERE nim=?", (nim_std,))
+            c.execute("DELETE FROM topik1_monitor_hidden WHERE nim=?", (nim_std,))
+            if data["tahap"] != "Wisuda":
+                c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
         return dict(nim=nim_std, nama=data["nama"])
 
     def delete_mahasiswa_ta(self, nim, actor="Administrator"):
@@ -286,6 +354,11 @@ class MonitoringMixin:
             c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
             for sr in sub_rows:
                 pid = sr["id"]
+                for pr in c.execute("SELECT file_name FROM topik1_proposal_berkas WHERE pengajuan_id=?", (pid,)).fetchall():
+                    pfn = str(pr["file_name"] or "").strip()
+                    if pfn and Path(pfn).name == pfn:
+                        files_to_unlink.append(pfn)
+                c.execute("DELETE FROM topik1_proposal_berkas WHERE pengajuan_id=?", (pid,))
                 c.execute("DELETE FROM topik1_pengajuan_meta WHERE pengajuan_id=?", (pid,))
                 c.execute("DELETE FROM topik1_riwayat WHERE pengajuan_id=?", (pid,))
                 c.execute("DELETE FROM topik1_pengajuan WHERE id=?", (pid,))
@@ -309,11 +382,18 @@ class MonitoringMixin:
             ensure_pengajuan_table(c)
             rows = c.execute("SELECT nim, status_lulus, oleh, updated_at FROM topik1_kelulusan").fetchall()
             hidden = {norm_nim(r["nim"]) for r in c.execute("SELECT nim FROM topik1_monitor_hidden").fetchall()}
+            manual_tahap = {
+                norm_nim(r["nim"]): r["tahap"]
+                for r in c.execute("SELECT nim, tahap FROM topik1_mahasiswa_ta").fetchall()
+            }
             source = [(r["nim"], json.loads(r["data"]).get("status_mahasiswa")) for r in c.execute("SELECT nim,data FROM students")]
         out = {norm_nim(r["nim"]): dict(r) for r in rows}
+        for nim_m, m_tahap in manual_tahap.items():
+            if m_tahap == "Wisuda":
+                out.setdefault(nim_m, {"nim": nim_m, "status_lulus": "Lulus", "oleh": "Monitoring TA", "updated_at": "", "source_only": True})
         for m in self.d["monitor"]:
             nim_m = norm_nim(m["nim"])
-            if nim_m in hidden:
+            if nim_m in hidden or nim_m in manual_tahap:
                 continue
             if m.get("tahap") == "Wisuda":
                 out.setdefault(nim_m, {"nim": m["nim"], "status_lulus": "Lulus", "oleh": "Sumber TA", "updated_at": "", "source_only": True})
@@ -344,14 +424,16 @@ class MonitoringMixin:
             raise ValueError(
                 "Mahasiswa yang masih pada tahap Belum Proposal belum dapat langsung ditandai Lulus / Wisuda."
             )
-        if hari_n is not None and hari_n < MIN_SELESAI_HARI:
+        if MIN_SELESAI_HARI > 0 and hari_n is not None and hari_n < MIN_SELESAI_HARI:
             raise ValueError(
                 f"Mahasiswa belum dapat menyelesaikan TA karena lama pengerjaan baru {hari_n} hari "
                 f"(minimal {MIN_SELESAI_HARI} hari pengerjaan)."
             )
 
     def _validate_proposal_to_skripsi(self, nim_std):
-        """Pastikan perpindahan dari Proposal ke Skripsi sudah memenuhi minimal 30 hari pengerjaan."""
+        """Pastikan perpindahan dari Proposal ke Skripsi memenuhi batas minimal hari pengerjaan (jika aktif)."""
+        if MIN_SELESAI_HARI <= 0:
+            return
         cur = next((r for r in self.scoped_monitor("admin", "") if norm_nim(r.get("nim")) == nim_std), None)
         if not cur:
             return
@@ -401,99 +483,53 @@ class MonitoringMixin:
             c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
         return dict(nim=nim_std, nama=row["nama"])
 
-    def live_profiles(self):
-        """Hitung beban P1, P2, Penguji, Lulus, dan status OVER secara real-time.
+    def _distinct_mk_count(self, dosen_key):
+        """Hitung jumlah mata kuliah unik pada jadwal mengajar dosen (teaching_busy)."""
+        dmap = (self.d.get("teaching_busy") or {}).get(dosen_key) or {}
+        seen = set()
+        for slots in dmap.values():
+            for raw_mk in slots.values():
+                for part in str(raw_mk or "").split(" · "):
+                    base = part.split(" (Kls ")[0].strip()
+                    if base:
+                        seen.add(base.casefold())
+        return len(seen)
 
+    def live_profiles(self, rows=None):
+        """Hitung beban P1, P2, Penguji, Lulus, TA, MK, dan status OVER secara real-time dari Monitoring TA.
+
+        - Sumber kebenaran tunggal: seluruh baris Monitoring TA live (data awal - terhapus + manual CRUD + pengajuan Ditetapkan).
         - Kuota seragam per semester untuk semua dosen (TI & Nonbase): P1=8, P2=8, Penguji=8.
-        - Mahasiswa yang ditandai Lulus mengurangi beban aktif pembimbingnya (-1) dan menambah Lulus (+1).
-        - Pengajuan judul baru yang aktif (bukan Ditolak dan mahasiswanya belum lulus) menambah beban aktif (+1).
+        - Mahasiswa yang ditandai Lulus / Wisuda otomatis mengurangi beban aktif P1, P2, dan Penguji (-1) serta menambah Lulus (+1).
         """
-        grad = self.graduated_map()
-        hidden = self.hidden_monitor_nims()
-        subs = self.list_pengajuan("admin", "")
-        manual_map = {norm_nim(r["nim"]): r for r in self.manual_monitor_rows()}
+        mon_rows = rows if rows is not None else self.scoped_monitor("admin", "")
+        act_p1 = Counter()
+        act_p2 = Counter()
+        act_u = Counter()
+        lulus_cnt = Counter()
+        ta_cnt = Counter()
 
-        delta_p1 = Counter()
-        delta_p2 = Counter()
-        delta_u = Counter()
-        delta_lulus = Counter()
-        baru_p1 = Counter()
-        baru_p2 = Counter()
-        baru_u = Counter()
+        for r in mon_rows:
+            is_lulus = r.get("tahap") == "Wisuda" or r.get("kategori") == "Lulus"
+            p1k = self.dosen_key(r.get("P1"))
+            p2k = self.dosen_key(r.get("P2"))
+            u_keys = self.extract_keys(r.get("penguji"))
 
-        # 1. Kurangi beban dari mahasiswa aktif di monitor yang baru ditandai Lulus
-        for nim_std in grad:
-            if nim_std in hidden:
-                continue
-            mon = self.monitor_by_nim.get(nim_std)
-            if not mon or mon.get("tahap") == "Wisuda" or mon.get("kategori") == "Lulus":
-                continue
-            p1k = self.dosen_key(mon.get("P1"))
-            p2k = self.dosen_key(mon.get("P2"))
-            if p1k in self.profile_by_key:
-                delta_p1[p1k] -= 1
-                delta_lulus[p1k] += 1
-            if p2k in self.profile_by_key:
-                delta_p2[p2k] -= 1
-                if p2k != p1k:
-                    delta_lulus[p2k] += 1
+            distinct_p = list(dict.fromkeys(k for k in (p1k, p2k) if k and k in self.profile_by_key))
+            for pk in distinct_p:
+                ta_cnt[pk] += 1
 
-        # 1b. Kurangi beban dari data awal monitor yang dihapus oleh Admin/Kajur
-        for nim_std in hidden:
-            mon = self.monitor_by_nim.get(nim_std)
-            if not mon:
-                continue
-            p1k = self.dosen_key(mon.get("P1"))
-            p2k = self.dosen_key(mon.get("P2"))
-            if mon.get("tahap") == "Wisuda" or mon.get("kategori") == "Lulus":
-                if p1k in self.profile_by_key:
-                    delta_lulus[p1k] -= 1
-                if p2k in self.profile_by_key and p2k != p1k:
-                    delta_lulus[p2k] -= 1
+            if is_lulus:
+                for pk in distinct_p:
+                    lulus_cnt[pk] += 1
             else:
                 if p1k in self.profile_by_key:
-                    delta_p1[p1k] -= 1
+                    act_p1[p1k] += 1
                 if p2k in self.profile_by_key:
-                    delta_p2[p2k] -= 1
-
-        # 2. Tambah beban dari pengajuan judul yang SUDAH ditetapkan resmi oleh Prodi (belum lulus)
-        for item in subs:
-            if item.get("status") != "Ditetapkan":
-                continue
-            nim_std = norm_nim(item.get("nim"))
-            if nim_std in grad:
-                continue
-            mon = self.monitor_by_nim.get(nim_std) or manual_map.get(nim_std)
-            if mon and (mon.get("tahap") == "Wisuda" or mon.get("kategori") == "Lulus"):
-                continue
-            base_p1 = self.dosen_key(mon.get("P1")) if mon else None
-            base_p2 = self.dosen_key(mon.get("P2")) if mon else None
-
-            p1k = item.get("p1_key") or ""
-            p2k = item.get("p2_key") or ""
-            if p1k in self.profile_by_key and p1k != base_p1:
-                delta_p1[p1k] += 1
-                baru_p1[p1k] += 1
-            if p2k in self.profile_by_key and p2k != base_p2:
-                delta_p2[p2k] += 1
-                baru_p2[p2k] += 1
-            for uk in item.get("penguji_keys_list") or []:
-                if uk in self.profile_by_key:
-                    delta_u[uk] += 1
-                    baru_u[uk] += 1
-
-        # 3. Mahasiswa TA yang ditambahkan manual oleh Admin/Kajur (belum lulus) menambah beban pembimbingnya
-        for nim_std, mrow in manual_map.items():
-            if nim_std in grad:
-                continue
-            p1k = self.dosen_key(mrow.get("P1")) if mrow.get("P1") else None
-            p2k = self.dosen_key(mrow.get("P2")) if mrow.get("P2") else None
-            if p1k in self.profile_by_key:
-                delta_p1[p1k] += 1
-                baru_p1[p1k] += 1
-            if p2k in self.profile_by_key:
-                delta_p2[p2k] += 1
-                baru_p2[p2k] += 1
+                    act_p2[p2k] += 1
+                for uk in u_keys:
+                    if uk in self.profile_by_key:
+                        act_u[uk] += 1
 
         cap_p1 = UNIFORM_CAPACITY["P1"]
         cap_p2 = UNIFORM_CAPACITY["P2"]
@@ -503,11 +539,19 @@ class MonitoringMixin:
         for p in self.d["profiles"]:
             k = p["key"]
             row = dict(p)
-            p1 = max(0, int(p["P1"]) + delta_p1[k])
-            p2 = max(0, int(p["P2"]) + delta_p2[k])
-            pu = max(0, int(p["Penguji"]) + delta_u[k])
-            lulus = max(0, int(p["Lulus"]) + delta_lulus[k])
+            p1 = int(act_p1[k])
+            p2 = int(act_p2[k])
+            pu = int(act_u[k])
+            lulus = int(lulus_cnt[k])
+            ta_total = int(ta_cnt[k])
+            mk_live = self._distinct_mk_count(k)
+            base_p1 = int(p.get("P1") or 0)
+            base_p2 = int(p.get("P2") or 0)
+            base_u = int(p.get("Penguji") or 0)
+            base_lulus = int(p.get("Lulus") or 0)
             row.update(
+                MK=str(mk_live) if mk_live > 0 else str(p.get("MK") or "0"),
+                TA=str(ta_total),
                 P1=p1,
                 P2=p2,
                 Penguji=pu,
@@ -522,13 +566,95 @@ class MonitoringMixin:
                 over_p2=max(0, p2 - cap_p2),
                 over_penguji=max(0, pu - cap_u),
                 is_over=(p1 > cap_p1) or (p2 > cap_p2) or (pu > cap_u),
-                baru_p1=baru_p1[k],
-                baru_p2=baru_p2[k],
-                baru_penguji=baru_u[k],
-                lulus_baru=delta_lulus[k],
+                baru_p1=max(0, p1 - base_p1),
+                baru_p2=max(0, p2 - base_p2),
+                baru_penguji=max(0, pu - base_u),
+                lulus_baru=lulus - base_lulus,
             )
             out.append(row)
         return out
+
+    def live_summary(self, rows=None):
+        """Hitung kuartil Q75 dan Rekap per Dosen secara real-time dari Monitoring TA live."""
+        mon_rows = rows if rows is not None else self.scoped_monitor("admin", "")
+        measured_days = []
+        by_adv = defaultdict(dict)
+        disp_name = {}
+        is_homebase = {}
+
+        for p in self.d.get("profiles", []):
+            disp_name[p["key"]] = p["Dosen"]
+            is_homebase[p["key"]] = bool(p.get("Homebase"))
+        for s in self.d.get("summary", []):
+            sk = self.dosen_key(s.get("Dosen")) or norm(s.get("Dosen") or "")
+            if sk:
+                disp_name.setdefault(sk, s.get("Dosen") or sk)
+                is_homebase.setdefault(sk, str(s.get("Status") or "").strip() == "Homebase TI")
+
+        for r in mon_rows:
+            if r.get("tahap") in ("Wisuda", "DO") or r.get("kategori") == "Lulus":
+                continue
+            hari_n = r.get("hari_n")
+            if hari_n is None:
+                continue
+            measured_days.append(hari_n)
+            lewat = bool(r.get("lewat_batas") or r.get("kategori") == "Melewati Batas")
+            nim_k = norm_nim(r.get("nim")) or norm(r.get("nama") or "")
+            for col in ("P1", "P2"):
+                raw_nm = " ".join(str(r.get(col) or "").split())
+                if not raw_nm:
+                    continue
+                dk = self.dosen_key(raw_nm) or norm(raw_nm)
+                if not dk:
+                    continue
+                disp_name.setdefault(dk, raw_nm)
+                by_adv[dk][nim_k] = (hari_n, lewat)
+
+        if measured_days:
+            s_days = sorted(measured_days)
+            pos = 0.75 * (len(s_days) - 1)
+            lo_i = int(math.floor(pos))
+            hi_i = int(math.ceil(pos))
+            q75 = round(s_days[lo_i] + (s_days[hi_i] - s_days[lo_i]) * (pos - lo_i), 1)
+        else:
+            q75 = float(self.d.get("monitor_q75") or 0.0)
+
+        z = 1.959963984540054
+        summary = []
+        for dk, stu_map in by_adv.items():
+            items = list(stu_map.values())
+            n = len(items)
+            lewat_n = sum(1 for _, lw in items if lw)
+            above_q75 = sum(1 for h, _ in items if h > q75)
+            terlama = max(h for h, _ in items)
+            pct = round((above_q75 / n) * 100.0, 1) if n else 0.0
+            if n > 0:
+                pr = above_q75 / n
+                denom = 1.0 + (z * z) / n
+                center = (pr + (z * z) / (2.0 * n)) / denom
+                half = (z * math.sqrt((pr * (1.0 - pr) + (z * z) / (4.0 * n)) / n)) / denom
+                lo95 = round(max(0.0, (center - half) * 100.0), 1)
+                hi95 = round(min(100.0, (center + half) * 100.0), 1)
+            else:
+                lo95, hi95 = 0.0, 0.0
+            summary.append(
+                dict(
+                    Dosen=disp_name.get(dk, dk),
+                    Status="Homebase TI" if is_homebase.get(dk, False) else "Nonbase",
+                    terukur=str(n),
+                    melewati_batas=str(lewat_n),
+                    di_atas_Q75=str(above_q75),
+                    terlama=f"{float(terlama):.1f}",
+                    persen_Q75=f"{pct:.1f}",
+                    lo95=f"{lo95:.1f}",
+                    hi95=f"{hi95:.1f}",
+                    sampel_kecil="True" if n < 5 else "False",
+                )
+            )
+        summary.sort(
+            key=lambda s: (-int(s["melewati_batas"]), -int(s["terukur"]), -float(s["terlama"]), s["Dosen"].casefold())
+        )
+        return q75, summary
 
     def live_loads(self):
         return {
@@ -537,7 +663,7 @@ class MonitoringMixin:
         }
 
     def set_tahap(self, nim, tahap, actor):
-        allowed = ("Belum Proposal", "Proposal", "Skripsi", "Wisuda")
+        allowed = ("Belum Proposal", "Proposal", "Skripsi", "Sidang Komisi", "Wisuda")
         if tahap not in allowed:
             raise ValueError(f"Tahap harus salah satu dari: {', '.join(allowed)}.")
         nim_std = norm_nim(nim)
@@ -587,6 +713,30 @@ class MonitoringMixin:
                 )
         return dict(nim=nim_std, nama=row["nama"], tahap=tahap, affected=affected, updated_at=ts)
 
+    def _grad_year_map(self):
+        """Peta NIM standar -> tahun lulus (4 digit) dari Dataset_TA_Gabungan FIX.csv."""
+        cached = getattr(self, "_grad_year_cache", None)
+        if cached is not None:
+            return cached
+        mapping = {}
+        csv_path = ROOT / "data" / "riset" / "Dataset" / "Dataset_TA_Gabungan FIX.csv"
+        if csv_path.is_file():
+            try:
+                with csv_path.open(encoding="utf-8-sig", newline="") as fh:
+                    for r in csv.DictReader(fh, delimiter=";"):
+                        nim_k = norm_nim(r.get("NIM"))
+                        if not nim_k:
+                            continue
+                        for col in ("TANGGAL SKRIPSI", "TANGGAL UJIAN"):
+                            m = re.search(r"(20\d{2})", str(r.get(col) or ""))
+                            if m:
+                                mapping[nim_k] = m.group(1)
+                                break
+            except Exception:
+                pass
+        self._grad_year_cache = mapping
+        return mapping
+
     def student_view(self, row, grad=None, stage_overrides=None):
         out = dict(row)
         nim_std = norm_nim(row.get("nim"))
@@ -612,7 +762,7 @@ class MonitoringMixin:
             out["lulus_at"] = ginfo.get("updated_at") or ""
         else:
             out["lulus_manual"] = False
-            out["lulus_at"] = ""
+            out["lulus_at"] = (ginfo.get("updated_at") or "") if ginfo else ""
         tahap = out.get("tahap", "")
         batas = BATAS_HARI.get(tahap)
         hari = out.get("hari")
@@ -624,13 +774,26 @@ class MonitoringMixin:
             if tahap == "Belum Proposal":
                 out["kategori"] = "Belum proposal"
             elif batas and hari_n is not None and hari_n > batas:
-                out["kategori"] = f"Periksa >{batas} hari ({tahap})"
+                out["kategori"] = "Melewati Batas"
             else:
                 out["kategori"] = "Dalam batas"
         out["hari_n"] = hari_n
         out["batas_hari"] = batas
         out["sisa_hari"] = (batas - hari_n) if (batas and hari_n is not None) else None
         out["lewat_batas"] = bool(batas and hari_n is not None and hari_n > batas)
+        if out.get("tahap") not in ("Wisuda", "DO") and (
+            str(out.get("kategori", "")).startswith("Periksa") or out["lewat_batas"]
+        ):
+            out["kategori"] = "Melewati Batas"
+        tahun_lulus = ""
+        if out.get("kategori") == "Lulus" or out.get("tahap") == "Wisuda":
+            m_ts = re.search(r"(20\d{2})", str(out.get("lulus_at") or ""))
+            if m_ts:
+                tahun_lulus = m_ts.group(1)
+            else:
+                m_row = re.search(r"(20\d{2})", str(out.get("tahun_lulus") or out.get("tgl_ujian") or ""))
+                tahun_lulus = m_row.group(1) if m_row else self._grad_year_map().get(nim_std, "")
+        out["tahun_lulus"] = tahun_lulus
         return out
 
     def scoped_monitor(self, role, ref):
@@ -643,10 +806,18 @@ class MonitoringMixin:
                 for r in c.execute("SELECT nim,tahap,updated_at FROM topik1_tahap_override").fetchall()
             }
             hidden = {norm_nim(r["nim"]) for r in c.execute("SELECT nim FROM topik1_monitor_hidden").fetchall()}
+        titled_map = self._titled_dosen_map()
         rows = []
         row_by_nim = {}
         for mrow in self.manual_monitor_rows():
+            if mrow.get("pa"):
+                mrow["pa"] = self._format_dosen_name(mrow["pa"], titled_map)
             nim_k = norm_nim(mrow["nim"])
+            base_orig = self.monitor_by_nim.get(nim_k)
+            if base_orig:
+                for k_keep in ("penguji", "tahun_lulus", "tgl_ujian", "judul"):
+                    if base_orig.get(k_keep) and not mrow.get(k_keep):
+                        mrow[k_keep] = base_orig[k_keep]
             row_by_nim[nim_k] = mrow
             rows.append(mrow)
         for original in self.d["monitor"]:
@@ -657,9 +828,14 @@ class MonitoringMixin:
             ident = shared.get(nim_std)
             if ident:
                 raw = json.loads(ident["data"])
-                r.update(nama=raw["nama_mahasiswa"], angkatan=str(ident["cohort"]), pa=ident["advisor"] or "")
-                if raw.get("status_mahasiswa") == "do":
-                    r.update(tahap="DO", kategori="DO")
+                pa_raw = ident["advisor"] or r.get("pa") or ""
+                r.update(
+                    nama=raw["nama_mahasiswa"],
+                    angkatan=str(ident["cohort"]),
+                    pa=self._format_dosen_name(pa_raw, titled_map),
+                )
+            elif r.get("pa"):
+                r["pa"] = self._format_dosen_name(r["pa"], titled_map)
             row_by_nim[nim_std] = r
             rows.append(r)
         for s in self.list_pengajuan("admin", ""):
@@ -670,10 +846,37 @@ class MonitoringMixin:
                 continue
             if nim_std in row_by_nim:
                 existing = row_by_nim[nim_std]
-                if not existing.get("P1") and s.get("p1_nama"):
-                    existing["P1"] = s["p1_nama"]
-                if not existing.get("P2") and s.get("p2_nama"):
-                    existing["P2"] = s["p2_nama"]
+                if existing.get("tahap") not in ("Wisuda", "DO"):
+                    is_edited = bool(existing.get("manual"))
+                    if s.get("p1_nama") and (not is_edited or not existing.get("P1")):
+                        existing["P1"] = s["p1_nama"]
+                    if s.get("p2_nama") and (not is_edited or not existing.get("P2")):
+                        existing["P2"] = s["p2_nama"]
+                    if s.get("penguji_nama"):
+                        existing["penguji"] = s["penguji_nama"]
+                    if s.get("judul"):
+                        existing["judul"] = s["judul"]
+                    existing["pengajuan_id"] = s.get("id")
+                    existing["pengajuan_status"] = s.get("status") or ""
+                    existing["pengajuan_updated_at"] = s.get("updated_at") or ""
+                    if not is_edited:
+                        tp = s.get("tahap_pengajuan")
+                        tahap_sub = "Skripsi" if tp == "Ujian Skripsi" else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+                        if tahap_sub in ("Sidang Komisi", "Skripsi") or existing.get("tahap") == "Belum Proposal":
+                            existing["tahap"] = tahap_sub
+                            if existing.get("hari") in ("", None):
+                                try:
+                                    ts_ref = str(s.get("updated_at") or s.get("created_at") or "")[:19]
+                                    hari_val = max(0, (datetime.now() - datetime.fromisoformat(ts_ref)).days) if ts_ref else 0
+                                except Exception:
+                                    hari_val = 0
+                                existing["hari"] = hari_val
+                            batas_sub = BATAS_HARI.get(tahap_sub, 90)
+                            try:
+                                h_num = int(float(existing.get("hari")))
+                            except (TypeError, ValueError):
+                                h_num = 0
+                            existing["kategori"] = "Melewati Batas" if h_num > batas_sub else "Dalam batas"
                 continue
             ident = shared.get(nim_std)
             raw = json.loads(ident["data"]) if ident else {}
@@ -685,19 +888,26 @@ class MonitoringMixin:
                     hari_val = max(0, (datetime.now() - datetime.fromisoformat(ts_ref)).days)
             except Exception:
                 hari_val = 0
-            batas_prop = BATAS_HARI.get("Proposal", 90)
-            kat_val = "DO" if st_mhs == "do" else (f"Periksa >{batas_prop} hari (Proposal)" if hari_val > batas_prop else "Dalam batas")
+            tp = s.get("tahap_pengajuan")
+            tahap_sub = "Skripsi" if tp == "Ujian Skripsi" else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+            batas_sub = BATAS_HARI.get(tahap_sub, 90)
+            kat_val = "DO" if st_mhs == "do" else ("Melewati Batas" if hari_val > batas_sub else "Dalam batas")
             new_row = dict(
                 nim=nim_std,
                 nama=raw.get("nama_mahasiswa") or s.get("nama") or nim_std,
                 hp=raw.get("no_hp") or "",
                 angkatan=str(ident["cohort"]) if ident else str(s.get("angkatan") or ""),
-                pa=(ident["advisor"] or "") if ident else "",
-                tahap="DO" if st_mhs == "do" else "Proposal",
+                pa=self._format_dosen_name((ident["advisor"] or "") if ident else "", titled_map),
+                judul=s.get("judul") or "",
+                tahap="DO" if st_mhs == "do" else tahap_sub,
                 hari=hari_val,
                 kategori=kat_val,
                 P1=s.get("p1_nama") or "",
                 P2=s.get("p2_nama") or "",
+                penguji=s.get("penguji_nama") or "",
+                pengajuan_id=s.get("id"),
+                pengajuan_status=s.get("status") or "",
+                pengajuan_updated_at=s.get("updated_at") or "",
             )
             row_by_nim[nim_std] = new_row
             rows.append(new_row)
@@ -718,15 +928,25 @@ class MonitoringMixin:
     def stats(self, rows):
         c = Counter(r["tahap"] for r in rows)
         k = Counter(r["kategori"] for r in rows)
+        lulus_years = Counter(
+            str(r.get("tahun_lulus") or "")
+            for r in rows
+            if (r.get("kategori") == "Lulus" or r.get("tahap") == "Wisuda") and r.get("tahun_lulus")
+        )
         return dict(
             total=len(rows),
-            aktif=sum(1 for r in rows if r["tahap"] in ("Proposal", "Skripsi", "Tugas Akhir")),
+            aktif=sum(1 for r in rows if r["tahap"] in ("Proposal", "Skripsi", "Tugas Akhir", "Sidang Komisi")),
             belum_proposal=k.get("Belum proposal", 0),
             wisuda=c.get("Wisuda", 0),
             lulus=k.get("Lulus", 0),
+            lulus_per_tahun=dict(sorted(lulus_years.items(), reverse=True)),
             dalam_batas=k.get("Dalam batas", 0),
             belum_tgl=k.get("Belum ada tanggal ujian", 0),
-            periksa=sum(1 for r in rows if str(r.get("kategori", "")).startswith("Periksa")),
+            periksa=sum(
+                1
+                for r in rows
+                if r.get("kategori") == "Melewati Batas" or str(r.get("kategori", "")).startswith("Periksa")
+            ),
             lewat_batas=sum(1 for r in rows if r["lewat_batas"]),
             per_tahap=dict(c),
             per_angkatan=dict(sorted(Counter(r["angkatan"] for r in rows).items())),
@@ -734,136 +954,44 @@ class MonitoringMixin:
         )
 
     def beban(self, role, ref):
+        mon_rows = self.scoped_monitor("admin", "")
+        _, live_sum = self.live_summary(rows=mon_rows)
+        sum_by_name = {norm(s["Dosen"]): s for s in live_sum}
         profiles = []
         mine = self.dosen_key(ref) if role == "dosen" else None
-        for p in self.live_profiles():
+        for p in self.live_profiles(rows=mon_rows):
             if role == "dosen" and p["key"] != mine:
                 continue
             row = dict(p)
-            row["monitoring"] = self.summary_by_name.get(norm(p["Dosen"]))
+            row["monitoring"] = sum_by_name.get(norm(p["Dosen"]))
             row["saya"] = p["key"] == mine
             profiles.append(row)
-        busy = self.d["teaching_busy"]
+        allowed_keys = [p["key"] for p in sorted(self.d["profiles"], key=lambda x: x["Dosen"].casefold())]
+        raw_busy = self.d["teaching_busy"]
+        busy = {k: raw_busy[k] for k in allowed_keys if k in raw_busy}
         if role == "dosen":
             busy = {k: v for k, v in busy.items() if k == mine}
         return dict(profiles=profiles, mine=mine, capacity=dict(UNIFORM_CAPACITY), teaching_busy=busy)
 
     def dosen_ta(self, ref):
-        """Rekap jumlah dan daftar TA di mana dosen login menjadi Pembimbing 1, Pembimbing 2, atau Penguji."""
+        """Rekap jumlah dan daftar TA dosen 100% sinkron dengan Monitoring TA & Profil Beban Dosen."""
         key, t = self.dosen_key(ref), tokens(ref)
-        live = {p["key"]: p for p in self.live_profiles()}
+        mon_rows = self.scoped_monitor("admin", "")
+        live = {p["key"]: p for p in self.live_profiles(rows=mon_rows)}
         profile = live.get(key) if key else None
         grad = self.graduated_map()
         all_subs = self.list_pengajuan("admin", ref)
 
-        # Gabungkan data per mahasiswa (kunci = NIM terstandarisasi atau nama ter-normalisasi)
-        by_id = {}
-
-        def touch(uid, nim, nama, angkatan):
-            if uid not in by_id:
-                by_id[uid] = dict(
-                    id=uid,
-                    nim=nim or "",
-                    nama=nama or "",
-                    angkatan=str(angkatan or ""),
-                    peran=[],
-                    tahap="",
-                    kategori="",
-                    judul="",
-                    p1="",
-                    p2="",
-                    penguji="",
-                    sumber=[],
-                    status_pengajuan="",
-                    updated_at="",
-                )
-            rec = by_id[uid]
-            if nim and not rec["nim"]:
-                rec["nim"] = nim
-            if nama and not rec["nama"]:
-                rec["nama"] = nama
-            if angkatan and not rec["angkatan"]:
-                rec["angkatan"] = str(angkatan)
-            return rec
-
-        def add_role(rec, role_name, src):
-            if role_name not in rec["peran"]:
-                rec["peran"].append(role_name)
-            if src not in rec["sumber"]:
-                rec["sumber"].append(src)
-
-        # 1. Data monitoring TA (P1 & P2) — hormati status lulus manual & data terhapus
-        hidden = self.hidden_monitor_nims()
-        base_rows = [r for r in self.d["monitor"] if norm_nim(r.get("nim")) not in hidden]
-        for raw_r in [*base_rows, *self.manual_monitor_rows()]:
-            r = self.student_view(raw_r, grad)
-            is_p1 = self.is_person(r.get("P1"), key, t)
-            is_p2 = self.is_person(r.get("P2"), key, t)
-            if not (is_p1 or is_p2):
-                continue
-            uid = norm_nim(r["nim"]) or norm(r["nama"])
-            rec = touch(uid, r.get("nim"), r.get("nama"), r.get("angkatan"))
-            rec["tahap"] = r.get("tahap") or rec["tahap"]
-            rec["kategori"] = r.get("kategori") or rec["kategori"]
-            rec["p1"] = r.get("P1") or rec["p1"]
-            rec["p2"] = r.get("P2") or rec["p2"]
-            if is_p1:
-                add_role(rec, "Pembimbing 1", "Data Prodi")
-            if is_p2:
-                add_role(rec, "Pembimbing 2", "Data Prodi")
-
-        # 2. Kandidat ujian & jadwal ujian (Penguji, P1, P2)
-        for c in self.d["exam_candidates"]:
-            is_p1 = bool(key and c.get("p_keys") and c["p_keys"][0] == key)
-            is_p2 = bool(key and len(c.get("p_keys") or []) > 1 and c["p_keys"][1] == key)
-            is_u = bool(key and key in (c.get("u_keys") or [])) or self.is_person(c.get("penguji"), key, t)
-            if not (is_p1 or is_p2 or is_u):
-                continue
-            uid = norm_nim(c.get("nim")) or norm(c.get("nama"))
-            rec = touch(uid, c.get("nim"), c.get("nama"), c.get("angkatan"))
-            if not rec["tahap"]:
-                rec["tahap"] = c.get("jenis") or "Ujian TA"
-            if not rec["kategori"]:
-                rec["kategori"] = "Siap Ujian"
-            parts = [p.strip() for p in (c.get("pembimbing") or "").split("/") if p.strip()]
-            if parts and not rec["p1"]:
-                rec["p1"] = parts[0]
-            if len(parts) > 1 and not rec["p2"]:
-                rec["p2"] = parts[1]
-            if c.get("penguji"):
-                rec["penguji"] = c["penguji"]
-            if is_p1:
-                add_role(rec, "Pembimbing 1", "Jadwal Ujian")
-            if is_p2:
-                add_role(rec, "Pembimbing 2", "Jadwal Ujian")
-            if is_u:
-                add_role(rec, "Penguji", "Jadwal Ujian")
-
-        for s in self.d["schedule_real"]:
-            is_u = self.is_person(s.get("Penguji"), key, t)
-            is_p = self.is_person(s.get("Pembimbing"), key, t)
-            if not (is_u or is_p):
-                continue
-            mon = next((m for m in self.d["monitor"] if tokens(m["nama"]) == tokens(s.get("Mahasiswa"))), None)
-            uid = norm_nim(mon["nim"]) if mon else norm(s.get("Mahasiswa"))
-            rec = touch(uid, mon["nim"] if mon else "", s.get("Mahasiswa"), mon["angkatan"] if mon else "")
-            if not rec["tahap"]:
-                rec["tahap"] = s.get("Jenis") or "Ujian"
-            if not rec["kategori"]:
-                rec["kategori"] = "Jadwal Riil"
-            if s.get("Penguji") and not rec["penguji"]:
-                rec["penguji"] = s["Penguji"]
-            if is_u:
-                add_role(rec, "Penguji", "Jadwal Riil")
-
-        # 3. Pengajuan judul baru mahasiswa (P1, P2, Penguji) — hanya yang sudah disahkan Prodi/Kajur ('Ditetapkan') & belum lulus
+        sub_by_nim = {}
         my_pengajuan = []
         new_p1 = new_p2 = new_penguji = 0
         for item in all_subs:
             if item.get("status") != "Ditetapkan":
                 continue
-            if norm_nim(item.get("nim")) in grad:
+            nim_s = norm_nim(item.get("nim"))
+            if nim_s in grad:
                 continue
+            sub_by_nim[nim_s] = item
             is_p1 = bool(key and item.get("p1_key") == key) or self.is_person(item.get("p1_nama"), key, t)
             is_p2 = bool(key and item.get("p2_key") == key) or self.is_person(item.get("p2_nama"), key, t)
             is_u = bool(key and key in (item.get("penguji_keys_list") or [])) or self.is_person(
@@ -883,28 +1011,54 @@ class MonitoringMixin:
                 new_penguji += 1
             my_pengajuan.append(item | {"peran_saya": peran_sub})
 
-            uid = norm_nim(item.get("nim")) or norm(item.get("nama"))
-            rec = touch(uid, item.get("nim"), item.get("nama"), item.get("angkatan"))
-            rec["judul"] = item.get("judul") or rec["judul"]
-            rec["p1"] = item.get("p1_nama") or rec["p1"]
-            rec["p2"] = item.get("p2_nama") or rec["p2"]
-            rec["penguji"] = item.get("penguji_nama") or rec["penguji"]
-            rec["status_pengajuan"] = item.get("status") or ""
-            rec["updated_at"] = item.get("updated_at") or ""
-            if not rec["tahap"]:
-                rec["tahap"] = "Pengajuan Judul"
-            if not rec["kategori"]:
-                rec["kategori"] = "Disahkan Prodi" if item.get("status") == "Ditetapkan" else "Menunggu Seleksi Prodi"
-            for pr in peran_sub:
-                add_role(rec, pr, "Pengajuan Baru")
+        items = []
+        for r in mon_rows:
+            is_p1 = self.is_person(r.get("P1"), key, t)
+            is_p2 = self.is_person(r.get("P2"), key, t)
+            is_u = self.is_person(r.get("penguji"), key, t)
+            if not (is_p1 or is_p2 or is_u):
+                continue
+            nim_k = norm_nim(r.get("nim"))
+            sub = sub_by_nim.get(nim_k)
+            peran = []
+            if is_p1:
+                peran.append("Pembimbing 1")
+            if is_p2:
+                peran.append("Pembimbing 2")
+            if is_u:
+                peran.append("Penguji")
+            sumber = []
+            if sub:
+                sumber.append("Pengajuan Baru")
+            elif r.get("manual"):
+                sumber.append("Input Manual")
+            else:
+                sumber.append("Data Prodi")
+            items.append(
+                dict(
+                    id=nim_k or norm(r.get("nama") or ""),
+                    nim=r.get("nim") or "",
+                    nama=r.get("nama") or "",
+                    angkatan=str(r.get("angkatan") or ""),
+                    peran=peran,
+                    tahap=r.get("tahap") or "",
+                    kategori=r.get("kategori") or "",
+                    judul=(sub.get("judul") if sub else "") or r.get("judul") or "",
+                    p1=r.get("P1") or "",
+                    p2=r.get("P2") or "",
+                    penguji=r.get("penguji") or "",
+                    sumber=sumber,
+                    status_pengajuan=(sub.get("status") if sub else "") or r.get("pengajuan_status") or "",
+                    updated_at=(sub.get("updated_at") if sub else "") or r.get("pengajuan_updated_at") or "",
+                )
+            )
 
-        items = sorted(
-            by_id.values(),
+        items.sort(
             key=lambda x: (
                 0 if "Pengajuan Baru" in x["sumber"] else 1,
-                0 if x["tahap"] not in ("Wisuda",) else 1,
+                0 if x["tahap"] != "Wisuda" else 1,
                 x["nama"].casefold(),
-            ),
+            )
         )
 
         aktif_items = [x for x in items if x["tahap"] != "Wisuda"]
@@ -914,7 +1068,7 @@ class MonitoringMixin:
 
         p1_aktif = profile["P1"] if profile else sum(1 for x in p1_list if x["tahap"] != "Wisuda")
         p2_aktif = profile["P2"] if profile else sum(1 for x in p2_list if x["tahap"] != "Wisuda")
-        u_aktif = profile["Penguji"] if profile else len(penguji_list)
+        u_aktif = profile["Penguji"] if profile else sum(1 for x in penguji_list if x["tahap"] != "Wisuda")
         cap_p1 = UNIFORM_CAPACITY["P1"]
         cap_p2 = UNIFORM_CAPACITY["P2"]
         cap_u = UNIFORM_CAPACITY["Penguji"]
@@ -932,7 +1086,7 @@ class MonitoringMixin:
                 over_p1=max(0, p1_aktif - cap_p1),
                 over_p2=max(0, p2_aktif - cap_p2),
                 over_penguji=max(0, u_aktif - cap_u),
-                lulus=profile["Lulus"] if profile else sum(1 for x in items if x["tahap"] == "Wisuda"),
+                lulus=profile["Lulus"] if profile else sum(1 for x in items if x["tahap"] == "Wisuda" and ("Pembimbing 1" in x["peran"] or "Pembimbing 2" in x["peran"])),
                 total_mahasiswa=len(items),
                 total_aktif=len(aktif_items),
                 total_p1_tercatat=len(p1_list),

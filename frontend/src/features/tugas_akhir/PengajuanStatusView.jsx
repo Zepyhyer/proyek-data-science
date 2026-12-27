@@ -6,15 +6,22 @@ import {
   FileDropField,
   KBK_LABEL,
   KbkBadge,
+  KomisiDocsChecklist,
+  KomisiDocsModal,
   Loader,
   NoteStrip,
   NotesCard,
   OverTag,
   PAGE,
   Pagination,
+  PengujiEyeButton,
   Person,
   Pill,
+  ProposalDocsChecklist,
+  ProposalDocsModal,
   RiwayatPerubahan,
+  SkripsiDocsChecklist,
+  SkripsiDocsModal,
   StyledSelect,
   SuratBadges,
   TahapPengajuanStrip,
@@ -24,194 +31,22 @@ import {
   downloadCsv,
   initials,
   kategoriKind,
+  notifySuccess,
   num,
   pctFmt,
   stepIndex,
   useSection,
 } from './TugasAkhirShared.jsx';
 
-function RingkasanDetailModal({kind, data, rawRole, ui, onClose}) {
-  const [q, setQ] = React.useState('');
-
-  React.useEffect(() => {
-    setQ('');
-  }, [kind]);
-
-  React.useEffect(() => {
-    if (!kind) return;
-    const onKey = e => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [kind, onClose]);
-
-  if (!kind || typeof document === 'undefined') return null;
-
-  const ql = q.trim().toLowerCase();
-  const profiles = data.profiles || [];
-  const lewatList = data.list_lewat_batas || data.top_lewat || [];
-  const aktifList = data.list_sedang_ta || [];
-  const lulusList = data.list_lulus || [];
-  const jadwalList = data.list_jadwal_riil || [];
-
-  let title = '';
-  let sub = '';
-  let head = [];
-  let rows = [];
-  let totalCount = 0;
-
-  if (kind === 'dosen' || kind === 'kuota') {
-    const filtered = profiles.filter(p =>
-      !ql || [p.Dosen_Gelar, p.Dosen, p.KBK, p.Status].some(v => String(v ?? '').toLowerCase().includes(ql))
-    );
-    totalCount = profiles.length;
-    title = kind === 'kuota' ? 'Detail Kuota Pembimbing 1 per Dosen' : 'Daftar Dosen Kandidat Pembimbing & Penguji';
-    sub =
-      kind === 'kuota'
-        ? 'Kuota seragam maks. 8 P1 per semester (batas lunak, lebih dari 8 ditandai OVER).'
-        : 'Seluruh dosen kandidat Prodi TI (Homebase TI dan Nonbase) beserta beban aktif semester ini.';
-    head = ['Nama Dosen', 'KBK', 'Status', 'Beban P1', 'Beban P2', 'Penguji'];
-    rows = filtered.map(p => [
-      <b>{p.Dosen_Gelar || p.Dosen}</b>,
-      <KbkBadge value={p.KBK} />,
-      <Pill kind={p.Homebase ? 'success' : 'pending'}>{p.Homebase ? 'Homebase TI' : 'Nonbase'}</Pill>,
-      <span>
-        <b>{num(p.P1)}</b>/{num(p.Kapasitas_P1 || 8)} <OverTag used={p.P1} cap={p.Kapasitas_P1 || 8} />
-      </span>,
-      <span>
-        <b>{num(p.P2)}</b>/{num(p.Kapasitas_P2 || 8)} <OverTag used={p.P2} cap={p.Kapasitas_P2 || 8} />
-      </span>,
-      <span>
-        <b>{num(p.Penguji)}</b>/{num(p.Kapasitas_Penguji || 8)} <OverTag used={p.Penguji} cap={p.Kapasitas_Penguji || 8} />
-      </span>,
-    ]);
-  } else if (kind === 'lewat') {
-    const filtered = lewatList.filter(r =>
-      !ql || [r.nama, r.nim, r.angkatan, r.tahap, r.P1, r.P2, r.kategori].some(v => String(v ?? '').toLowerCase().includes(ql))
-    );
-    totalCount = lewatList.length;
-    title = rawRole === 'kajur' ? 'Mahasiswa Melewati Batas Ujian' : 'Mahasiswa Melewati Batas 90/180 Hari';
-    sub = 'Proposal >90 hari atau Proposal ke Skripsi/TA >180 hari yang perlu verifikasi prodi.';
-    head = ['Mahasiswa / NIM', 'Angkatan', 'Tahap', 'Lama Pengerjaan', 'Pembimbing 1', 'Pembimbing 2'];
-    rows = filtered.map(r => [
-      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
-      r.angkatan,
-      <Pill kind="danger">{r.tahap}</Pill>,
-      <span className="red-text t1-strong">{r.hari_n == null ? '—' : num(r.hari_n) + ' hari'}</span>,
-      dash(r.P1),
-      dash(r.P2),
-    ]);
-  } else if (kind === 'aktif') {
-    const filtered = aktifList.filter(r =>
-      !ql || [r.nama, r.nim, r.angkatan, r.tahap, r.P1, r.P2].some(v => String(v ?? '').toLowerCase().includes(ql))
-    );
-    totalCount = aktifList.length;
-    title = 'Daftar Mahasiswa Sedang Mengerjakan TA';
-    sub = 'Seluruh mahasiswa aktif pada tahap Proposal, Skripsi, atau Tugas Akhir.';
-    head = ['Mahasiswa / NIM', 'Angkatan', 'Tahap', 'Lama Pengerjaan', 'Pembimbing 1', 'Pembimbing 2'];
-    rows = filtered.map(r => [
-      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
-      r.angkatan,
-      <Pill kind={kategoriKind(r.kategori, r.hari_n != null && ((r.tahap === 'Proposal' && r.hari_n > 90) || (['Skripsi', 'Tugas Akhir'].includes(r.tahap) && r.hari_n > 180)))}>{r.tahap}</Pill>,
-      r.hari_n == null ? '—' : num(r.hari_n) + ' hari',
-      dash(r.P1),
-      dash(r.P2),
-    ]);
-  } else if (kind === 'lulus') {
-    const filtered = lulusList.filter(r =>
-      !ql || [r.nama, r.nim, r.angkatan, r.P1, r.P2].some(v => String(v ?? '').toLowerCase().includes(ql))
-    );
-    totalCount = lulusList.length;
-    title = 'Daftar Mahasiswa Lulus / Wisuda';
-    sub = 'Mahasiswa tugas akhir yang telah dinyatakan lulus / wisuda.';
-    head = ['Mahasiswa / NIM', 'Angkatan', 'Status', 'Pembimbing 1', 'Pembimbing 2'];
-    rows = filtered.map(r => [
-      <Person name={r.nama} nim={r.nim} sub={r.nim} />,
-      r.angkatan,
-      <Pill kind="success">{r.tahap || 'Wisuda'}</Pill>,
-      dash(r.P1),
-      dash(r.P2),
-    ]);
-  } else if (kind === 'jadwal') {
-    const filtered = jadwalList.filter(s =>
-      !ql || [s.Mahasiswa, s.NIM, s.Tanggal, s.Ruang, s.Jenis, s.Pembimbing, s.Penguji].some(v => String(v ?? '').toLowerCase().includes(ql))
-    );
-    totalCount = jadwalList.length;
-    title = 'Daftar Jadwal Ujian Riil';
-    sub = 'Jadwal ujian tugas akhir resmi yang telah ditetapkan oleh Admin Prodi / Kajur.';
-    head = ['Mahasiswa / NIM', 'Tanggal & Jam', 'Ruang', 'Jenis', 'Pembimbing', 'Penguji'];
-    rows = filtered.map(s => [
-      <Person name={s.Mahasiswa} nim={s.NIM} sub={s.NIM || s.Angkatan} />,
-      <>
-        <b>{s.Tanggal}</b>
-        <small>{s.Hari} · {s.Jam}</small>
-      </>,
-      s.Ruang,
-      <Pill kind="pending">{s.Jenis}</Pill>,
-      dash(s.Pembimbing),
-      dash(s.Penguji),
-    ]);
-  }
-
-  return createPortal(
-    <div
-      className="t1-modal-bg"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="t1-ringkasan-modal-title"
-      onClick={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="t1-modal t1-modal-xl">
-        <div className="t1-modal-head t1-modal-head-primary">
-          <div>
-            <h3 id="t1-ringkasan-modal-title">
-              {title} <span className="t1-history-count">{num(totalCount)}</span>
-            </h3>
-            <p>{sub}</p>
-          </div>
-          <button type="button" className="t1-modal-close" aria-label="Tutup detail" onClick={onClose}>
-            ×
-          </button>
-        </div>
-
-        <div className="t1-modal-search">
-          <div className="v71-search-input">
-            <ui.Icon name="search" />
-            <input
-              type="search"
-              value={q}
-              onChange={e => setQ(e.target.value)}
-              placeholder="Cari nama, NIM, KBK, atau pembimbing…"
-              aria-label="Cari dalam detail ringkasan"
-            />
-          </div>
-          <small className="muted">
-            Menampilkan {num(rows.length)} dari {num(totalCount)} data
-          </small>
-        </div>
-
-        <div className="t1-modal-table-wrap">
-          {rows.length === 0 ? (
-            <Empty ui={ui} icon="search" title="Tidak ada data yang ditampilkan">
-              {totalCount === 0 ? 'Belum ada data tercatat pada kategori ini.' : 'Tidak ada hasil yang cocok dengan pencarian Anda.'}
-            </Empty>
-          ) : (
-            <ui.Table head={head} rows={rows} />
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
 /* ----------------------------------------------------- 1. beranda ta (admin) */
-export function BerandaTA({ui, rawRole}) {
+export function BerandaTA({app, ui, rawRole}) {
   const state = useSection('ringkasan');
-  const [detailKind, setDetailKind] = React.useState(null);
+  const currentYear = String(new Date().getFullYear());
+
+  const goTo = path => {
+    if (app?.go) app.go(path);
+    else window.location.href = path;
+  };
 
   return (
     <Loader state={state}>
@@ -221,6 +56,7 @@ export function BerandaTA({ui, rawRole}) {
         const hbCount = profiles.filter(p => p.Homebase).length;
         const nonbaseCount = profiles.length - hbCount;
         const sisaP1 = profiles.reduce((n, r) => n + Math.max(0, (r.Kapasitas_P1 || 8) - r.P1), 0);
+        const lulusTahunIni = Number((st.lulus_per_tahun || {})[currentYear] || 0);
         const pctLulus = st.total ? (st.lulus / st.total) * 100 : 0;
 
         return (
@@ -240,29 +76,29 @@ export function BerandaTA({ui, rawRole}) {
               <button
                 type="button"
                 className="t1-stat-trigger"
-                aria-label="Lihat detail daftar dosen kandidat"
-                onClick={() => setDetailKind('dosen')}
+                aria-label="Buka halaman daftar dosen kandidat dan beban"
+                onClick={() => goTo('/ta-beban')}
               >
                 <ui.Stat
                   name="Total dosen kandidat"
                   v={num(profiles.length)}
                   icon="users"
                   color="blue"
-                  sub={hbCount + ' Homebase TI · ' + nonbaseCount + ' Nonbase · Klik detail'}
+                  sub={hbCount + ' Homebase TI · ' + nonbaseCount + ' Nonbase'}
                 />
               </button>
               <button
                 type="button"
                 className="t1-stat-trigger"
-                aria-label="Lihat detail mahasiswa melewati batas ujian"
-                onClick={() => setDetailKind('lewat')}
+                aria-label="Buka monitoring mahasiswa melewati batas ujian"
+                onClick={() => goTo('/ta-monitoring?kategori=' + encodeURIComponent('Melewati Batas'))}
               >
                 <ui.Stat
                   name={rawRole === 'kajur' ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
                   v={num(st.periksa)}
                   icon="alert"
                   color="red"
-                  sub="Perlu verifikasi prodi · Klik detail"
+                  sub="Perlu verifikasi prodi"
                 />
               </button>
               {rawRole === 'kajur' ? (
@@ -270,29 +106,31 @@ export function BerandaTA({ui, rawRole}) {
                   <button
                     type="button"
                     className="t1-stat-trigger"
-                    aria-label="Lihat detail mahasiswa sedang TA"
-                    onClick={() => setDetailKind('aktif')}
+                    aria-label="Buka monitoring mahasiswa sedang TA"
+                    onClick={() => goTo('/ta-monitoring?fokus=aktif')}
                   >
                     <ui.Stat
                       name="Mahasiswa sedang TA"
                       v={num(st.aktif)}
                       icon="book"
                       color="gold"
-                      sub="Proposal, skripsi, atau TA · Klik detail"
+                      sub="Proposal, skripsi, atau TA"
                     />
                   </button>
                   <button
                     type="button"
                     className="t1-stat-trigger"
-                    aria-label="Lihat detail total mahasiswa lulus"
-                    onClick={() => setDetailKind('lulus')}
+                    aria-label={'Buka monitoring mahasiswa lulus tahun ' + currentYear}
+                    onClick={() =>
+                      goTo('/ta-monitoring?kategori=Lulus&tahun_lulus=' + encodeURIComponent(currentYear))
+                    }
                   >
                     <ui.Stat
-                      name="Total mahasiswa lulus"
-                      v={num(st.lulus)}
+                      name={'Total Mahasiswa Lulus Tahun ' + currentYear}
+                      v={num(lulusTahunIni)}
                       icon="cap"
                       color="green"
-                      sub={pctFmt(pctLulus, 1) + ' dari ' + num(st.total) + ' mahasiswa · Klik detail'}
+                      sub={'Total semua tahun: ' + num(st.lulus) + ' (' + pctFmt(pctLulus, 1) + ')'}
                     />
                   </button>
                 </>
@@ -301,8 +139,8 @@ export function BerandaTA({ui, rawRole}) {
                   <button
                     type="button"
                     className="t1-stat-trigger"
-                    aria-label="Lihat detail kuota P1 tersisa"
-                    onClick={() => setDetailKind('kuota')}
+                    aria-label="Buka halaman kuota dan beban dosen"
+                    onClick={() => goTo('/ta-beban')}
                   >
                     <ui.Stat
                       name="Kuota P1 tersisa"
@@ -313,23 +151,22 @@ export function BerandaTA({ui, rawRole}) {
                         'Seragam maks. 8 / semester' +
                         (profiles.some(p => p.P1 > (p.Kapasitas_P1 || 8))
                           ? ' · ' + profiles.filter(p => p.P1 > (p.Kapasitas_P1 || 8)).length + ' dosen OVER'
-                          : '') +
-                        ' · Klik detail'
+                          : '')
                       }
                     />
                   </button>
                   <button
                     type="button"
                     className="t1-stat-trigger"
-                    aria-label="Lihat detail jadwal ujian riil"
-                    onClick={() => setDetailKind('jadwal')}
+                    aria-label="Buka halaman jadwal ujian"
+                    onClick={() => goTo('/ta-jadwal')}
                   >
                     <ui.Stat
-                      name="Jadwal ujian riil"
+                      name="Jadwal ujian"
                       v={num(data.jadwal_riil_total)}
                       icon="clock"
                       color="gold"
-                      sub={num(data.jadwal_total) + ' jadwal otomatis Jumat · Klik detail'}
+                      sub="Khusus hari Jumat (Pagi · Siang · Sore)"
                     />
                   </button>
                 </>
@@ -358,14 +195,6 @@ export function BerandaTA({ui, rawRole}) {
             </ui.Card>
 
             <NotesCard items={data.catatan} ui={ui} />
-
-            <RingkasanDetailModal
-              kind={detailKind}
-              data={data}
-              rawRole={rawRole}
-              ui={ui}
-              onClose={() => setDetailKind(null)}
-            />
           </>
         );
       }}
@@ -718,16 +547,40 @@ function ReviseSubmissionModal({item, kbkList, csrf, ui, onSuccess, onCancel}) {
 export function StatusSaya({app, d, ui}) {
   const state = useSection('status');
   const [livePengajuan, setLivePengajuan] = React.useState(null);
+  const [liveRow, setLiveRow] = React.useState(null);
   const [stageBusy, setStageBusy] = React.useState(null);
+  const [jadwalBusy, setJadwalBusy] = React.useState(null);
   const [revisingId, setRevisingId] = React.useState(null);
+  const [proposalModal, setProposalModal] = React.useState(null);
+  const [komisiModal, setKomisiModal] = React.useState(null);
+  const [skripsiModal, setSkripsiModal] = React.useState(null);
   const [stageMsg, setStageMsg] = React.useState('');
   const [stageErr, setStageErr] = React.useState('');
 
   React.useEffect(() => {
     if (state.data?.pengajuan) setLivePengajuan(state.data.pengajuan);
+    if (state.data?.row !== undefined) setLiveRow(state.data.row);
   }, [state.data]);
 
   async function advanceStageStatus(item) {
+    if (item.tahap_berikutnya === 'Pengajuan Proposal') {
+      setStageMsg('');
+      setStageErr('');
+      setProposalModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
+    if (item.tahap_berikutnya === 'Sidang Komisi') {
+      setStageMsg('');
+      setStageErr('');
+      setKomisiModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
+    if (item.tahap_berikutnya === 'Ujian Skripsi') {
+      setStageMsg('');
+      setStageErr('');
+      setSkripsiModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
     setStageBusy(item.id);
     setStageMsg('');
     setStageErr('');
@@ -741,11 +594,45 @@ export function StatusSaya({app, d, ui}) {
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui tahap pengajuan.');
       if (out.items) setLivePengajuan(out.items);
-      setStageMsg('Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.');
+      if (out.row) setLiveRow(out.row);
+      const msg =
+        out.item?.tahap_pengajuan === 'Sidang Komisi'
+          ? 'Tahap pengajuan berhasil dilanjutkan ke Sidang Komisi (batas waktu pengerjaan: 180 hari).'
+          : 'Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.';
+      setStageMsg(msg);
+      notifySuccess('Tahap Berhasil Dilanjutkan', msg);
     } catch (err) {
       setStageErr(err.message);
     } finally {
       setStageBusy(null);
+    }
+  }
+
+  async function requestExamScheduleStatus(item) {
+    setJadwalBusy(item.id);
+    setStageMsg('');
+    setStageErr('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/ajukan-jadwal', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal mengajukan jadwal ujian.');
+      if (out.items) setLivePengajuan(out.items);
+      if (out.row) setLiveRow(out.row);
+      const aj = out.auto_jadwal;
+      const msg = aj
+        ? `Jadwal ujian ${aj.Jenis} berhasil diajukan: ${aj.Hari}, ${aj.Tanggal} (${aj.Jam}) di ${aj.Ruang}.`
+        : 'Jadwal ujian berhasil diajukan.';
+      setStageMsg(msg);
+      notifySuccess('Jadwal Ujian Berhasil Diajukan', msg);
+    } catch (err) {
+      setStageErr(err.message);
+    } finally {
+      setJadwalBusy(null);
     }
   }
 
@@ -763,6 +650,7 @@ export function StatusSaya({app, d, ui}) {
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal membatalkan pengajuan.');
       if (out.items) setLivePengajuan(out.items);
       setStageMsg('Pengajuan judul dibatalkan.');
+      notifySuccess('Pengajuan Dibatalkan', 'Pengajuan judul TA Anda telah dibatalkan.');
     } catch (err) {
       setStageErr(err.message);
     }
@@ -783,6 +671,9 @@ export function StatusSaya({app, d, ui}) {
         const hasActiveSub = pengajuanList.some(x => x.status !== 'Ditolak');
         const kbkList = data.kbk || ['KBJ', 'KCV', 'RPL'];
         const revisingItem = pengajuanList.find(x => x.id === revisingId && x.status === 'Ditolak') || null;
+        const proposalItem = proposalModal ? pengajuanList.find(x => x.id === proposalModal.itemId) || null : null;
+        const komisiItem = komisiModal ? pengajuanList.find(x => x.id === komisiModal.itemId) || null : null;
+        const skripsiItem = skripsiModal ? pengajuanList.find(x => x.id === skripsiModal.itemId) || null : null;
 
         const riwayatCard = (
           <>
@@ -845,31 +736,96 @@ export function StatusSaya({app, d, ui}) {
                         {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
                         <div className="t1-stage-hero-inline">
                           <TahapPengajuanStrip stage={item.tahap_pengajuan || 'Pengajuan Judul'} />
-                          {item.tahap_berikutnya ? (
-                            <button
-                              type="button"
-                              className="btn primary t1-stage-cta"
-                              disabled={stageBusy === item.id || item.status !== 'Ditetapkan'}
-                              title={
-                                item.status !== 'Ditetapkan'
-                                  ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
-                                  : 'Lanjutkan ke tahap ' + item.tahap_berikutnya
-                              }
-                              onClick={() => advanceStageStatus(item)}
-                            >
-                              <ui.Icon name="arrow" />{' '}
-                              {stageBusy === item.id ? 'Memproses…' : 'Lanjut ke ' + item.tahap_berikutnya}
-                            </button>
-                          ) : (
-                            <span className="t1-stage-done-badge">
-                              <ui.Icon name="check" /> Tahap Sidang Komisi
-                            </span>
-                          )}
+                          <div className="t1-stage-cta-group">
+                            {item.bisa_ajukan_jadwal && (
+                              <button
+                                type="button"
+                                className="btn t1-btn-fix t1-stage-cta"
+                                disabled={jadwalBusy === item.id || stageBusy === item.id}
+                                onClick={() => requestExamScheduleStatus(item)}
+                              >
+                                <ui.Icon name="clock" />{' '}
+                                {jadwalBusy === item.id ? 'Menjadwalkan…' : item.label_ajukan_jadwal || 'Ajukan Jadwal Ujian'}
+                              </button>
+                            )}
+                            {item.tahap_berikutnya ? (
+                              <button
+                                type="button"
+                                className="btn primary t1-stage-cta"
+                                disabled={stageBusy === item.id || jadwalBusy === item.id || item.status !== 'Ditetapkan'}
+                                title={
+                                  item.status !== 'Ditetapkan'
+                                    ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
+                                    : 'Lanjutkan ke tahap ' + item.tahap_berikutnya
+                                }
+                                onClick={() => advanceStageStatus(item)}
+                              >
+                                <ui.Icon name="arrow" />{' '}
+                                {stageBusy === item.id ? 'Memproses…' : 'Lanjut ke ' + item.tahap_berikutnya}
+                              </button>
+                            ) : (
+                              <span className="t1-stage-done-badge">
+                                <ui.Icon name="check" /> Tahap Ujian Skripsi
+                              </span>
+                            )}
+                          </div>
                         </div>
                         {item.status === 'Ditetapkan' && (item.p1_nama || item.p2_nama) && (
                           <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
                         )}
                         <SuratBadges item={item} ui={ui} />
+                        {item.status === 'Ditetapkan' && (
+                          <>
+                            <ProposalDocsChecklist
+                              item={item}
+                              ui={ui}
+                              onEdit={it => {
+                                setStageMsg('');
+                                setStageErr('');
+                                setProposalModal({itemId: it.id, mode: 'update'});
+                              }}
+                            />
+                            <KomisiDocsChecklist
+                              item={item}
+                              ui={ui}
+                              onEdit={it => {
+                                setStageMsg('');
+                                setStageErr('');
+                                setKomisiModal({itemId: it.id, mode: 'update'});
+                              }}
+                            />
+                            <SkripsiDocsChecklist
+                              item={item}
+                              ui={ui}
+                              onEdit={it => {
+                                setStageMsg('');
+                                setStageErr('');
+                                setSkripsiModal({itemId: it.id, mode: 'update'});
+                              }}
+                            />
+                          </>
+                        )}
+                        {item.status === 'Ditetapkan' && item.jadwal_ujian && (
+                          <div className={'t1-auto-jadwal-strip' + (item.jadwal_ujian.is_fix ? ' is-fix' : '')}>
+                            <div>
+                              <span className="t1-auto-jadwal-eyebrow">
+                                {item.jadwal_ujian.is_fix ? 'JADWAL UJIAN RESMI' : 'JADWAL UJIAN TERJADWAL'}
+                              </span>
+                              <b>
+                                {item.jadwal_ujian.Jenis} · {item.jadwal_ujian.Hari}, {item.jadwal_ujian.Tanggal} ·{' '}
+                                {item.jadwal_ujian.Slot} ({item.jadwal_ujian.Jam}) · {item.jadwal_ujian.Ruang}
+                              </b>
+                              <small>
+                                {item.jadwal_ujian.is_fix
+                                  ? 'Telah dikonfirmasi oleh ' + (item.jadwal_ujian.oleh || 'Ketua Jurusan') + '.'
+                                  : 'Menunggu konfirmasi Ketua Jurusan.'}
+                              </small>
+                            </div>
+                            <a className="btn soft small" href="/ta-jadwal">
+                              <ui.Icon name="clock" /> Lihat Jadwal
+                            </a>
+                          </div>
+                        )}
                         {item.status === 'Ditetapkan' ? (
                           <>
                             {(!item.penguji_list || item.penguji_list.length === 0) && (
@@ -911,16 +867,90 @@ export function StatusSaya({app, d, ui}) {
                   if (out.items) setLivePengajuan(out.items);
                   setRevisingId(null);
                   setStageErr('');
-                  setStageMsg(
-                    'Revisi pengajuan TA berhasil dikirim! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi.'
-                  );
+                  const msg =
+                    'Revisi pengajuan TA berhasil dikirim! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi.';
+                  setStageMsg(msg);
+                  notifySuccess('Revisi Berhasil Dikirim', msg);
+                }}
+              />
+            )}
+
+            {proposalItem && (
+              <ProposalDocsModal
+                item={proposalItem}
+                mode={proposalModal.mode}
+                csrf={d?.csrf || ''}
+                ui={ui}
+                onCancel={() => setProposalModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  if (out.items) setLivePengajuan(out.items);
+                  if (out.row) setLiveRow(out.row);
+                  const wasAdvance = proposalModal.mode === 'advance';
+                  setProposalModal(null);
+                  setStageErr('');
+                  const totalUp = out.item?.berkas_proposal_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_proposal_total ?? 12;
+                  const aj = out.auto_jadwal;
+                  const msg = wasAdvance
+                    ? `Pengajuan Proposal berhasil (${totalUp}/${totalAll} berkas terunggah). Klik tombol "Ajukan Jadwal Ujian Proposal" jika Anda sudah siap maju ujian.`
+                    : `Berkas ujian proposal berhasil diperbarui (${totalUp}/${totalAll} berkas terunggah).`;
+                  setStageMsg(msg);
+                  notifySuccess(wasAdvance ? 'Pengajuan Proposal Berhasil' : 'Berkas Proposal Tersimpan', msg);
+                }}
+              />
+            )}
+
+            {komisiItem && (
+              <KomisiDocsModal
+                item={komisiItem}
+                mode={komisiModal.mode}
+                csrf={d?.csrf || ''}
+                ui={ui}
+                onCancel={() => setKomisiModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  if (out.items) setLivePengajuan(out.items);
+                  if (out.row) setLiveRow(out.row);
+                  const wasAdvance = komisiModal.mode === 'advance';
+                  setKomisiModal(null);
+                  setStageErr('');
+                  const totalUp = out.item?.berkas_komisi_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_komisi_total ?? 6;
+                  const msg = wasAdvance
+                    ? `Pendaftaran Sidang Komisi berhasil (${totalUp}/${totalAll} berkas terunggah). Batas waktu pengerjaan 180 hari. Setelah Sidang Komisi selesai, lanjutkan ke tahap Ujian Skripsi.`
+                    : `Berkas sidang komisi berhasil diperbarui (${totalUp}/${totalAll} berkas terunggah).`;
+                  setStageMsg(msg);
+                  notifySuccess(wasAdvance ? 'Pendaftaran Sidang Komisi Berhasil' : 'Berkas Sidang Komisi Tersimpan', msg);
+                }}
+              />
+            )}
+
+            {skripsiItem && (
+              <SkripsiDocsModal
+                item={skripsiItem}
+                mode={skripsiModal.mode}
+                csrf={d?.csrf || ''}
+                ui={ui}
+                onCancel={() => setSkripsiModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  if (out.items) setLivePengajuan(out.items);
+                  if (out.row) setLiveRow(out.row);
+                  const wasAdvance = skripsiModal.mode === 'advance';
+                  setSkripsiModal(null);
+                  setStageErr('');
+                  const totalUp = out.item?.berkas_skripsi_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_skripsi_total ?? 14;
+                  const msg = wasAdvance
+                    ? `Pendaftaran Ujian Skripsi berhasil (${totalUp}/${totalAll} berkas terunggah). Klik tombol "Ajukan Jadwal Ujian Skripsi" jika Anda sudah siap maju ujian.`
+                    : `Berkas ujian skripsi berhasil diperbarui (${totalUp}/${totalAll} berkas terunggah).`;
+                  setStageMsg(msg);
+                  notifySuccess(wasAdvance ? 'Pendaftaran Ujian Skripsi Berhasil' : 'Berkas Ujian Skripsi Tersimpan', msg);
                 }}
               />
             )}
           </>
         );
 
-        if (!data.found) {
+        if (!data.found && !liveRow) {
           return (
             <>
               {riwayatCard}
@@ -934,13 +964,19 @@ export function StatusSaya({app, d, ui}) {
             </>
           );
         }
-        const r = data.row;
+        const r = liveRow ?? data.row;
         const now = stepIndex(r.tahap);
         const sisa = r.sisa_hari;
         const latestApprovedSub = pengajuanList.find(x => x.status === 'Ditetapkan');
         const p1Display = latestApprovedSub?.p1_nama || (dash(r.P1) !== '—' ? r.P1 : '');
         const p2Display = latestApprovedSub?.p2_nama || (dash(r.P2) !== '—' ? r.P2 : '');
         const pengujiDisplay = latestApprovedSub?.penguji_nama || '';
+        const batasLabel =
+          r.tahap === 'Proposal'
+            ? 'Proposal 90 hari'
+            : ['Sidang Komisi', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)
+              ? 'Sidang Komisi 180 hari'
+              : r.batas_hari + ' hari';
         return (
           <>
             <ui.Card cls="v71-student-profile">
@@ -975,14 +1011,20 @@ export function StatusSaya({app, d, ui}) {
                   v={r.hari_n == null ? '—' : num(r.hari_n)}
                   icon="clock"
                   color={r.lewat_batas ? 'red' : 'blue'}
-                  sub={r.batas_hari ? 'hari · batas wajar ' + r.batas_hari + ' hari' : 'belum ada tanggal tahap'}
+                  sub={r.batas_hari ? 'hari · batas ' + batasLabel : 'belum ada tanggal tahap'}
                 />
                 <ui.Stat
                   name={r.lewat_batas ? 'Melewati batas' : 'Sisa batas waktu'}
                   v={sisa == null ? '—' : num(Math.abs(sisa))}
                   icon={r.lewat_batas ? 'alert' : 'check'}
                   color={r.lewat_batas ? 'red' : sisa == null ? 'gold' : 'green'}
-                  sub={sisa == null ? 'Belum berlaku batas waktu' : r.lewat_batas ? 'hari melewati batas wajar' : 'hari tersisa di tahap ini'}
+                  sub={
+                    sisa == null
+                      ? 'Belum berlaku batas waktu'
+                      : r.lewat_batas
+                        ? 'hari melewati batas ' + batasLabel
+                        : 'hari tersisa (batas ' + batasLabel + ')'
+                  }
                 />
               </div>
             </ui.Card>
@@ -1032,9 +1074,9 @@ export function StatusSaya({app, d, ui}) {
                       Selesaikan naskah proposal dan ajukan seminar. Batas pemantauan Prodi adalah <b>{data.batas.Proposal} hari</b>.
                     </li>
                   )}
-                  {['Skripsi', 'Tugas Akhir'].includes(r.tahap) && (
+                  {['Skripsi', 'Tugas Akhir', 'Sidang Komisi'].includes(r.tahap) && (
                     <li>
-                      Lanjutkan bimbingan dan penulisan skripsi. Batas pemantauan Prodi adalah <b>{data.batas.Skripsi} hari</b>.
+                      Lanjutkan bimbingan menuju Sidang Komisi / Skripsi. Batas waktu pengerjaan adalah <b>{data.batas['Sidang Komisi'] || data.batas.Skripsi || 180} hari</b> (jika lewat akan ditandai Melewati Batas).
                     </li>
                   )}
                   {r.tahap === 'Wisuda' && <li>Seluruh tahapan tugas akhir Anda telah selesai.</li>}
@@ -1083,6 +1125,10 @@ export function PengajuanJudul({app, d, ui}) {
   const suratPlagiarismeRef = React.useRef(null);
   const [busy, setBusy] = React.useState(false);
   const [stageBusyId, setStageBusyId] = React.useState(null);
+  const [jadwalBusyId, setJadwalBusyId] = React.useState(null);
+  const [proposalModal, setProposalModal] = React.useState(null);
+  const [komisiModal, setKomisiModal] = React.useState(null);
+  const [skripsiModal, setSkripsiModal] = React.useState(null);
   const [stageNotice, setStageNotice] = React.useState('');
   const [stageError, setStageError] = React.useState('');
   const [error, setError] = React.useState('');
@@ -1158,11 +1204,12 @@ export function PengajuanJudul({app, d, ui}) {
       setAbstrak('');
       setKbk('');
       clearFiles();
-      setNotice(
+      const okMsg =
         suratPa || suratKbk || suratPlagiarisme
-          ? 'Judul & dokumen TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi (Tim Penguji menyusul menjelang ujian).'
-          : 'Judul TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi (Tim Penguji menyusul menjelang ujian).'
-      );
+          ? 'Judul & dokumen TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi.'
+          : 'Judul TA berhasil diajukan! Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi.';
+      setNotice(okMsg);
+      notifySuccess('Judul TA Berhasil Diajukan', okMsg);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -1171,6 +1218,24 @@ export function PengajuanJudul({app, d, ui}) {
   }
 
   async function advanceStage(item) {
+    if (item.tahap_berikutnya === 'Pengajuan Proposal') {
+      setStageError('');
+      setStageNotice('');
+      setProposalModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
+    if (item.tahap_berikutnya === 'Sidang Komisi') {
+      setStageError('');
+      setStageNotice('');
+      setKomisiModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
+    if (item.tahap_berikutnya === 'Ujian Skripsi') {
+      setStageError('');
+      setStageNotice('');
+      setSkripsiModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
     setStageBusyId(item.id);
     setStageError('');
     setStageNotice('');
@@ -1184,11 +1249,40 @@ export function PengajuanJudul({app, d, ui}) {
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal melanjutkan tahap pengajuan.');
       setItems(out.items || []);
-      setStageNotice('Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.');
+      const msg = 'Tahap pengajuan berhasil dilanjutkan ke ' + (out.item?.tahap_pengajuan || item.tahap_berikutnya) + '.';
+      setStageNotice(msg);
+      notifySuccess('Tahap Berhasil Dilanjutkan', msg);
     } catch (err) {
       setStageError(err.message);
     } finally {
       setStageBusyId(null);
+    }
+  }
+
+  async function requestExamSchedule(item) {
+    setJadwalBusyId(item.id);
+    setStageError('');
+    setStageNotice('');
+    try {
+      const r = await fetch('/api/topik1/pengajuan/' + item.id + '/ajukan-jadwal', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d.csrf},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal mengajukan jadwal ujian.');
+      setItems(out.items || []);
+      const aj = out.auto_jadwal;
+      const msg = aj
+        ? `Jadwal ujian ${aj.Jenis} berhasil diajukan: ${aj.Hari}, ${aj.Tanggal} (${aj.Jam}) di ${aj.Ruang}.`
+        : 'Jadwal ujian berhasil diajukan.';
+      setStageNotice(msg);
+      notifySuccess('Jadwal Ujian Berhasil Diajukan', msg);
+    } catch (err) {
+      setStageError(err.message);
+    } finally {
+      setJadwalBusyId(null);
     }
   }
 
@@ -1197,8 +1291,69 @@ export function PengajuanJudul({app, d, ui}) {
       {data => {
         const list = items ?? data.items ?? [];
         const activeSub = list.find(x => x.status !== 'Ditolak');
+        const proposalItem = proposalModal ? list.find(x => x.id === proposalModal.itemId) || null : null;
+        const komisiItem = komisiModal ? list.find(x => x.id === komisiModal.itemId) || null : null;
+        const skripsiItem = skripsiModal ? list.find(x => x.id === skripsiModal.itemId) || null : null;
         return (
           <>
+            {proposalItem && (
+              <ProposalDocsModal
+                item={proposalItem}
+                mode={proposalModal.mode}
+                csrf={d.csrf}
+                ui={ui}
+                onCancel={() => setProposalModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  setItems(out.items || []);
+                  setProposalModal(null);
+                  setStageError('');
+                  const totalUp = out.item?.berkas_proposal_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_proposal_total ?? 12;
+                  const aj = out.auto_jadwal;
+                  const msg = `Pengajuan Proposal berhasil (${totalUp}/${totalAll} berkas terunggah). Klik tombol "Ajukan Jadwal Ujian Proposal" jika Anda sudah siap maju ujian.`;
+                  setStageNotice(msg);
+                  notifySuccess('Pengajuan Proposal Berhasil', msg);
+                }}
+              />
+            )}
+            {komisiItem && (
+              <KomisiDocsModal
+                item={komisiItem}
+                mode={komisiModal.mode}
+                csrf={d.csrf}
+                ui={ui}
+                onCancel={() => setKomisiModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  setItems(out.items || []);
+                  setKomisiModal(null);
+                  setStageError('');
+                  const totalUp = out.item?.berkas_komisi_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_komisi_total ?? 6;
+                  const msg = `Pendaftaran Sidang Komisi berhasil (${totalUp}/${totalAll} berkas terunggah). Batas waktu pengerjaan 180 hari. Setelah Sidang Komisi selesai, lanjutkan ke tahap Ujian Skripsi.`;
+                  setStageNotice(msg);
+                  notifySuccess('Pendaftaran Sidang Komisi Berhasil', msg);
+                }}
+              />
+            )}
+            {skripsiItem && (
+              <SkripsiDocsModal
+                item={skripsiItem}
+                mode={skripsiModal.mode}
+                csrf={d.csrf}
+                ui={ui}
+                onCancel={() => setSkripsiModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  setItems(out.items || []);
+                  setSkripsiModal(null);
+                  setStageError('');
+                  const totalUp = out.item?.berkas_skripsi_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_skripsi_total ?? 14;
+                  const msg = `Pendaftaran Ujian Skripsi berhasil (${totalUp}/${totalAll} berkas terunggah). Klik tombol "Ajukan Jadwal Ujian Skripsi" jika Anda sudah siap maju ujian.`;
+                  setStageNotice(msg);
+                  notifySuccess('Pendaftaran Ujian Skripsi Berhasil', msg);
+                }}
+              />
+            )}
             {activeSub && (
               <section className="card v6-card t1-stage-hero" aria-label="Progres tahap pengajuan TA">
                 <div className="t1-stage-hero-main">
@@ -1208,11 +1363,22 @@ export function PengajuanJudul({app, d, ui}) {
                     <TahapPengajuanStrip stage={activeSub.tahap_pengajuan || 'Pengajuan Judul'} />
                   </div>
                   <div className="t1-stage-hero-action t1-actions">
+                    {activeSub.bisa_ajukan_jadwal && (
+                      <button
+                        type="button"
+                        className="btn t1-btn-fix t1-stage-cta"
+                        disabled={jadwalBusyId === activeSub.id || stageBusyId === activeSub.id}
+                        onClick={() => requestExamSchedule(activeSub)}
+                      >
+                        <ui.Icon name="clock" />{' '}
+                        {jadwalBusyId === activeSub.id ? 'Menjadwalkan…' : activeSub.label_ajukan_jadwal || 'Ajukan Jadwal Ujian'}
+                      </button>
+                    )}
                     {activeSub.tahap_berikutnya ? (
                       <button
                         type="button"
                         className="btn primary t1-stage-cta"
-                        disabled={stageBusyId === activeSub.id || activeSub.status !== 'Ditetapkan'}
+                        disabled={stageBusyId === activeSub.id || jadwalBusyId === activeSub.id || activeSub.status !== 'Ditetapkan'}
                         title={
                           activeSub.status !== 'Ditetapkan'
                             ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
@@ -1225,7 +1391,7 @@ export function PengajuanJudul({app, d, ui}) {
                       </button>
                     ) : (
                       <span className="t1-stage-done-badge">
-                        <ui.Icon name="check" /> Tahap Sidang Komisi
+                        <ui.Icon name="check" /> Tahap Ujian Skripsi
                       </span>
                     )}
                     <a className="btn soft" href="/ta-status">
@@ -1435,7 +1601,9 @@ export function TugasAkhirDosen({d, ui}) {
       if (out.item) {
         setLivePengajuan(prev => (prev || state.data?.pengajuan || []).map(x => (x.id === item.id ? {...x, ...out.item} : x)));
       }
-      setAccMsg('ACC kelayakan ujian untuk ' + item.nama + ' tersimpan.');
+      const msg = 'ACC kelayakan ujian untuk ' + item.nama + ' tersimpan.';
+      setAccMsg(msg);
+      notifySuccess('ACC Ujian Berhasil', msg);
     } catch (e) {
       setAccErr(e.message);
     } finally {
@@ -1658,6 +1826,9 @@ export function TugasAkhirDosen({d, ui}) {
                         {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
                         <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
                         <SuratBadges item={item} ui={ui} />
+                        <ProposalDocsChecklist item={item} ui={ui} />
+                        <KomisiDocsChecklist item={item} ui={ui} />
+                        <SkripsiDocsChecklist item={item} ui={ui} />
                         {item.catatan && <small>Catatan Prodi: {item.catatan}</small>}
                         {item.status === 'Ditetapkan' && (item.peran_saya.includes('Pembimbing 1') || item.peran_saya.includes('Pembimbing 2')) && !item.acc_pembimbing && (
                           <div className="t1-actions t1-mt-sm">
@@ -1777,7 +1948,14 @@ export function TugasAkhirDosen({d, ui}) {
                     </div>,
                     dash(r.p1),
                     dash(r.p2),
-                    dash(r.penguji),
+                    <PengujiEyeButton
+                      pengujiText={r.penguji}
+                      nama={r.nama}
+                      nim={r.nim}
+                      angkatan={r.angkatan}
+                      judul={r.judul}
+                      emptyText="—"
+                    />,
                     r.nim ? <a className="btn soft small" href={'/detail/' + r.nim}>Profil</a> : '—',
                   ])}
                 />

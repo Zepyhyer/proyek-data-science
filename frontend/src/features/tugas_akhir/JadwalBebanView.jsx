@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   ColumnFilter,
   Empty,
@@ -13,6 +14,8 @@ import {
   OverTag,
   PAGE,
   Pagination,
+  PembimbingEyeButton,
+  PengujiEyeButton,
   Person,
   Pill,
   STATUS_METODE,
@@ -21,6 +24,7 @@ import {
   dateId,
   downloadCsv,
   initials,
+  notifySuccess,
   num,
   pctFmt,
   unique,
@@ -44,33 +48,29 @@ function colHead(label, cfg) {
   return cfg ? <ColumnFilter label={label} {...cfg} /> : label;
 }
 
-function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset = 0, onDelete, busyDeleteId, filters}) {
+function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset = 0, onEdit, onFix, onDelete, busyActionId, busyDeleteId, filters}) {
   return (
     <ui.Table
       head={[
         'No',
-        ...(showStudent ? ['Mahasiswa'] : []),
+        ...(showStudent ? ['Mahasiswa', 'NIM'] : []),
         ...(isDosen ? [colHead('Peran Anda', filters?.peran)] : []),
         'Tanggal',
         colHead('Jam', filters?.sesi),
         colHead('Ruang', filters?.ruang),
-        colHead('Jenis', filters?.jenis),
+        colHead('Tahap', filters?.jenis),
         'Pembimbing',
         'Penguji',
-        'Status Jadwal',
-        ...(isAdmin && onDelete ? ['Aksi'] : []),
+        ...(isAdmin && (onEdit || onFix || onDelete) ? ['Aksi'] : []),
       ]}
       rows={rows.map((s, idx) => {
-        const konflik = isDosen ? s.Konflik_Saya : s.Konflik;
-        const hasKonflik = !!konflik && konflik !== 'Aman';
+        const isDraft = s.status_jadwal === 'Rekomendasi Model' || s.otomatis_model;
         return [
-          isDosen ? offset + idx + 1 : s.No,
+          offset + idx + 1,
           ...(showStudent
             ? [
-                <div>
-                  <Person name={s.Mahasiswa} sub={s.NIM || s.Jenis} />
-                  {s.ditetapkan_admin && <Pill kind="success">Ditetapkan Admin</Pill>}
-                </div>,
+                <Person name={s.Mahasiswa} nim={s.NIM} sub={s.Angkatan ? 'Angkatan ' + s.Angkatan : ''} />,
+                <code className="t1-nim-code">{dash(s.NIM)}</code>,
               ]
             : []),
           ...(isDosen
@@ -91,20 +91,85 @@ function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset
           s.Jam,
           s.Ruang,
           <Pill kind="pending">{s.Jenis}</Pill>,
-          isDosen ? highlightDosen(s.Pembimbing, dosenNama) : s.Pembimbing,
-          isDosen ? highlightDosen(s.Penguji, dosenNama) : s.Penguji,
-          hasKonflik ? <Pill kind="pending">Paralel 2/2: {konflik}</Pill> : <Pill kind="success">Aman</Pill>,
-          ...(isAdmin && onDelete
+          <PembimbingEyeButton
+            pembimbingText={s.Pembimbing}
+            nama={s.Mahasiswa}
+            nim={s.NIM}
+            angkatan={s.Angkatan}
+            highlightName={isDosen ? dosenNama : ''}
+            emptyText="—"
+          />,
+          <PengujiEyeButton
+            pengujiText={s.Penguji}
+            nama={s.Mahasiswa}
+            nim={s.NIM}
+            angkatan={s.Angkatan}
+            highlightName={isDosen ? dosenNama : ''}
+            emptyText="—"
+          />,
+          ...(isAdmin && (onEdit || onFix || onDelete)
             ? [
                 s.ditetapkan_admin ? (
-                  <button
-                    type="button"
-                    className="btn small t1-btn-danger"
-                    disabled={busyDeleteId === s.id}
-                    onClick={() => onDelete(s)}
-                  >
-                    {busyDeleteId === s.id ? 'Menghapus…' : 'Hapus'}
-                  </button>
+                  <div className="t1-icon-actions">
+                    {isDraft && onFix ? (
+                      <button
+                        type="button"
+                        className="t1-icon-btn is-success"
+                        disabled={busyActionId === s.id || busyDeleteId === s.id}
+                        title={busyActionId === s.id ? 'Menyimpan…' : 'Fix-kan Jadwal Ujian'}
+                        aria-label={'Fix-kan jadwal ujian ' + s.Mahasiswa}
+                        onClick={() => onFix(s)}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </button>
+                    ) : !isDraft ? (
+                      <span
+                        className="t1-icon-badge is-done"
+                        title="Jadwal Sudah Fix"
+                        aria-label={'Jadwal sudah fix ' + s.Mahasiswa}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                          <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                      </span>
+                    ) : null}
+                    {onEdit && (
+                      <button
+                        type="button"
+                        className="t1-icon-btn is-edit"
+                        disabled={busyActionId === s.id || busyDeleteId === s.id}
+                        title="Edit Jadwal Ujian"
+                        aria-label={'Edit jadwal ujian ' + s.Mahasiswa}
+                        onClick={() => onEdit(s)}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        className="t1-icon-btn is-danger"
+                        disabled={busyActionId === s.id || busyDeleteId === s.id}
+                        title={busyDeleteId === s.id ? 'Menghapus…' : 'Hapus Jadwal Ujian'}
+                        aria-label={'Hapus jadwal ujian ' + s.Mahasiswa}
+                        onClick={() => onDelete(s)}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <span className="muted">Arsip</span>
                 ),
@@ -114,6 +179,236 @@ function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset
       })}
     />
   );
+}
+
+function EditJadwalModal({row, data, csrf, ui, onClose, onSaved}) {
+  const [jenis, setJenis] = React.useState(row.Jenis || 'Proposal');
+  const [tgl, setTgl] = React.useState(row.Tanggal || '2027-01-08');
+  const [jam, setJam] = React.useState(row.Jam || (data.slots?.[0]?.jam || '08:00 - 10:00'));
+  const [ruang, setRuang] = React.useState(row.Ruang || (data.rooms?.[0] || 'Ruang Jurusan'));
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState('');
+
+  React.useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  const dtObj = tgl ? new Date(tgl + 'T00:00:00') : null;
+  const isFriday = !!(dtObj && !Number.isNaN(dtObj.getTime()) && dtObj.getDay() === 5);
+  const hariName = dtObj && !Number.isNaN(dtObj.getTime()) ? HARI_ID[dtObj.getDay()] : '';
+  const maxPerJam = data.max_sesi_per_jam || 2;
+  const allDocKeys = [...new Set([...(row.Pembimbing_Keys || []), ...(row.Penguji_Keys || [])])];
+  const otherSlots = (data.occupied_slots || []).filter(
+    x => x.jadwal_id !== row.id && x.Tanggal === tgl && rangesOverlap(x.Jam, jam)
+  );
+
+  const hardErrors = [];
+  if (!isFriday) {
+    hardErrors.push(`Jadwal ujian wajib hari Jumat (tanggal ${tgl} adalah hari ${hariName || 'tidak valid'}).`);
+  }
+  if (dtObj && !Number.isNaN(dtObj.getTime())) {
+    const refIso = String(row.created_at || '').slice(0, 10);
+    const refBase = refIso && /^\d{4}-\d{2}-\d{2}$/.test(refIso) ? new Date(refIso + 'T00:00:00') : new Date();
+    refBase.setHours(0, 0, 0, 0);
+    const minD = new Date(refBase.getTime() + 30 * 86400000);
+    if (dtObj < minD) {
+      const minStr = minD.toISOString().slice(0, 10);
+      hardErrors.push(`Tanggal ujian minimal 30 hari ke depan sejak pengajuan berkas (paling cepat ${dateId(minStr)}).`);
+    }
+  }
+  const roomHit = otherSlots.find(x => x.Ruang === ruang);
+  if (roomHit) {
+    hardErrors.push(`Ruang ${ruang} sudah dipakai oleh ${roomHit.Mahasiswa} pada sesi ${roomHit.Jam}.`);
+  }
+  const sameDayStu = (data.occupied_slots || []).find(
+    x => x.jadwal_id !== row.id && x.Tanggal === tgl && x.NIM && x.NIM === row.NIM
+  );
+  if (sameDayStu) {
+    hardErrors.push(
+      `Mahasiswa ${row.Mahasiswa} sudah memiliki jadwal ${sameDayStu.Jenis || 'ujian lain'} pada Jumat ${tgl} (${sameDayStu.Jam}). Tahap berbeda tidak boleh di tanggal yang sama.`
+    );
+  }
+  const parallelNotes = [];
+  allDocKeys.forEach(dk => {
+    const dname = data.doc_names?.[dk] || dk;
+    const jumatTeach = data.teaching_busy?.[dk]?.Jumat || {};
+    Object.entries(jumatTeach).forEach(([tjam, mk]) => {
+      if (rangesOverlap(tjam, jam)) {
+        hardErrors.push(`${dname} sedang mengajar "${mk}" pada Jumat ${tjam}.`);
+      }
+    });
+    const others = otherSlots.filter(x => (x.keys || []).includes(dk));
+    if (others.length >= maxPerJam) {
+      hardErrors.push(`${dname} sudah bertugas di ${others.length} ujian pada jam tersebut (maks. ${maxPerJam}).`);
+    } else if (others.length === 1) {
+      parallelNotes.push(`${dname} (2/${maxPerJam} · ${others[0].Ruang})`);
+    }
+  });
+
+  async function submitEdit(doFix) {
+    if (hardErrors.length) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await fetch('/api/topik1/jadwal/' + row.id + '/ubah', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf || ''},
+        body: JSON.stringify({jenis, tanggal: tgl, jam, ruang, fix: doFix}),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan perubahan jadwal.');
+      onSaved(out, doFix);
+    } catch (ex) {
+      setErr(ex.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const isDraft = row.status_jadwal === 'Rekomendasi Model' || row.otomatis_model;
+  const content = (
+    <div
+      className="t1-modal-bg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="t1-edit-jadwal-title"
+      onClick={e => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="t1-modal t1-edit-jadwal-modal">
+        <div className="t1-modal-head">
+          <div>
+            <span className="t1-prop-eyebrow">PENYESUAIAN JADWAL UJIAN · KHUSUS JUMAT</span>
+            <h3 id="t1-edit-jadwal-title">Edit Jadwal Ujian · {row.Mahasiswa}</h3>
+            <p className="t1-prop-sub">
+              {row.NIM} · Status saat ini: <b>{isDraft ? 'Menunggu Konfirmasi Kajur' : 'Sudah Fix'}</b>
+            </p>
+          </div>
+          <button type="button" className="t1-modal-close" aria-label="Tutup dialog" disabled={busy} onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="t1-locked-box t1-mb">
+          <div className="t1-locked-pair">
+            <div>
+              <small>Pembimbing</small>
+              <b>{row.Pembimbing || '—'}</b>
+            </div>
+            <div>
+              <small>Tim Penguji</small>
+              <b>{row.Penguji || '—'}</b>
+            </div>
+          </div>
+        </div>
+
+        <div className="t1-edit-grid t1-mb">
+          <div className="t1-field">
+            <span className="t1-field-label">Tahap Ujian</span>
+            <StyledSelect
+              variant="form"
+              ariaLabel="Tahap Ujian"
+              menuTitle="Pilih Tahap Ujian"
+              value={jenis}
+              options={(() => {
+                const base = data.jenis_list || ['Proposal', 'Hasil', 'Skripsi'];
+                const list = jenis && !base.includes(jenis) ? [...base, jenis] : base;
+                return list.map(j => ({value: j, label: j}));
+              })()}
+              onChange={setJenis}
+            />
+          </div>
+          <div className="t1-field">
+            <span className="t1-field-label">
+              Tanggal Ujian (Jumat) {hariName && <small className={isFriday ? 'muted' : 'red-text'}>· {hariName}</small>}
+            </span>
+            <div style={{display: 'flex', gap: '6px'}}>
+              <input type="date" value={tgl} onChange={e => setTgl(e.target.value)} style={{flex: 1}} />
+              {!isFriday && (
+                <button type="button" className="btn soft small" onClick={() => setTgl(nearestFriday(tgl))}>
+                  Jumat terdekat
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="t1-field">
+            <span className="t1-field-label">Sesi &amp; Jam</span>
+            <StyledSelect
+              variant="form"
+              ariaLabel="Sesi Ujian"
+              menuTitle="Pilih Sesi Jumat"
+              value={jam}
+              options={(data.slots || []).map(s => ({value: s.jam, label: s.label + ' (' + s.jam + ')'}))}
+              onChange={setJam}
+            />
+          </div>
+          <div className="t1-field">
+            <span className="t1-field-label">Ruangan</span>
+            <StyledSelect
+              variant="form"
+              ariaLabel="Ruangan"
+              menuTitle="Pilih Ruangan"
+              value={ruang}
+              options={(data.rooms || []).map(r => ({value: r, label: r}))}
+              onChange={setRuang}
+            />
+          </div>
+        </div>
+
+        {hardErrors.length > 0 ? (
+          <div className="error t1-mb" role="alert">
+            {hardErrors.join(' ')}
+          </div>
+        ) : parallelNotes.length > 0 ? (
+          <div className="t1-over-notice t1-mb" role="status">
+            <ui.Icon name="alert" />
+            <div>
+              <b>Slot valid (Paralel 2/{maxPerJam})</b>
+              <p>Dosen paralel pada jam sama: {parallelNotes.join('; ')}.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flash t1-mb" role="status">
+            Slot Jumat, {dateId(tgl)} ({jam}) di {ruang} aman dan bebas bentrok ruangan maupun dosen.
+          </div>
+        )}
+
+        {err && <div className="error t1-mb" role="alert">{err}</div>}
+
+        <div className="t1-modal-foot">
+          <button type="button" className="btn soft" disabled={busy} onClick={onClose}>
+            Batal
+          </button>
+          <button
+            type="button"
+            className="btn soft"
+            disabled={busy || hardErrors.length > 0}
+            onClick={() => submitEdit(false)}
+          >
+            {busy ? 'Menyimpan…' : 'Simpan Perubahan'}
+          </button>
+          {isDraft && (
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || hardErrors.length > 0}
+              onClick={() => submitEdit(true)}
+            >
+              {busy ? 'Memproses…' : 'Simpan & Fix-kan Jadwal'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 function toMin(hm) {
@@ -169,6 +464,9 @@ export function Jadwal({app, d, ui, role}) {
   const [ruang, setRuang] = React.useState('Ruang Jurusan');
   const [saving, setSaving] = React.useState(false);
   const [optimizing, setOptimizing] = React.useState(false);
+  const [busyActionId, setBusyActionId] = React.useState(null);
+  const [reqJadwalBusy, setReqJadwalBusy] = React.useState(false);
+  const [editingJadwal, setEditingJadwal] = React.useState(null);
   const [busyDeleteId, setBusyDeleteId] = React.useState(null);
   const [saveMsg, setSaveMsg] = React.useState('');
   const [saveErr, setSaveErr] = React.useState('');
@@ -205,23 +503,84 @@ export function Jadwal({app, d, ui, role}) {
         const isDosen = role === 'dosen';
         const simRows = data.jadwal || [];
         const realRows = data.jadwal_riil || [];
+        const fixCount = realRows.filter(r => r.ditetapkan_admin && r.is_fix !== false && !r.otomatis_model).length;
+        const draftCount = realRows.filter(r => r.otomatis_model || r.status_jadwal === 'Rekomendasi Model').length;
         const adminSavedCount = realRows.filter(r => r.ditetapkan_admin).length;
         const cands = data.exam_candidates || [];
         const canAssign = isAdmin && cands.length > 0;
         const showStudent = role !== 'mahasiswa';
         const maxPerJam = data.max_sesi_per_jam || 2;
+        const myActiveSub = role === 'mahasiswa' ? data.pengajuan_aktif : null;
+        const canStudentRequest = Boolean(myActiveSub?.bisa_ajukan_jadwal);
+
+        async function requestMySchedule() {
+          if (!myActiveSub) return;
+          setReqJadwalBusy(true);
+          setSaveMsg('');
+          setSaveErr('');
+          try {
+            const r = await fetch('/api/topik1/pengajuan/' + myActiveSub.id + '/ajukan-jadwal', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+              body: '{}',
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(out.detail || out.error || 'Gagal mengajukan jadwal ujian.');
+            setLiveData(prev => ({...(prev || initialData), ...out}));
+            setTab('real');
+            const aj = out.auto_jadwal;
+            const msg = aj
+              ? `Jadwal ujian ${aj.Jenis} berhasil diajukan: ${aj.Hari}, ${dateId(aj.Tanggal)} (${aj.Jam}) di ${aj.Ruang}.`
+              : 'Jadwal ujian berhasil diajukan.';
+            setSaveMsg(msg);
+            notifySuccess('Jadwal Ujian Berhasil Diajukan', msg);
+          } catch (err) {
+            setSaveErr(err.message);
+          } finally {
+            setReqJadwalBusy(false);
+          }
+        }
+
+        const studentReqCard = canStudentRequest && (
+          <section className="card v6-card t1-ajukan-jadwal-card" aria-label="Ajukan jadwal ujian">
+            <div>
+              <span className="t1-prop-eyebrow">TAHAP AKTIF · {String(myActiveSub.tahap_pengajuan || '').toUpperCase()}</span>
+              <h3>Sudah siap maju Ujian {myActiveSub.jenis_ujian_tahap_ini || ''}?</h3>
+              <p className="muted">
+                Tekan tombol di samping untuk mengajukan jadwal ujian hari Jumat (minimal 30 hari ke depan dan bebas bentrok jadwal dosen).
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn t1-btn-fix t1-stage-cta"
+              disabled={reqJadwalBusy}
+              onClick={requestMySchedule}
+            >
+              <ui.Icon name="clock" />{' '}
+              {reqJadwalBusy ? 'Menjadwalkan…' : myActiveSub.label_ajukan_jadwal || 'Ajukan Jadwal Ujian'}
+            </button>
+          </section>
+        );
 
         if (!simRows.length && !realRows.length && !canAssign) {
           return (
-            <ui.Card title={<><ui.Icon name="clock" /> Jadwal Ujian</>}>
-              <Empty ui={ui} icon="clock" title="Belum ada jadwal ujian">
-                {role === 'mahasiswa'
-                  ? 'Anda belum memiliki jadwal ujian yang ditetapkan oleh Admin Prodi saat ini.'
-                  : isAdmin
-                    ? 'Belum ada jadwal ujian maupun pengajuan judul yang siap dijadwalkan. Setelah mahasiswa mengajukan judul dan ditetapkan Pembimbing serta Penguji, jadwal ujian dapat diatur di halaman ini.'
-                    : 'Belum ada jadwal ujian yang melibatkan Anda sebagai pembimbing atau penguji.'}
-              </Empty>
-            </ui.Card>
+            <>
+              {saveErr && <div className="error t1-mb" role="alert">{saveErr}</div>}
+              {saveMsg && <div className="flash t1-mb" role="status">{saveMsg}</div>}
+              {studentReqCard}
+              <ui.Card title={<><ui.Icon name="clock" /> Jadwal Ujian</>}>
+                <Empty ui={ui} icon="clock" title="Belum ada jadwal ujian">
+                  {role === 'mahasiswa'
+                    ? canStudentRequest
+                      ? 'Tekan tombol Ajukan Jadwal di atas apabila Anda sudah siap maju ujian.'
+                      : 'Anda belum memiliki jadwal ujian saat ini. Setelah pembimbing ditetapkan dan Anda masuk ke tahap Pengajuan Proposal, Anda dapat mengajukan jadwal ujian di sini.'
+                    : isAdmin
+                      ? 'Belum ada jadwal ujian maupun pengajuan judul yang siap dijadwalkan. Setelah mahasiswa mengajukan judul dan ditetapkan Pembimbing serta Penguji, jadwal ujian dapat diatur di halaman ini.'
+                      : 'Belum ada jadwal ujian yang melibatkan Anda sebagai pembimbing atau penguji.'}
+                </Empty>
+              </ui.Card>
+            </>
           );
         }
 
@@ -315,7 +674,7 @@ export function Jadwal({app, d, ui, role}) {
               setPage(1);
             },
             options: unique(baseRows, 'Jenis').map(j => [j, j, num(jenisCounts.get(j) || 0)]),
-            allLabel: 'Semua jenis',
+            allLabel: 'Semua tahap',
           },
         };
 
@@ -439,25 +798,59 @@ export function Jadwal({app, d, ui, role}) {
             const out = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan jadwal ujian.');
             setLiveData(prev => ({...(prev || initialData), ...out}));
-            setSaveMsg(
+            const msg =
               'Jadwal ujian ' +
-                cand.nama +
-                ' pada ' +
-                hariPicked +
-                ', ' +
-                dateId(tgl) +
-                ' (' +
-                jam +
-                ', ' +
-                ruang +
-                ') berhasil ditetapkan dan langsung tampil di akun Mahasiswa & Dosen terkait.'
-            );
+              cand.nama +
+              ' pada ' +
+              hariPicked +
+              ', ' +
+              dateId(tgl) +
+              ' (' +
+              jam +
+              ', ' +
+              ruang +
+              ') berhasil ditetapkan.';
+            setSaveMsg(msg);
+            notifySuccess('Jadwal Ujian Disimpan', msg);
             setTab('real');
             setPage(1);
           } catch (err) {
             setSaveErr(err.message);
           } finally {
             setSaving(false);
+          }
+        }
+
+        async function fixSchedule(row) {
+          setBusyActionId(row.id);
+          setSaveMsg('');
+          setSaveErr('');
+          try {
+            const r = await fetch('/api/topik1/jadwal/' + row.id + '/fix', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+              body: '{}',
+            });
+            const out = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(out.detail || out.error || 'Gagal mem-fix-kan jadwal ujian.');
+            setLiveData(prev => ({...(prev || initialData), ...out}));
+            const msg =
+              'Jadwal ujian ' +
+              row.Mahasiswa +
+              ' pada Jumat, ' +
+              dateId(row.Tanggal) +
+              ' (' +
+              row.Jam +
+              ', ' +
+              row.Ruang +
+              ') telah di-Fix-kan secara resmi.';
+            setSaveMsg(msg);
+            notifySuccess('Jadwal Ujian Di-Fix-kan', msg);
+          } catch (err) {
+            setSaveErr(err.message);
+          } finally {
+            setBusyActionId(null);
           }
         }
 
@@ -475,7 +868,9 @@ export function Jadwal({app, d, ui, role}) {
             const out = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menghapus jadwal ujian.');
             setLiveData(prev => ({...(prev || initialData), ...out}));
-            setSaveMsg('Jadwal ujian ' + row.Mahasiswa + ' berhasil dihapus. Slot ruangan dan dosen kembali tersedia.');
+            const msg = 'Jadwal ujian ' + row.Mahasiswa + ' berhasil dihapus. Slot ruangan dan dosen kembali tersedia.';
+            setSaveMsg(msg);
+            notifySuccess('Jadwal Ujian Dihapus', msg);
           } catch (err) {
             setSaveErr(err.message);
           } finally {
@@ -506,14 +901,8 @@ export function Jadwal({app, d, ui, role}) {
             const out = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(out.detail || out.error || 'Belum ada slot jadwal yang memenuhi aturan bentrok.');
             setLiveData(prev => ({...(prev || initialData), ...out}));
-            const mm = out.milp_meta || {};
-            setSaveMsg(
-              'Jadwal otomatis hari Jumat berhasil disusun ulang (' +
-                (mm.audit?.total_terjadwal || 0) +
-                ' mahasiswa terjadwal · ' +
-                (mm.audit?.bentrok_slot_paralel ?? 0) +
-                ' irisan paralel 2/2).'
-            );
+            setSaveMsg('Jadwal ujian hari Jumat berhasil diperbarui.');
+            notifySuccess('Jadwal Diperbarui', 'Jadwal ujian hari Jumat berhasil diperbarui.');
           } catch (err) {
             setSaveErr(err.message);
           } finally {
@@ -530,47 +919,48 @@ export function Jadwal({app, d, ui, role}) {
             {isAdmin && (
               <div className="stats">
                 <ui.Stat
-                  name="Jadwal resmi & Admin"
-                  v={num(realRows.length)}
-                  icon="file"
+                  name="Jadwal Fix (Resmi)"
+                  v={num(fixCount)}
+                  icon="check"
                   color="green"
-                  sub={adminSavedCount > 0 ? adminSavedCount + ' ditetapkan Admin' : 'Jadwal ujian tercatat'}
+                  sub="Sudah dikonfirmasi Kajur / Prodi"
                 />
                 <ui.Stat
-                  name="Jadwal Otomatis Jumat"
-                  v={num(simRows.length)}
+                  name="Menunggu Konfirmasi"
+                  v={num(draftCount)}
                   icon="clock"
                   color="blue"
-                  sub="Khusus Jumat · Pagi, Siang, Sore"
+                  sub="Jadwal sementara hari Jumat"
                 />
                 <ui.Stat name="Maks. mahasiswa / jam" v={num(maxPerJam)} icon="alert" color="red" sub="Pembimbing & Penguji per dosen" />
-                <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan baru siap dijadwalkan" />
+                <ui.Stat name="Kandidat siap jadwal" v={num(data.total_kandidat)} icon="users" color="gold" sub="Pengajuan aktif memiliki tim dosen" />
               </div>
             )}
 
             {isDosen && (
               <div className="stats">
                 <ui.Stat name="Jadwal resmi saya" v={num(realRows.length)} icon="file" color="green" sub="Khusus hari Jumat" />
-                <ui.Stat name="Jadwal otomatis Jumat" v={num(simRows.length)} icon="clock" color="blue" sub="Pagi · Siang · Sore" />
+                <ui.Stat name="Jadwal ujian Jumat" v={num(simRows.length)} icon="clock" color="blue" sub="Pagi · Siang · Sore" />
                 <ui.Stat
                   name="Sebagai Pembimbing"
                   v={num(baseRows.filter(s => String(s.Peran_Saya || '').includes('Pembimbing')).length)}
                   icon="users"
                   color="gold"
-                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal otomatis Jumat'}
+                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal ujian Jumat'}
                 />
                 <ui.Stat
                   name="Sebagai Penguji"
                   v={num(baseRows.filter(s => String(s.Peran_Saya || '').includes('Penguji')).length)}
                   icon="check"
                   color="blue"
-                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal otomatis Jumat'}
+                  sub={activeTab === 'real' ? 'Pada jadwal resmi' : 'Pada jadwal ujian Jumat'}
                 />
               </div>
             )}
 
             {saveErr && <div className="error t1-mb" role="alert">{saveErr}</div>}
             {saveMsg && <div className="flash t1-mb" role="status">{saveMsg}</div>}
+            {studentReqCard}
 
             <div className="v6-tabs" role="tablist" aria-label="Kategori jadwal ujian">
               {realRows.length > 0 && (
@@ -598,7 +988,7 @@ export function Jadwal({app, d, ui, role}) {
                     resetF();
                   }}
                 >
-                  {isDosen ? 'Jadwal Otomatis Jumat Saya' : 'Jadwal Otomatis Jumat'} ({num(simRows.length)})
+                  {isDosen ? 'Jadwal Ujian Jumat Saya' : 'Jadwal Ujian Jumat'} ({num(simRows.length)})
                 </button>
               )}
               {canAssign && (
@@ -825,29 +1215,18 @@ export function Jadwal({app, d, ui, role}) {
                     <>
                       <ui.Icon name="clock" />{' '}
                       {isDosen
-                        ? (activeTab === 'real' ? 'Jadwal Resmi Anda · ' : 'Jadwal Otomatis Jumat Anda · ') + (data.dosen_nama || '')
+                        ? (activeTab === 'real' ? 'Jadwal Ujian Anda · ' : 'Jadwal Ujian Jumat Anda · ') + (data.dosen_nama || '')
                         : activeTab === 'real'
                           ? isAdmin
-                            ? 'Jadwal Ujian Resmi & Ditetapkan Admin (Khusus Jumat)'
+                            ? 'Daftar Jadwal Ujian Tugas Akhir (Khusus Jumat)'
                             : 'Jadwal Ujian Saya (Khusus Jumat)'
-                          : isAdmin
-                            ? 'Jadwal Ujian Otomatis Hari Jumat (Pagi · Siang · Sore)'
-                            : 'Jadwal Otomatis Hari Jumat (Pagi · Siang · Sore)'}
+                          : 'Jadwal Ujian Hari Jumat (Pagi · Siang · Sore)'}
                     </>
                   }
                   sub={
                     isDosen
                       ? 'Hanya menampilkan ujian di mana Anda sebagai Pembimbing atau Penguji (' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal).'
-                      : activeTab === 'sim' && isAdmin && milpAudit.total_terjadwal != null
-                        ? 'Menampilkan ' +
-                          num(shown.length) +
-                          ' dari ' +
-                          num(baseRows.length) +
-                          ' jadwal otomatis hari Jumat' +
-                          (milpAudit.bentrok_slot_paralel != null
-                            ? ' · ' + milpAudit.bentrok_slot_paralel + ' bentrok jadwal paralel · maks. ' + milpAudit.maks_ujian_dosen_per_hari + ' ujian/dosen/Jumat'
-                            : '')
-                        : 'Menampilkan ' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal ujian'
+                      : 'Menampilkan ' + num(shown.length) + ' dari ' + num(baseRows.length) + ' jadwal ujian'
                   }
                   action={
                     <div className="t1-actions">
@@ -909,12 +1288,36 @@ export function Jadwal({app, d, ui, role}) {
                     isAdmin={isAdmin && activeTab === 'real'}
                     dosenNama={data.dosen_nama}
                     offset={(p - 1) * PAGE}
+                    onEdit={isAdmin && activeTab === 'real' ? row => setEditingJadwal(row) : null}
+                    onFix={isAdmin && activeTab === 'real' ? fixSchedule : null}
                     onDelete={isAdmin && activeTab === 'real' ? deleteSchedule : null}
+                    busyActionId={busyActionId}
                     busyDeleteId={busyDeleteId}
                     filters={jadwalFilters}
                   />
                   <Pagination page={p} pages={pages} onChange={setPage} />
                 </ui.Card>
+
+                {editingJadwal && (
+                  <EditJadwalModal
+                    row={editingJadwal}
+                    data={data}
+                    csrf={d?.csrf || ''}
+                    ui={ui}
+                    onClose={() => setEditingJadwal(null)}
+                    onSaved={(out, didFix) => {
+                      setLiveData(prev => ({...(prev || initialData), ...out}));
+                      const saved = out.item || editingJadwal;
+                      setEditingJadwal(null);
+                      setSaveErr('');
+                      const msg = didFix
+                        ? `Jadwal ujian ${saved.Mahasiswa} pada Jumat, ${dateId(saved.Tanggal)} (${saved.Jam}, ${saved.Ruang}) berhasil diperbarui & di-Fix-kan.`
+                        : `Jadwal ujian ${saved.Mahasiswa} pada Jumat, ${dateId(saved.Tanggal)} (${saved.Jam}, ${saved.Ruang}) berhasil diperbarui.`;
+                      setSaveMsg(msg);
+                      notifySuccess(didFix ? 'Jadwal Diperbarui & Di-Fix-kan' : 'Jadwal Ujian Diperbarui', msg);
+                    }}
+                  />
+                )}
 
                 {/* Benchmark metode penjadwalan dipindahkan ke Audit Metodologi (Kajur) */}
               </>
@@ -940,7 +1343,8 @@ export function Beban({ui, role, rawRole}) {
     <Loader state={state}>
       {data => {
         const mine = data.profiles.find(p => p.saya);
-        const busyKeys = Object.keys(data.teaching_busy);
+        const profileOrder = [...data.profiles].sort((a, b) => a.Dosen.localeCompare(b.Dosen, 'id'));
+        const busyKeys = profileOrder.filter(p => data.teaching_busy?.[p.key]).map(p => p.key);
         const sel = pick || mine?.key || busyKeys[0] || '';
         const busy = data.teaching_busy[sel] || {};
         const selName = data.profiles.find(p => p.key === sel)?.Dosen || sel;

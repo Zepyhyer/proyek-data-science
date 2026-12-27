@@ -64,6 +64,9 @@ env.filters["status"] = status
 env.filters["fmt"] = lambda x: "—" if x is None else str(round(x, 2)).replace(".", ",") if isinstance(x, float) else str(x)
 
 
+SESSION_IDLE_SECONDS = max(60, int(os.getenv("MONITOR_SESSION_IDLE_SECONDS", str(10 * 60))))
+
+
 @app.middleware("http")
 async def account_gate(req: Request, call_next):
     try:
@@ -78,6 +81,18 @@ async def account_gate(req: Request, call_next):
     if u and u["local_initial"] and not local_allowed(req, strict=strict_initial_account(u)):
         req.session.clear()
         return redirect("/")
+    if u:
+        now_ts = int(time.time())
+        last_active = req.session.get("last_active")
+        if last_active is not None and (now_ts - int(last_active)) > SESSION_IDLE_SECONDS:
+            was_kajur = u["role"] == "kajur"
+            req.session.clear()
+            mins = max(1, SESSION_IDLE_SECONDS // 60)
+            flash(req, f"Sesi berakhir otomatis karena tidak ada aktivitas selama {mins} menit. Silakan masuk kembali.")
+            return redirect("/kajur/login" if was_kajur else "/")
+        if req.headers.get("x-portal-background") != "1" and not req.url.path.startswith(("/static/", "/assets/")):
+            if last_active is None or (now_ts - int(last_active)) >= 30:
+                req.session["last_active"] = now_ts
     res = await call_next(req)
     if not req.url.path.startswith("/static/"):
         res.headers["Cache-Control"] = "no-store"
@@ -96,7 +111,7 @@ app.add_middleware(
     secret_key=os.getenv("MONITOR_SESSION_SECRET", "").strip() or keyfile.read_text(),
     same_site="lax",
     https_only=os.getenv("MONITOR_HTTPS") == "1",
-    max_age=8 * 3600,
+    max_age=max(3600, SESSION_IDLE_SECONDS * 6),
 )
 
 
@@ -116,6 +131,7 @@ def render(req: Request, template: str = "page.html", **ctx):
         "display_name": u["ref"] if u else "",
         "avatar_url": None,
         "has_photo": False,
+        "session_idle_seconds": SESSION_IDLE_SECONDS,
         "selected": "dosen",
         "error": None,
     }
@@ -179,10 +195,10 @@ def home(req: Request):
     if u:
         return redirect(nxt or "/dashboard")
     extra = {"next_url": nxt}
-    if nxt.startswith("/maba-form"):
+    if nxt.startswith(("/isi-minat", "/lapor-prestasi", "/maba-form")):
         extra.update(
             selected="mahasiswa",
-            invite_notice="Masuk dengan akun mahasiswa (NIM) untuk langsung mengisi Formulir Minat & Bakat.",
+            invite_notice="Masuk dengan akun mahasiswa (NIM) untuk langsung mengisi formulir.",
         )
     return render(req, "login.html", **extra)
 
@@ -243,7 +259,7 @@ async def login(req: Request):
         return login_error("Akun awal hanya dapat digunakan secara lokal. Hubungi admin.")
     _failures.pop(key, None)
     req.session.clear()
-    req.session.update(uid=r["id"], auth_version=r["auth_version"])
+    req.session.update(uid=r["id"], auth_version=r["auth_version"], last_active=int(time.time()))
     if role == "mahasiswa":
         with connect() as c:
             s = owned(c, dict(r), r["ref"])
@@ -263,6 +279,12 @@ async def logout(req: Request):
     u = user(req)
     req.session.clear()
     return redirect("/kajur/login" if u and u["role"] == "kajur" else "/")
+
+
+@app.get("/session/ping")
+def session_ping(req: Request):
+    u = user(req)
+    return JSONResponse({"ok": bool(u), "idle": SESSION_IDLE_SECONDS})
 
 
 @app.post("/alert/{key}")

@@ -69,6 +69,8 @@ def sync_report(c, row):
     if not meta or not meta["semester"]:
         return
     nim = row["nim"]
+    if not c.execute("SELECT 1 FROM students WHERE nim=?", (nim,)).fetchone():
+        return
     lock_student(c, nim)
     sem = meta["semester"]
     title = row["nama_kegiatan"]
@@ -90,11 +92,24 @@ def sync_report(c, row):
         result = row["prestasi_diraih"]
         kind = "prestasi" if re.search(r"juara|finalis|lolos|lulus|medali|harapan|penghargaan|pendanaan|pemenang", result, re.I) else "kegiatan"
         c.execute(
-            "INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,evidence,created) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)",
+            "INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,evidence,created) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nim=excluded.nim,kind=excluded.kind,category=excluded.category,level=excluded.level,result=excluded.result,semester=excluded.semester,verified=1,state='Terverifikasi',title=excluded.title",
             (aid, nim, aid, kind, row["jenis_prestasi"], row["tingkat"], result, sem, "Terverifikasi", "lokal", title, "Laporan bukti prestasi #" + str(row["id"]), stamp()),
         )
         recalculate(c, [nim])
     c.execute("UPDATE integrated_reports SET achievement_id=? WHERE id=?", (aid, row["id"]))
+
+
+def unsync_report(c, pid: int, nim: str) -> None:
+    """Remove locally synced achievement when unverified or deleted and recalculate prediction."""
+    meta = c.execute("SELECT achievement_id FROM integrated_reports WHERE id=?", (pid,)).fetchone()
+    if meta and meta["achievement_id"] == f"t3-{pid}":
+        aid = meta["achievement_id"]
+        c.execute("UPDATE integrated_reports SET achievement_id=NULL WHERE id=?", (pid,))
+        c.execute("DELETE FROM achievement_details WHERE id=?", (aid,))
+        c.execute("DELETE FROM achievement_seed_metadata WHERE id=?", (aid,))
+        c.execute("DELETE FROM achievements WHERE id=? AND source='lokal'", (aid,))
+    if c.execute("SELECT 1 FROM students WHERE nim=?", (nim,)).fetchone():
+        recalculate(c, [nim])
 
 
 def minat_bimbingan_payload(c, advisor_ref) -> dict:

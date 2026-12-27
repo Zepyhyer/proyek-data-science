@@ -12,7 +12,12 @@ from .config import (
     DEFAULT_AMBANG_UTAMA,
     MODEL_SBERT_NAME,
 )
-from .text_utils import normalize_lecturer_key
+from .text_utils import (
+    build_scholar_search_url,
+    build_sinta_search_url,
+    normalize_lecturer_key,
+    sanitize_profile_url,
+)
 
 
 def clean_str(val) -> Optional[str]:
@@ -480,6 +485,9 @@ def query_lecturers(repo, search: str = "", filter_mode: str = "all") -> Dict[st
         y_min = int(r["tahun_menguji_min"]) if pd.notna(r.get("tahun_menguji_min")) else None
         y_max = int(r["tahun_menguji_max"]) if pd.notna(r.get("tahun_menguji_max")) else None
         rentang = f"{y_min}-{y_max}" if (y_min and y_max and y_min != y_max) else (str(y_min) if y_min else "Belum tercatat")
+        s_id = clean_str(r.get("sinta_id"))
+        scholar_u = sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"])
+        sinta_u = sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], s_id)
         items.append({
             "nip": clean_str(r.get("nip")),
             "nama_key": r["nama_key"],
@@ -495,9 +503,9 @@ def query_lecturers(repo, search: str = "", filter_mode: str = "all") -> Dict[st
             "frekuensi_membimbing": int(r.get("frekuensi_membimbing") or 0),
             "rentang_tahun_menguji": rentang,
             "jumlah_publikasi": int(r.get("jumlah_publikasi") or 0),
-            "sinta_id": clean_str(r.get("sinta_id")),
-            "google_scholar_url": r.get("google_scholar_url"),
-            "sinta_url": r.get("sinta_url"),
+            "sinta_id": s_id,
+            "google_scholar_url": scholar_u,
+            "sinta_url": sinta_u,
             "catatan_verifikasi": clean_str(r.get("catatan_verifikasi")),
         })
 
@@ -563,8 +571,8 @@ def query_lecturer_detail(repo, nama_key_or_nip: str) -> Optional[Dict[str, Any]
             "frekuensi_membimbing": int(r.get("frekuensi_membimbing") or 0),
             "jumlah_publikasi": len(pubs),
             "sinta_id": clean_str(r.get("sinta_id")),
-            "google_scholar_url": r.get("google_scholar_url"),
-            "sinta_url": r.get("sinta_url"),
+            "google_scholar_url": sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"]),
+            "sinta_url": sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], clean_str(r.get("sinta_id"))),
             "catatan_verifikasi": clean_str(r.get("catatan_verifikasi")),
         },
         "tema_roadmap_selaras": aligned_themes,

@@ -5,7 +5,6 @@ from functools import lru_cache
 
 from backend.app.core.config import ROOT  # noqa: F401
 from backend.app.core.database import connect
-from backend.app.core.dataset_loader import source_frame
 from .engine import Engine, norm
 from .jadwal_service import JadwalMixin
 from .monitoring_service import MonitoringMixin
@@ -44,10 +43,10 @@ class Store(PengajuanMixin, MonitoringMixin, JadwalMixin):
         for s in self.d.get("summary", []):
             if str(s.get("Status") or "").strip() != "Homebase TI":
                 s["Status"] = "Nonbase"
-        monitor = source_frame(data_file, "monitor", as_text=True)
-        if monitor is not None:
-            self.d["monitor"] = monitor.fillna("").to_dict("records")
         self.engine = Engine(index_file)
+        for p in self.d.get("profiles", []):
+            if p.get("key") and p.get("Dosen"):
+                self.engine.m["names"][p["key"]] = p["Dosen"]
         self.keys = set(self.engine.keys)
         for row in self.d["schedule"]:
             self.keys.update(row.get("Pembimbing_Keys", []))

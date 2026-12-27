@@ -54,7 +54,7 @@ for(const {path:p,d} of data){
             ||(staffRole&&target.startsWith('/edom/export/'))
             ||target.startsWith('/api/')
             ||target.startsWith('/static/')
-            ||target==='/maba-form';
+            ||['/isi-minat','/lapor-prestasi','/maba-form'].includes(target);
           assert(ok,`Unauthorized/dead internal link "${target}" rendered on page "${d.page}" for role "${d.u.role}"`);
         }
       }

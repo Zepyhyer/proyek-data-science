@@ -369,6 +369,9 @@ class App extends React.Component {
       toast: '',
     };
     this.serial = 0;
+    this.lastActivity = Date.now();
+    this.lastServerTouch = Date.now();
+    this.idleLoggingOut = false;
     try {
       const saved = JSON.parse(localStorage.getItem('monitor-v71-guide') || '[]');
       if (Array.isArray(saved)) this.state.hiddenGuides = saved;
@@ -379,20 +382,80 @@ class App extends React.Component {
     window.addEventListener('resize', this.viewport);
     document.addEventListener('keydown', this.closeOverlay);
     document.addEventListener('click', this.click);
+    document.addEventListener('pointerdown', this.markActivity, { passive: true });
+    document.addEventListener('keydown', this.markActivity, { passive: true });
+    document.addEventListener('touchstart', this.markActivity, { passive: true });
+    window.addEventListener('scroll', this.markActivity, { passive: true });
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     motionMedia.addEventListener('change', this.mediaChange);
     this.motion();
     this.load(location.pathname + location.search + location.hash);
     this.workflowTimer = setInterval(this.refreshWorkflow, 45000);
+    this.idleTimer = setInterval(this.checkIdleTimeout, 15000);
   }
   componentWillUnmount() {
     clearInterval(this.workflowTimer);
+    clearInterval(this.idleTimer);
     clearTimeout(this.toastTimer);
     window.removeEventListener('popstate', this.pop);
     window.removeEventListener('resize', this.viewport);
     document.removeEventListener('keydown', this.closeOverlay);
     document.removeEventListener('click', this.click);
+    document.removeEventListener('pointerdown', this.markActivity);
+    document.removeEventListener('keydown', this.markActivity);
+    document.removeEventListener('touchstart', this.markActivity);
+    window.removeEventListener('scroll', this.markActivity);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     motionMedia.removeEventListener('change', this.mediaChange);
   }
+  markActivity = () => {
+    if (!this.idleLoggingOut) this.lastActivity = Date.now();
+  };
+  onVisibilityChange = () => {
+    if (!document.hidden) this.checkIdleTimeout();
+  };
+  checkIdleTimeout = async () => {
+    const d = this.state.d;
+    if (!d?.u || this.idleLoggingOut) return;
+    const idleSec = Number(d.session_idle_seconds) || 600;
+    const nowMs = Date.now();
+    if (nowMs - this.lastActivity < idleSec * 1000) {
+      const keepaliveMs = Math.min(240000, Math.floor(idleSec * 400));
+      if (this.lastActivity > this.lastServerTouch && nowMs - this.lastServerTouch >= keepaliveMs) {
+        this.lastServerTouch = nowMs;
+        try {
+          const res = await fetch('/api/session/ping', {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+          });
+          if (res.ok) {
+            const j = await res.json();
+            if (!j?.ok && !j?.u) {
+              const target = new URL(res.url).pathname.replace(/^\/api(?=\/|$)/, '') || '/';
+              history.replaceState(null, '', target);
+              this.apply(j, target);
+            }
+          }
+        } catch { }
+      }
+      return;
+    }
+    this.idleLoggingOut = true;
+    const loginPath = d.u.role === 'kajur' ? '/kajur/login' : '/';
+    const mins = Math.max(1, Math.round(idleSec / 60));
+    try {
+      await fetch('/api/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        body: new URLSearchParams({ csrf: d.csrf || '' }),
+      });
+    } catch { }
+    history.replaceState(null, '', loginPath);
+    await this.load(loginPath);
+    this.notify('Sesi berakhir otomatis karena tidak ada aktivitas selama ' + mins + ' menit.');
+    this.idleLoggingOut = false;
+  };
   askConfirm = (message, onConfirm, opts = {}) => this.setState({ modalConfirm: { message, onConfirm, ...opts } });
   notify = msg => {
     clearTimeout(this.toastTimer);
@@ -423,14 +486,26 @@ class App extends React.Component {
     if (document.hidden || this.state.busy || !this.state.d?.u || !livePages.includes(this.state.d.page)) return;
     const id = this.serial, path = location.pathname + location.search;
     try {
-      const [d, r] = await this.request(path);
-      if (id === this.serial && !this.state.busy && !r.redirected && d.u?.id === this.state.d?.u?.id) {
-        this.setState(st => ({ d: { ...d, flash: st.d.flash } }));
+      const [d, r] = await this.request(path, { headers: { 'X-Portal-Background': '1' } });
+      if (id === this.serial && !this.state.busy) {
+        if (!d.u) {
+          let target = new URL(r.url).pathname.replace(/^\/api(?=\/|$)/, '') || '/';
+          history.replaceState(null, '', target);
+          this.apply(d, target);
+          return;
+        }
+        if (!r.redirected && d.u?.id === this.state.d?.u?.id) {
+          this.setState(st => ({ d: { ...d, flash: st.d.flash } }));
+        }
       }
     } catch { }
   };
   go = path => { history.pushState(null, '', path); this.load(path); };
   apply = (d, path) => {
+    if (d?.u) {
+      this.lastActivity = Date.now();
+      this.lastServerTouch = Date.now();
+    }
     this.setState(st => ({
       d,
       error: '',

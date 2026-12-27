@@ -68,19 +68,40 @@ def normalize_lecturer_key(raw_name: str) -> str:
     return LECTURER_ALIASES.get(" ".join(s.split()), " ".join(s.split()))
 
 
-def build_scholar_search_url(name: str) -> str:
+def build_scholar_search_url(name: str, scholar_url: Optional[str] = None) -> Optional[str]:
+    if scholar_url and "citations?" in str(scholar_url):
+        return str(scholar_url).strip()
     key = normalize_lecturer_key(name)
     if key in VERIFIED_PROFILES and VERIFIED_PROFILES[key].get("google_scholar_url"):
         return VERIFIED_PROFILES[key]["google_scholar_url"]
-    clean_q = f"{key.title()} Universitas Halu Oleo"
-    return f"https://scholar.google.com/scholar?q={urllib.parse.quote_plus(clean_q)}"
+    return None
 
 
-def build_sinta_search_url(name: str) -> str:
+def build_sinta_search_url(name: str, sinta_id: Optional[str] = None, sinta_url: Optional[str] = None) -> Optional[str]:
+    if sinta_url and "/authors/profile/" in str(sinta_url):
+        return str(sinta_url).strip()
+    if sinta_id and str(sinta_id).strip():
+        return f"https://sinta.kemdiktisaintek.go.id/authors/profile/{str(sinta_id).strip()}"
     key = normalize_lecturer_key(name)
-    if key in VERIFIED_PROFILES and VERIFIED_PROFILES[key].get("sinta_url"):
-        return VERIFIED_PROFILES[key]["sinta_url"]
-    return f"https://sinta.kemdiktisaintek.go.id/authors/?q={urllib.parse.quote_plus(key.title())}"
+    if key in VERIFIED_PROFILES:
+        if VERIFIED_PROFILES[key].get("sinta_url"):
+            return VERIFIED_PROFILES[key]["sinta_url"]
+        if VERIFIED_PROFILES[key].get("sinta_id"):
+            return f"https://sinta.kemdiktisaintek.go.id/authors/profile/{VERIFIED_PROFILES[key]['sinta_id']}"
+    return None
+
+
+def sanitize_profile_url(url: Optional[str], kind: str) -> Optional[str]:
+    if not url:
+        return None
+    s = str(url).strip()
+    if not s or "?q=" in s or "&q=" in s:
+        return None
+    if kind == "scholar" and "citations?" not in s:
+        return None
+    if kind == "sinta" and "/authors/profile/" not in s:
+        return None
+    return s
 
 
 def extract_angkatan_from_nim(nim: Optional[str]) -> Optional[int]:

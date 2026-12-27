@@ -10,14 +10,25 @@
 .v71-bar-list{display:grid;gap:10px}
 .v71-bar-btn{width:100%;text-align:left;background:#f7faff;border:1px solid #e3ebf7;border-radius:11px;padding:10px 12px;display:grid;gap:6px;transition:background .15s,border-color .15s}
 .v71-bar-btn:hover,.v71-bar-btn.active{background:#eaf2ff;border-color:#2563eb}
-.v71-bar-head{display:flex;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;color:var(--ink)}
+.v71-bar-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12px;font-weight:600;color:var(--ink)}
+.v71-bar-head b{white-space:nowrap;flex-shrink:0}
 .v71-chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .v71-chip{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#eaf1ff;color:#19468f;font-size:11px;font-weight:600;border:1px solid #d5e3fc}
-.v71-aksi-col{display:flex;flex-direction:column;gap:6px;width:92px}
+.v71-aksi-col{display:flex;flex-direction:column;gap:6px;width:96px}
 .v71-aksi-col .btn{width:100%;padding:6px 10px;justify-content:center}
 .v71-invite-box{background:linear-gradient(125deg,#f3f7ff,#fbfdff);border:1px solid #d7e4fb;border-radius:14px;padding:16px;display:grid;gap:12px;min-width:0}
-.v71-invite-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-width:0}
-.v71-invite-row code{flex:1;min-width:180px;font-size:12px;color:#173e8e;word-break:break-all}
+.v71-invite-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}
+.v71-invite-row code{flex:1 1 250px;min-width:0;font-size:12px;color:#173e8e;overflow-wrap:anywhere;word-break:normal}
+.v71-invite-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-shrink:0}
+.v71-table.v71-table-spacious{max-height:none;overflow-y:visible}
+.v71-table-spacious td .form-stack{min-width:205px;max-width:260px}
+.v71-modal-bg{position:fixed;inset:0;background:#0b1e3d70;backdrop-filter:blur(2px);display:grid;place-items:center;padding:16px;z-index:180;overflow-y:auto}
+.v71-modal{width:min(700px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 22px 54px #0b1e3d38;display:grid;gap:14px;align-content:start}
+.sidebar nav{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+.sidebar nav::-webkit-scrollbar{display:block;width:4px}
+.sidebar nav::-webkit-scrollbar-thumb{background:#ffffff40;border-radius:999px}
+.sidebar .nav-dropdown-list .nav-link{min-height:30px;padding:4px 10px}
+.content{padding-bottom:96px}
 .v71-maba-card{width:min(880px,100%);background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 22px 80px #1c4d9826;border:1px solid var(--line)}
 .v71-maba-head{position:relative;background:#1048b8;color:#fff;padding:18px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
 .v71-maba-head p{color:#e2eeff;font-size:13px;margin-top:4px}
@@ -25,7 +36,8 @@
 .v71-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .v71-form-grid .span-2{grid-column:1 / -1}
 @media(max-width:1150px){.v71-topic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:640px){.v71-topic-grid,.v71-form-grid{grid-template-columns:1fr}.v71-form-grid .span-2{grid-column:auto}.v71-maba-body,.v71-maba-head{padding:18px}}
+@media(max-width:820px){.v6-ai-launch{bottom:10px;right:10px;padding:8px 12px;font-size:12px}}
+@media(max-width:640px){.v71-topic-grid,.v71-form-grid{grid-template-columns:1fr}.v71-form-grid .span-2{grid-column:auto}.v71-maba-body,.v71-maba-head{padding:18px}.v71-modal-bg{padding:10px}.v71-modal{padding:16px;max-height:calc(100dvh - 20px)}}
 
 /* Unified portal: wrapping without clipping, consistent with the existing blue theme. */
 .portal-similarity-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%;justify-content:flex-end;min-width:0}

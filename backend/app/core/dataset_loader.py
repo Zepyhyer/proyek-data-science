@@ -14,7 +14,6 @@ REGISTRY={
  ('akademik/data_ds_terisi_23-26_v7_7_prestasi.xlsx','prestasi'):(ACA,'T2_Prestasi_2023_2026'),
  ('minat_prestasi/topik3_minat_2022_simulasi.csv',''):(ACA,'T3_MinAT_Sumber'),
  ('minat_prestasi/topik3_prestasi_2022_simulasi.csv',''):(ACA,'T3_Prestasi_Sumber'),
- ('tugas_akhir/data.json','monitor'):(ACA,'T1_Monitor_Sumber'),
  ('riset/Dataset/roadmap_penelitian.csv',''):(RES,'T4_Roadmap'),
  ('riset/Dataset/Dataset_TA_Gabungan FIX.csv',''):(RES,'T4_Arsip_TA'),
  ('riset/Dataset/Riwayat_publikasi.csv',''):(RES,'T4_Publikasi'),

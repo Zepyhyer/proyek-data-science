@@ -240,6 +240,9 @@ class DataRepository:
                 key = normalize_lecturer_key(nm)
                 nip = clean_nip(r.get("nip"))
                 vp = VERIFIED_PROFILES.get(key, {})
+                csv_sinta_id = _clean_str(r.get("sinta_id")) or vp.get("sinta_id")
+                csv_scholar_url = _clean_str(r.get("google_scholar_url"))
+                csv_sinta_url = _clean_str(r.get("sinta_url"))
                 dosen_map[key] = {
                     "nip": nip,
                     "nama_key": key,
@@ -256,9 +259,9 @@ class DataRepository:
                     "tahun_menguji_min": None,
                     "tahun_menguji_max": None,
                     "jumlah_publikasi": 0,
-                    "sinta_id": vp.get("sinta_id"),
-                    "google_scholar_url": build_scholar_search_url(nm),
-                    "sinta_url": build_sinta_search_url(nm),
+                    "sinta_id": csv_sinta_id,
+                    "google_scholar_url": build_scholar_search_url(nm, csv_scholar_url),
+                    "sinta_url": build_sinta_search_url(nm, csv_sinta_id, csv_sinta_url),
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
                 }
 

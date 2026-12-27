@@ -188,6 +188,9 @@ class JadwalMixin:
         for idx, r in enumerate(rows, 1):
             p_keys = self._parse_json_list(r["pembimbing_keys"])
             u_keys = self._parse_json_list(r["penguji_keys"])
+            st_j = str(r["status_jadwal"] or "Fix").strip() if "status_jadwal" in r.keys() else "Fix"
+            if st_j not in ("Rekomendasi Model", "Fix"):
+                st_j = "Fix"
             out.append(
                 dict(
                     id=r["id"],
@@ -206,6 +209,9 @@ class JadwalMixin:
                     Pembimbing_Keys=p_keys,
                     Penguji_Keys=u_keys,
                     Konflik=r["konflik"] or "Aman",
+                    status_jadwal=st_j,
+                    is_fix=(st_j == "Fix"),
+                    otomatis_model=(st_j == "Rekomendasi Model"),
                     ditetapkan_admin=True,
                     oleh=r["oleh"],
                     created_at=r["created_at"],
@@ -262,6 +268,7 @@ class JadwalMixin:
                     Tanggal=s["Tanggal"],
                     Jam=s["Jam"],
                     Ruang=s["Ruang"],
+                    Jenis=s["Jenis"],
                     NIM=s["NIM"],
                     Mahasiswa=s["Mahasiswa"],
                     keys=sorted(set(s["Pembimbing_Keys"] + s["Penguji_Keys"])),
@@ -275,6 +282,7 @@ class JadwalMixin:
                     Tanggal=s["Tanggal"],
                     Jam=s["Jam"],
                     Ruang=s["Ruang"],
+                    Jenis=s.get("Jenis") or "Proposal",
                     NIM=norm_nim(s.get("NIM")),
                     Mahasiswa=s["Mahasiswa"],
                     keys=sorted(set([*s.get("Pembimbing_Keys", []), *s.get("Penguji_Keys", [])])),
@@ -283,6 +291,287 @@ class JadwalMixin:
                 )
             )
         return out
+
+    @staticmethod
+    def _stage_rank(jenis):
+        return {
+            "Proposal": 1,
+            "Hasil": 2,
+            "Sidang Komisi": 2,
+            "Skripsi": 3,
+            "Tugas Akhir": 3,
+            "Sidang": 3,
+        }.get(str(jenis or "").strip(), 0)
+
+    @classmethod
+    def _min_stage_gap_days(cls, prev_jenis, next_jenis):
+        rp, rn = cls._stage_rank(prev_jenis), cls._stage_rank(next_jenis)
+        if rp == 1 and rn == 3:
+            return 60
+        return 30
+
+    def _validate_jadwal_slot(
+        self, tanggal, jam, ruang, jenis, nim, nama, all_doc_keys, exclude_jid=None, ref_date=None
+    ):
+        try:
+            dt = datetime.strptime(tanggal, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError("Format tanggal ujian harus YYYY-MM-DD.")
+        wd = dt.weekday()
+        if wd != 4:
+            raise ValueError(
+                f"Jadwal ujian hanya dilaksanakan pada hari Jumat. Tanggal {tanggal} jatuh pada hari {HARI_PY[wd]}."
+            )
+        base_d = ref_date or date.today()
+        min_allowed_d = base_d + timedelta(days=30)
+        if dt.date() < min_allowed_d:
+            raise ValueError(
+                f"Tanggal ujian minimal 30 hari ke depan sejak pengajuan berkas (paling cepat {min_allowed_d.isoformat()})."
+            )
+        slot_obj = next((s for s in SLOT_UJIAN if s["jam"] == jam), None)
+        if not slot_obj:
+            raise ValueError(
+                "Pilih sesi ujian resmi hari Jumat: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), atau Sore (15:30 - 17:30)."
+            )
+        if ruang not in self.d["rooms"]:
+            raise ValueError("Pilih ruangan resmi Prodi TI yang valid.")
+        if jenis not in JENIS_UJIAN:
+            raise ValueError("Jenis ujian tidak valid.")
+        if not all_doc_keys:
+            raise ValueError("Kandidat belum memiliki Pembimbing dan Penguji lengkap.")
+
+        existing_all = [x for x in self.occupied_slots() if exclude_jid is None or x.get("jadwal_id") != exclude_jid]
+        same_slot = [x for x in existing_all if x["Tanggal"] == tanggal and ranges_overlap(x["Jam"], jam)]
+
+        same_day_stu = next(
+            (
+                x
+                for x in existing_all
+                if x["Tanggal"] == tanggal
+                and ((x["NIM"] and norm_nim(x["NIM"]) == norm_nim(nim)) or tokens(x["Mahasiswa"]) == tokens(nama))
+            ),
+            None,
+        )
+        if same_day_stu:
+            prev_j = same_day_stu.get("Jenis") or "ujian lain"
+            raise ValueError(
+                f"Mahasiswa {nama} sudah terjadwal ujian {prev_j} pada Jumat {tanggal} ({same_day_stu['Jam']}). "
+                f"Tahap ujian berbeda tidak boleh berada pada tanggal yang sama."
+            )
+
+        cur_rank = self._stage_rank(jenis)
+        if cur_rank:
+            for x in existing_all:
+                if not ((x["NIM"] and norm_nim(x["NIM"]) == norm_nim(nim)) or tokens(x["Mahasiswa"]) == tokens(nama)):
+                    continue
+                other_rank = self._stage_rank(x.get("Jenis"))
+                if not other_rank or other_rank == cur_rank:
+                    continue
+                try:
+                    other_dt = datetime.strptime(x["Tanggal"], "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                if other_rank < cur_rank:
+                    min_next = other_dt + timedelta(days=30)
+                    if dt.date() < min_next:
+                        raise ValueError(
+                            f"Tanggal ujian {jenis} ({tanggal}) minimal 30 hari setelah jadwal {x.get('Jenis')} ({x['Tanggal']}), paling cepat {min_next.isoformat()}."
+                        )
+                if other_rank > cur_rank:
+                    max_prev = other_dt - timedelta(days=30)
+                    if dt.date() > max_prev:
+                        raise ValueError(
+                            f"Tanggal ujian {jenis} ({tanggal}) harus minimal 30 hari sebelum jadwal {x.get('Jenis')} ({x['Tanggal']})."
+                        )
+
+        room_hit = next((x for x in same_slot if x["Ruang"] == ruang), None)
+        if room_hit:
+            raise ValueError(
+                f"Ruang {ruang} sudah digunakan oleh {room_hit['Mahasiswa']} pada Jumat {tanggal} ({room_hit['Jam']})."
+            )
+
+        teach_errors = []
+        over2_errors = []
+        parallel_notes = []
+        for dk in all_doc_keys:
+            dname = self._pretty_doc(dk)
+            tc = self._teach_conflict_jumat(dk, jam)
+            if tc:
+                teach_errors.append(
+                    f'{dname} sedang mengajar "{tc[1]}" pada Jumat {tc[0]} (bentrok dengan sesi {slot_obj["label"]} {jam})'
+                )
+            others = [x for x in same_slot if dk in (x.get("keys") or [])]
+            if len(others) >= MAX_SESI_PER_JAM:
+                mhs_list = ", ".join(f"{o['Mahasiswa']} ({o['Ruang']})" for o in others)
+                over2_errors.append(
+                    f"{dname} sudah membimbing/menguji {len(others)} mahasiswa pada Jumat {tanggal} sesi {slot_obj['label']} ({jam}) "
+                    f"({mhs_list}) — maksimal {MAX_SESI_PER_JAM} mahasiswa di jam yang sama, tidak boleh lebih dari {MAX_SESI_PER_JAM}."
+                )
+            elif len(others) == 1:
+                parallel_notes.append(f"{dname} (2/{MAX_SESI_PER_JAM} · {others[0]['Ruang']})")
+
+        if teach_errors or over2_errors:
+            raise ValueError(" | ".join(over2_errors + teach_errors))
+
+        konflik = "; ".join(parallel_notes) if parallel_notes else "Aman"
+        return slot_obj, konflik
+
+    def auto_schedule_friday_student(self, nim, nama, angkatan, jenis, p_keys, u_keys, pembimbing, penguji):
+        """Susun jadwal ujian otomatis khusus hari Jumat untuk satu mahasiswa agar bebas tabrakan.
+
+        Status awal: 'Rekomendasi Model' (dapat diedit dan di-fix-kan oleh Kajur/Admin).
+        """
+        nim_std = norm_nim(nim)
+        existing_admin = self.list_admin_jadwal()
+        already = next((x for x in existing_admin if norm_nim(x.get("NIM")) == nim_std and x.get("Jenis") == jenis), None)
+        if already:
+            return already
+
+        p_clean = list(dict.fromkeys(k for k in (p_keys or []) if k))
+        u_clean = list(dict.fromkeys(k for k in (u_keys or []) if k and k not in p_clean))
+        docs = list(dict.fromkeys([*p_clean, *u_clean]))
+        if not docs:
+            return None
+
+        today = date.today()
+        min_start = today + timedelta(days=30)
+        occupied = self.occupied_slots()
+        stu_used_dates = set()
+        for x in occupied:
+            if (x["NIM"] and norm_nim(x["NIM"]) == nim_std) or tokens(x["Mahasiswa"]) == tokens(nama):
+                stu_used_dates.add(x["Tanggal"])
+                try:
+                    prev_d = date.fromisoformat(x["Tanggal"])
+                except ValueError:
+                    continue
+                gap_days = self._min_stage_gap_days(x.get("Jenis"), jenis)
+                cand_min = prev_d + timedelta(days=gap_days)
+                if cand_min > min_start:
+                    min_start = cand_min
+
+        offset = (4 - min_start.weekday()) % 7
+        start_fri = min_start + timedelta(days=offset)
+        fridays = [(start_fri + timedelta(weeks=w)).isoformat() for w in range(24)]
+        rooms = self.d["rooms"]
+
+        best = None
+        for wi, tgl in enumerate(fridays):
+            if tgl in stu_used_dates:
+                continue
+            day_slots = [x for x in occupied if x["Tanggal"] == tgl]
+            day_doc_load = sum(1 for x in day_slots for dk in docs if dk in (x.get("keys") or []))
+            for si, slot in enumerate(SLOT_UJIAN):
+                jam = slot["jam"]
+                if any(self._teach_conflict_jumat(dk, jam) for dk in docs):
+                    continue
+                same_slot = [x for x in day_slots if ranges_overlap(x["Jam"], jam)]
+                if any(
+                    (x["NIM"] and norm_nim(x["NIM"]) == nim_std) or tokens(x["Mahasiswa"]) == tokens(nama)
+                    for x in same_slot
+                ):
+                    continue
+                used_rooms = {x["Ruang"] for x in same_slot}
+                free_rooms = [rg for rg in rooms if rg not in used_rooms]
+                if not free_rooms:
+                    continue
+                counts = [sum(1 for x in same_slot if dk in (x.get("keys") or [])) for dk in docs]
+                if any(cnt >= MAX_SESI_PER_JAM for cnt in counts):
+                    continue
+                overlap_sum = sum(counts)
+                score = (overlap_sum, wi, si, day_doc_load)
+                if best is None or score < best[0]:
+                    parallel_notes = []
+                    for dk in docs:
+                        others = [x for x in same_slot if dk in (x.get("keys") or [])]
+                        if others:
+                            parallel_notes.append(f"{self._pretty_doc(dk)} (2/{MAX_SESI_PER_JAM} · {others[0]['Ruang']})")
+                    best = (
+                        score,
+                        tgl,
+                        slot["label"],
+                        jam,
+                        free_rooms[0],
+                        "; ".join(parallel_notes) if parallel_notes else "Aman",
+                    )
+                if overlap_sum == 0:
+                    break
+            if best and best[0][0] == 0:
+                break
+
+        if not best:
+            return None
+        _, tgl, lbl, jam, rg, konflik = best
+        ts = now_iso()
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            c.execute(
+                """INSERT INTO topik1_jadwal
+                (nim, mahasiswa, angkatan, jenis, tanggal, hari, slot_label, jam, ruang,
+                 pembimbing, penguji, pembimbing_keys, penguji_keys, konflik, status_jadwal, oleh, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    nim_std,
+                    nama,
+                    str(angkatan or ""),
+                    jenis,
+                    tgl,
+                    "Jumat",
+                    lbl,
+                    jam,
+                    rg,
+                    pembimbing,
+                    penguji,
+                    json.dumps(p_clean),
+                    json.dumps(u_clean),
+                    konflik,
+                    "Rekomendasi Model",
+                    "Sistem Penjadwalan Prodi",
+                    ts,
+                ),
+            )
+            created_id = c.execute("SELECT MAX(id) AS id FROM topik1_jadwal").fetchone()["id"]
+        return next((x for x in self.list_admin_jadwal() if x["id"] == created_id), None)
+
+    def sync_draft_jadwal_penguji(self, nim, p_keys, u_keys, pembimbing, penguji):
+        """Sinkronkan daftar penguji pada jadwal 'Rekomendasi Model' (belum Fix) jika Kajur mengubah Penguji."""
+        nim_std = norm_nim(nim)
+        drafts = [
+            x
+            for x in self.list_admin_jadwal()
+            if norm_nim(x.get("NIM")) == nim_std and x.get("status_jadwal") == "Rekomendasi Model"
+        ]
+        if not drafts:
+            return
+        p_clean = list(dict.fromkeys(k for k in (p_keys or []) if k))
+        u_clean = list(dict.fromkeys(k for k in (u_keys or []) if k and k not in p_clean))
+        all_docs = list(dict.fromkeys([*p_clean, *u_clean]))
+        for dr in drafts:
+            try:
+                _, konflik = self._validate_jadwal_slot(
+                    dr["Tanggal"],
+                    dr["Jam"],
+                    dr["Ruang"],
+                    dr["Jenis"],
+                    nim_std,
+                    dr["Mahasiswa"],
+                    all_docs,
+                    exclude_jid=dr["id"],
+                    ref_date=self._parse_ref_date(dr.get("created_at")),
+                )
+                with connect() as c:
+                    ensure_pengajuan_table(c)
+                    c.execute(
+                        "UPDATE topik1_jadwal SET pembimbing=?, penguji=?, pembimbing_keys=?, penguji_keys=?, konflik=? WHERE id=?",
+                        (pembimbing, penguji, json.dumps(p_clean), json.dumps(u_clean), konflik, dr["id"]),
+                    )
+            except ValueError:
+                # Jika slot lama bentrok dengan penguji baru, susun ulang slot Jumat otomatis bebas bentrok
+                with connect() as c:
+                    ensure_pengajuan_table(c)
+                    c.execute("DELETE FROM topik1_jadwal WHERE id=?", (dr["id"],))
+                self.auto_schedule_friday_student(
+                    nim_std, dr["Mahasiswa"], dr["Angkatan"], dr["Jenis"], p_clean, u_clean, pembimbing, penguji
+                )
 
     def create_jadwal(self, params, actor):
         allowed = {"cid", "nim", "jenis", "tanggal", "jam", "ruang"}
@@ -303,83 +592,13 @@ class JadwalMixin:
         if not cand:
             raise ValueError("Pilih kandidat mahasiswa yang valid.")
 
-        try:
-            dt = datetime.strptime(tanggal, "%Y-%m-%d")
-        except ValueError:
-            raise ValueError("Format tanggal ujian harus YYYY-MM-DD.")
-        wd = dt.weekday()
-        if wd != 4:
-            raise ValueError(
-                f"Jadwal ujian hanya dilaksanakan pada hari Jumat. Tanggal {tanggal} jatuh pada hari {HARI_PY[wd]}."
-            )
-        hari = "Jumat"
-
-        slot_obj = next((s for s in SLOT_UJIAN if s["jam"] == jam), None)
-        if not slot_obj:
-            raise ValueError(
-                "Pilih sesi ujian resmi hari Jumat: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), atau Sore (15:30 - 17:30)."
-            )
-        if ruang not in self.d["rooms"]:
-            raise ValueError("Pilih ruangan resmi Prodi TI yang valid.")
-
         jenis = jenis_in or cand["jenis"] or "Proposal"
-        if jenis not in JENIS_UJIAN:
-            raise ValueError("Jenis ujian tidak valid.")
-
         p_keys = list(dict.fromkeys(cand["p_keys"]))
         u_keys = list(dict.fromkeys(cand["u_keys"]))
         all_doc_keys = list(dict.fromkeys([*p_keys, *u_keys]))
-        if not all_doc_keys:
-            raise ValueError("Kandidat belum memiliki Pembimbing dan Penguji lengkap.")
-
-        existing_all = self.occupied_slots()
-        same_slot = [x for x in existing_all if x["Tanggal"] == tanggal and ranges_overlap(x["Jam"], jam)]
-
-        # 1. Cek mahasiswa tidak double-booked pada tanggal & sesi yang tumpang tindih
-        stu_hit = next(
-            (
-                x
-                for x in same_slot
-                if (x["NIM"] and x["NIM"] == cand["nim"]) or tokens(x["Mahasiswa"]) == tokens(cand["nama"])
-            ),
-            None,
+        slot_obj, konflik = self._validate_jadwal_slot(
+            tanggal, jam, ruang, jenis, cand["nim"], cand["nama"], all_doc_keys
         )
-        if stu_hit:
-            raise ValueError(
-                f"Mahasiswa {cand['nama']} sudah terjadwal di {stu_hit['Ruang']} pada Jumat {tanggal} ({stu_hit['Jam']})."
-            )
-
-        # 2. Cek ruangan tidak dipakai 2 ujian bersamaan
-        room_hit = next((x for x in same_slot if x["Ruang"] == ruang), None)
-        if room_hit:
-            raise ValueError(
-                f"Ruang {ruang} sudah digunakan oleh {room_hit['Mahasiswa']} pada Jumat {tanggal} ({room_hit['Jam']})."
-            )
-
-        # 3. Cek bentrok jadwal mengajar Jumat (overlap interval) & BATAS KERAS maks. 2 mahasiswa per dosen di jam yang sama
-        teach_errors = []
-        over2_errors = []
-        parallel_notes = []
-        for dk in all_doc_keys:
-            dname = self._pretty_doc(dk)
-            tc = self._teach_conflict_jumat(dk, jam)
-            if tc:
-                teach_errors.append(f'{dname} sedang mengajar "{tc[1]}" pada Jumat {tc[0]} (bentrok dengan sesi {slot_obj["label"]} {jam})')
-
-            others = [x for x in same_slot if dk in (x.get("keys") or [])]
-            if len(others) >= MAX_SESI_PER_JAM:
-                mhs_list = ", ".join(f"{o['Mahasiswa']} ({o['Ruang']})" for o in others)
-                over2_errors.append(
-                    f"{dname} sudah membimbing/menguji {len(others)} mahasiswa pada Jumat {tanggal} sesi {slot_obj['label']} ({jam}) "
-                    f"({mhs_list}) — maksimal {MAX_SESI_PER_JAM} mahasiswa di jam yang sama, tidak boleh lebih dari {MAX_SESI_PER_JAM}."
-                )
-            elif len(others) == 1:
-                parallel_notes.append(f"{dname} (2/{MAX_SESI_PER_JAM} · {others[0]['Ruang']})")
-
-        if teach_errors or over2_errors:
-            raise ValueError(" | ".join(over2_errors + teach_errors))
-
-        konflik = "; ".join(parallel_notes) if parallel_notes else "Aman"
         ts = now_iso()
 
         with connect() as c:
@@ -387,15 +606,15 @@ class JadwalMixin:
             c.execute(
                 """INSERT INTO topik1_jadwal
                 (nim, mahasiswa, angkatan, jenis, tanggal, hari, slot_label, jam, ruang,
-                 pembimbing, penguji, pembimbing_keys, penguji_keys, konflik, oleh, created_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 pembimbing, penguji, pembimbing_keys, penguji_keys, konflik, status_jadwal, oleh, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     cand["nim"],
                     cand["nama"],
                     cand["angkatan"],
                     jenis,
                     tanggal,
-                    hari,
+                    "Jumat",
                     slot_obj["label"],
                     jam,
                     ruang,
@@ -404,6 +623,7 @@ class JadwalMixin:
                     json.dumps(p_keys),
                     json.dumps(u_keys),
                     konflik,
+                    "Fix",
                     actor,
                     ts,
                 ),
@@ -411,6 +631,63 @@ class JadwalMixin:
             created_id = c.execute("SELECT MAX(id) AS id FROM topik1_jadwal").fetchone()["id"]
         created = next((x for x in self.list_admin_jadwal() if x["id"] == created_id), None)
         return created
+
+    @staticmethod
+    def _parse_ref_date(iso_str):
+        try:
+            return date.fromisoformat(str(iso_str or "")[:10])
+        except ValueError:
+            return date.today()
+
+    def update_jadwal(self, jid, params, actor):
+        """Ubah tanggal (Jumat), sesi/jam, ruang, atau jenis jadwal ujian dan opsional langsung di-fix-kan."""
+        allowed = {"jenis", "tanggal", "jam", "ruang", "fix"}
+        if set(params) - allowed:
+            raise ValueError("Parameter perubahan jadwal ujian tidak dikenal.")
+        cur = next((x for x in self.list_admin_jadwal() if x["id"] == jid), None)
+        if not cur:
+            raise ValueError("Jadwal ujian tidak ditemukan.")
+        tanggal = str(params.get("tanggal") or cur["Tanggal"]).strip()
+        jam = str(params.get("jam") or cur["Jam"]).strip()
+        ruang = str(params.get("ruang") or cur["Ruang"]).strip()
+        jenis = str(params.get("jenis") or cur["Jenis"]).strip()
+        do_fix = bool(params.get("fix"))
+        all_doc_keys = list(dict.fromkeys([*(cur.get("Pembimbing_Keys") or []), *(cur.get("Penguji_Keys") or [])]))
+        ref_d = self._parse_ref_date(cur.get("created_at"))
+        slot_obj, konflik = self._validate_jadwal_slot(
+            tanggal, jam, ruang, jenis, cur["NIM"], cur["Mahasiswa"], all_doc_keys, exclude_jid=jid, ref_date=ref_d
+        )
+        new_status = "Fix" if (do_fix or cur.get("status_jadwal") == "Fix") else "Rekomendasi Model"
+        new_oleh = actor if new_status == "Fix" else f"{actor} (Disesuaikan)"
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            c.execute(
+                """UPDATE topik1_jadwal
+                SET jenis=?, tanggal=?, hari='Jumat', slot_label=?, jam=?, ruang=?, konflik=?, status_jadwal=?, oleh=?
+                WHERE id=?""",
+                (jenis, tanggal, slot_obj["label"], jam, ruang, konflik, new_status, new_oleh, jid),
+            )
+        return next((x for x in self.list_admin_jadwal() if x["id"] == jid), None)
+
+    def fix_jadwal(self, jid, actor):
+        """Konfirmasi/tetapkan (Fix) jadwal ujian menjadi jadwal resmi Kajur."""
+        cur = next((x for x in self.list_admin_jadwal() if x["id"] == jid), None)
+        if not cur:
+            raise ValueError("Jadwal ujian tidak ditemukan.")
+        if cur.get("status_jadwal") == "Fix":
+            return cur
+        all_doc_keys = list(dict.fromkeys([*(cur.get("Pembimbing_Keys") or []), *(cur.get("Penguji_Keys") or [])]))
+        ref_d = self._parse_ref_date(cur.get("created_at"))
+        _, konflik = self._validate_jadwal_slot(
+            cur["Tanggal"], cur["Jam"], cur["Ruang"], cur["Jenis"], cur["NIM"], cur["Mahasiswa"], all_doc_keys, exclude_jid=jid, ref_date=ref_d
+        )
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            c.execute(
+                "UPDATE topik1_jadwal SET status_jadwal='Fix', konflik=?, oleh=? WHERE id=?",
+                (konflik, actor, jid),
+            )
+        return next((x for x in self.list_admin_jadwal() if x["id"] == jid), None)
 
     def delete_jadwal(self, jid):
         with connect() as c:

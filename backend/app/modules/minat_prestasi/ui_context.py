@@ -177,10 +177,23 @@ def ensure_topic_tables(c) -> None:
             label TEXT NOT NULL,
             created_by TEXT NOT NULL,
             is_active INTEGER DEFAULT 1,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            form_mode TEXT DEFAULT 'minat'
         );
         """
     )
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(topic3_invites)").fetchall()}
+    if "form_mode" not in cols:
+        c.execute("ALTER TABLE topic3_invites ADD COLUMN form_mode TEXT DEFAULT 'minat'")
+    c.execute("UPDATE topic3_invites SET form_mode='minat' WHERE form_mode IS NULL OR form_mode='' OR form_mode='minat_prestasi'")
+    if c.execute("SELECT 1 FROM topic3_invites WHERE token='ti-uho-minat-2026'").fetchone() and c.execute("SELECT COUNT(*) FROM topic3_invites WHERE form_mode='prestasi'").fetchone()[0] == 0:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        c.execute(
+            """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+            VALUES (?,?,?,?,?,?,?)""",
+            ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+        )
+    c.execute("UPDATE topic3_invites SET target_scope='Semua Mahasiswa TI UHO' WHERE target_scope='Semua Mahasiswa TI (Aktif & Maba)'")
     # Seed only once, through the central application migration.
 
 
@@ -312,9 +325,14 @@ def _seed_preview_topic3(c) -> None:
             )
 
     c.execute(
-        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at)
-        VALUES (?,?,?,?,?,?)""",
-        ("ti-uho-minat-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now),
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-minat-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now, "minat"),
+    )
+    c.execute(
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
     )
 
 
@@ -348,27 +366,134 @@ def import_csv_minat_rows(c, raw_bytes: bytes) -> int:
     count = 0
     for row in reader:
         low_map = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
-        nim = (low_map.get("nim") or low_map.get("nomor pendaftaran") or "").upper()
+        nim = re.sub(r"\s+", "", (low_map.get("nim") or low_map.get("nomor pendaftaran") or "").upper())
         kw = low_map.get("minat") or low_map.get("keyword_minat") or low_map.get("bidang minat") or ""
-        if not nim or not kw:
+        if not nim or not kw or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
             continue
         hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp") or low_map.get("whatsapp") or "")
         nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
         ang_raw = str(low_map.get("angkatan") or "").strip()
-        ang_val = int(ang_raw) if ang_raw.isdigit() else 2026
-        ident=c.execute("SELECT data,cohort FROM students WHERE nim=?",(nim,)).fetchone()
-        if not ident: continue
-        nama_mhs=json.loads(ident["data"])["nama_mahasiswa"]; ang_val=ident["cohort"]
+        ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
+        if ident:
+            nim = ident["nim"]
+            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            ang_val = ident["cohort"]
+        else:
+            nama_mhs = nama_mhs or nim
+            ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
         prestasi_sma = low_map.get("prestasi_sma") or low_map.get("prestasi saat sma") or ""
         kat, skor, recs, top_kw = preview_classify_text(kw, prestasi_sma)
         c.execute(
             """INSERT INTO topic3_minat(nim, nama_mahasiswa, angkatan, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(nim) DO UPDATE SET nama_mahasiswa=COALESCE(NULLIF(excluded.nama_mahasiswa,''),topic3_minat.nama_mahasiswa), angkatan=excluded.angkatan, no_hp=excluded.no_hp, keyword_minat=excluded.keyword_minat, prestasi_sma=excluded.prestasi_sma, kategori_utama=excluded.kategori_utama, skor_kecocokan=excluded.skor_kecocokan, distribusi_json=excluded.distribusi_json, top_keywords_json=excluded.top_keywords_json, sumber_input='Import CSV Kajur', updated_at=excluded.updated_at""",
+               ON CONFLICT(nim) DO UPDATE SET
+                 nama_mahasiswa=COALESCE(NULLIF(excluded.nama_mahasiswa,''),topic3_minat.nama_mahasiswa),
+                 angkatan=excluded.angkatan,
+                 no_hp=COALESCE(NULLIF(excluded.no_hp,''),topic3_minat.no_hp),
+                 keyword_minat=excluded.keyword_minat,
+                 prestasi_sma=excluded.prestasi_sma,
+                 kategori_utama=excluded.kategori_utama,
+                 skor_kecocokan=excluded.skor_kecocokan,
+                 distribusi_json=excluded.distribusi_json,
+                 top_keywords_json=excluded.top_keywords_json,
+                 sumber_input='Import CSV Kajur',
+                 updated_at=excluded.updated_at""",
             (nim, nama_mhs, ang_val, hp, kw, "", "", prestasi_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), "Import CSV Kajur", now),
         )
         count += 1
     return count
+
+
+def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", sync_fn=None) -> tuple[int, int]:
+    """Import achievement CSV rows into topic3_prestasi (skipping exact duplicates)."""
+    ensure_topic_tables(c)
+    text = raw_bytes.decode("utf-8-sig", errors="replace")
+    reader = csv.DictReader(io.StringIO(text))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    created = 0
+    skipped = 0
+    tingkat_map = {"internasional": "Internasional", "nasional": "Nasional", "provinsi": "Provinsi", "regional": "Provinsi", "lokal": "Lokal"}
+    valid_status = {"Menunggu Verifikasi Kajur", "Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak"}
+
+    for row in reader:
+        low_map = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        nim = re.sub(r"\s+", "", (low_map.get("nim") or "").upper())
+        kegiatan = (low_map.get("nama_kegiatan") or low_map.get("nama lomba") or "").strip()
+        capaian = (low_map.get("prestasi_diraih") or low_map.get("capaian") or low_map.get("juara") or "").strip()
+        if not nim or not kegiatan or not capaian or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            skipped += 1
+            continue
+
+        ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
+        if ident:
+            nim = ident["nim"]
+            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            ang_val = ident["cohort"]
+        else:
+            nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or nim).strip()
+            ang_raw = str(low_map.get("angkatan") or "").strip()
+            ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
+
+        hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp / wa") or low_map.get("whatsapp") or "")
+        jenjang = (low_map.get("jenjang_prestasi") or low_map.get("jenjang") or "Saat Kuliah").strip()
+        if jenjang.lower() in ("sma", "saat sma"):
+            jenjang = "Saat SMA"
+        else:
+            jenjang = "Saat Kuliah"
+
+        jenis = (low_map.get("jenis_prestasi") or low_map.get("jenis") or "Akademik").strip()
+        jenis = "Non Akademik" if "non" in jenis.lower() else "Akademik"
+        t_raw = (low_map.get("tingkat") or "Nasional").strip()
+        tingkat = tingkat_map.get(t_raw.lower(), t_raw)
+        tempat = (low_map.get("tempat_pelaksanaan") or low_map.get("tempat") or low_map.get("penyelenggara") or "—").strip()
+        waktu = (low_map.get("waktu_kegiatan") or low_map.get("waktu") or "2026").strip()
+        pembimbing = (low_map.get("nama_pembimbing") or low_map.get("pembimbing") or "").strip()
+        bukti = (
+            low_map.get("bukti_keikutsertaan")
+            or low_map.get("link_bukti_keikutsertaan")
+            or low_map.get("link_bukti")
+            or ""
+        ).strip()
+        if bukti and not bukti.startswith(("https://", "http://")):
+            bukti = ""
+        tahun_raw = str(low_map.get("tahun") or "").strip()
+        tahun = int(tahun_raw) if tahun_raw.isdigit() else _extract_year(waktu)
+
+        sem_raw = str(low_map.get("semester") or "").strip()
+        if jenjang == "Saat SMA":
+            sem = 0
+        elif sem_raw.isdigit() and 1 <= int(sem_raw) <= 20:
+            sem = int(sem_raw)
+        else:
+            sem = max(1, min(14, (tahun - ang_val) * 2 + 1))
+
+        status = (low_map.get("status_verifikasi") or "Menunggu Verifikasi Kajur").strip()
+        if status not in valid_status:
+            status = "Menunggu Verifikasi Kajur"
+        if status == "Terverifikasi Kajur" and actor_role != "kajur":
+            status = "Terverifikasi Admin Prodi"
+
+        dup = c.execute(
+            "SELECT id FROM topic3_prestasi WHERE upper(nim)=? AND lower(nama_kegiatan)=lower(?) AND lower(prestasi_diraih)=lower(?) AND waktu_kegiatan=?",
+            (nim, kegiatan, capaian, waktu),
+        ).fetchone()
+        if dup:
+            skipped += 1
+            continue
+
+        c.execute(
+            """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (nim, nama_mhs, hp, ang_val, tahun, jenis, tingkat, kegiatan, tempat, waktu, capaian, pembimbing, jenjang, "", bukti, "", status, "Impor CSV", now),
+        )
+        pid = c.execute("SELECT MAX(id) FROM topic3_prestasi WHERE nim=?", (nim,)).fetchone()[0]
+        c.execute("INSERT INTO integrated_reports(id,semester) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET semester=excluded.semester", (pid, sem))
+        if status.startswith("Terverifikasi") and sync_fn:
+            row_db = c.execute("SELECT * FROM topic3_prestasi WHERE id=?", (pid,)).fetchone()
+            if row_db:
+                sync_fn(c, dict(row_db))
+        created += 1
+    return created, skipped
 
 
 def build_topic3_kajur_context(c, query_params) -> dict:
@@ -513,7 +638,9 @@ def build_topic3_kajur_context(c, query_params) -> dict:
 
     invites = [
         dict(x)
-        for x in c.execute("SELECT token, target_scope, label, created_by, is_active, created_at FROM topic3_invites ORDER BY is_active DESC, created_at DESC LIMIT 8").fetchall()
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'minat' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
     ]
     prestasi_pending = c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
     prestasi_total = c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0]
@@ -584,6 +711,13 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
             continue
         filtered.append(r)
 
+    invites = [
+        dict(x)
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'prestasi' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
+    ]
+
     return {
         "total": len(all_rows),
         "menunggu": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Menunggu")),
@@ -591,6 +725,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         "ditolak": sum(1 for r in all_rows if r["status_verifikasi"] == "Ditolak"),
         "years": sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True),
         "rows": filtered,
+        "invites": invites,
     }
 
 

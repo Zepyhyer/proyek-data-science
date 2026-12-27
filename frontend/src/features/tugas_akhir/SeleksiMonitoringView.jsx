@@ -1,28 +1,46 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ColumnSort,
   Empty,
   KBK_LABEL,
   KbkBadge,
+  KomisiDocsChecklist,
   Loader,
   NoteStrip,
   PAGE,
   Pagination,
+  PengujiEyeButton,
   Person,
   Pill,
+  ProposalDocsChecklist,
   ROLES_LABEL,
   RiwayatPerubahan,
+  SkripsiDocsChecklist,
   StyledSelect,
   SuratBadges,
   TimDosenGrid,
   dash,
   dateTimeId,
   downloadCsv,
+  initials,
   kategoriKind,
   matchPhoneQuery,
+  notifySuccess,
   num,
   unique,
   useSection,
 } from './TugasAkhirShared.jsx';
+
+const TITLE_PREVIEW_MAX = 56;
+function trimTitle(text, max = TITLE_PREVIEW_MAX) {
+  const s = String(text || '').trim();
+  if (s.length <= max) return {text: s, long: false};
+  const cut = s.slice(0, max);
+  const lastSpace = cut.lastIndexOf(' ');
+  const clean = lastSpace > max * 0.55 ? cut.slice(0, lastSpace) : cut;
+  return {text: clean.replace(/[,.;:-]+$/, ''), long: true};
+}
 
 /* ------------------------------------------- 3. rekomendasi dosen (admin) */
 export function Rekomendasi({d, ui}) {
@@ -50,6 +68,16 @@ export function Rekomendasi({d, ui}) {
   const [rejectReason, setRejectReason] = React.useState('');
   const [rejectErr, setRejectErr] = React.useState('');
   const [rejecting, setRejecting] = React.useState(false);
+  const [judulModalItem, setJudulModalItem] = React.useState(null);
+
+  React.useEffect(() => {
+    if (!judulModalItem) return;
+    const onKey = e => {
+      if (e.key === 'Escape') setJudulModalItem(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [judulModalItem]);
 
   React.useEffect(() => {
     if (opsi.data?.pengajuan) setLiveSubs(opsi.data.pengajuan);
@@ -182,24 +210,19 @@ export function Rekomendasi({d, ui}) {
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menetapkan pembimbing.');
       setLiveSubs(out.items || []);
       if (out.dosen) setLiveDosen(out.dosen);
-      if (out.item && editing?.id === item.id) {
-        setEditing(out.item);
-        setEditForm({
-          p1: out.item.p1_key || '',
-          p2: out.item.p2_key || '',
-          penguji: (out.item.penguji_keys_list || []).slice(0, 3),
-          catatan: out.item.catatan || '',
-        });
+      if (editing?.id === item.id) {
+        setEditing(null);
       }
-      setTableMsg(
+      const msg =
         'Pembimbing 1 (' +
-          item.p1_nama +
-          ') & Pembimbing 2 (' +
-          item.p2_nama +
-          ') untuk ' +
-          item.nama +
-          ' berhasil ditetapkan dan kini tampil di akun mahasiswa. Tim Penguji menyusul pada tahap berikutnya.'
-      );
+        item.p1_nama +
+        ') & Pembimbing 2 (' +
+        item.p2_nama +
+        ') untuk ' +
+        item.nama +
+        ' berhasil ditetapkan dan kini tampil di akun mahasiswa.';
+      setTableMsg(msg);
+      notifySuccess('Pembimbing Berhasil Ditetapkan', msg);
     } catch (err) {
       setSaveErr(err.message);
       setTableMsg('');
@@ -227,24 +250,20 @@ export function Rekomendasi({d, ui}) {
       });
       const out = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan perubahan.');
+      const wasRejected = editing.status === 'Ditolak';
+      const targetNama = editing.nama;
       setLiveSubs(out.items || []);
       if (out.dosen) setLiveDosen(out.dosen);
-      if (out.item) {
-        setEditing(out.item);
-        setEditForm({
-          p1: out.item.p1_key || '',
-          p2: out.item.p2_key || '',
-          penguji: (out.item.penguji_keys_list || []).slice(0, 3),
-          catatan: out.item.catatan || '',
-        });
-      }
-      setSaveMsg(
-        editing.status === 'Ditolak'
-          ? 'Pengajuan judul diterima kembali dan Pembimbing 1 & 2 berhasil ditetapkan (Tim Penguji menyusul menjelang ujian).'
-          : cleanPenguji.length > 0
-            ? 'Penetapan Pembimbing & Tim Penguji berhasil disimpan. Mahasiswa siap masuk penjadwalan ujian.'
-            : 'Pembimbing 1 & 2 berhasil ditetapkan dan langsung tampil di akun mahasiswa. Tim Penguji dapat ditambahkan pada tahap berikutnya.'
-      );
+      setEditing(null);
+      setSaveMsg('');
+      setSaveErr('');
+      const msg = wasRejected
+        ? 'Pengajuan judul ' + targetNama + ' diterima kembali dan Pembimbing 1 & 2 berhasil ditetapkan.'
+        : cleanPenguji.length > 0
+          ? 'Tim Penguji untuk ' + targetNama + ' berhasil disimpan.'
+          : 'Pembimbing 1 & 2 untuk ' + targetNama + ' berhasil ditetapkan dan langsung tampil di akun mahasiswa.';
+      setTableMsg(msg);
+      notifySuccess(cleanPenguji.length > 0 ? 'Tim Penguji Disimpan' : 'Pembimbing Ditetapkan', msg);
       setRejectModalItem(null);
     } catch (err) {
       setSaveErr(err.message);
@@ -291,6 +310,7 @@ export function Rekomendasi({d, ui}) {
       } else {
         setTableMsg(msg);
       }
+      notifySuccess(target.status === 'Ditolak' ? 'Catatan Penolakan Diperbarui' : 'Pengajuan Ditolak', msg);
     } catch (err) {
       setRejectErr(err.message);
     } finally {
@@ -394,7 +414,7 @@ export function Rekomendasi({d, ui}) {
           <>
             <div className="stats">
               <ui.Stat name="Total judul masuk" v={num(subs.length)} icon="file" color="blue" sub="Diajukan mahasiswa" />
-              <ui.Stat name="Menunggu Pengesahan" v={num(autoCount)} icon="target" color="gold" sub="Rekomendasi otomatis pembimbing" />
+              <ui.Stat name="Menunggu Pengesahan" v={num(autoCount)} icon="target" color="gold" sub="Menunggu penetapan pembimbing" />
               <ui.Stat name="Sudah Ditetapkan" v={num(doneCount)} icon="check" color="green" sub="Pembimbing disahkan Prodi" />
               <ui.Stat name="Ditolak Prodi" v={num(rejectCount)} icon="alert" color="red" sub="Perlu revisi / ajukan ulang" />
             </div>
@@ -456,58 +476,77 @@ export function Rekomendasi({d, ui}) {
                       pengujiList={editForm.penguji.filter(k => k && k !== editForm.p1 && k !== editForm.p2).map(nameOf)}
                     />
 
-                    <div className="t1-edit-grid">
-                      <div className="t1-field">
-                        <span className="t1-field-label">Pembimbing 1 (Utama)</span>
-                        <StyledSelect
-                          variant="form"
-                          searchable
-                          wide
-                          ariaLabel="Pembimbing 1 (Utama)"
-                          menuTitle="Pilih Pembimbing 1"
-                          searchPlaceholder="Cari nama dosen…"
-                          value={editForm.p1}
-                          options={[
-                            {value: '', label: 'Pilih Pembimbing 1'},
-                            ...profiles.map(p => ({value: p.key, label: dosenOptLabel(p, 'P1')})),
-                          ]}
-                          onChange={v => {
-                            setEditForm(x => ({
-                              ...x,
-                              p1: v,
-                              p2: x.p2 === v ? '' : x.p2,
-                              penguji: x.penguji.filter(k => k !== v),
-                            }));
-                            setSaveMsg('');
-                            setSaveErr('');
-                          }}
-                        />
+                    {editing.status === 'Ditetapkan' ? (
+                      <div className="t1-locked-box" role="status">
+                        <div className="t1-locked-head">
+                          <span className="t1-locked-badge">Pembimbing Terkunci</span>
+                          <small>Pembimbing 1 &amp; 2 sudah ditetapkan dan tidak dapat diubah lagi.</small>
+                        </div>
+                        <div className="t1-locked-pair">
+                          <div>
+                            <small>Pembimbing 1 (Utama)</small>
+                            <b>{nameOf(editForm.p1) || editing.p1_nama || '—'}</b>
+                          </div>
+                          <div>
+                            <small>Pembimbing 2 (Pendamping)</small>
+                            <b>{nameOf(editForm.p2) || editing.p2_nama || '—'}</b>
+                          </div>
+                        </div>
                       </div>
+                    ) : (
+                      <div className="t1-edit-grid">
+                        <div className="t1-field">
+                          <span className="t1-field-label">Pembimbing 1 (Utama)</span>
+                          <StyledSelect
+                            variant="form"
+                            searchable
+                            wide
+                            ariaLabel="Pembimbing 1 (Utama)"
+                            menuTitle="Pilih Pembimbing 1"
+                            searchPlaceholder="Cari nama dosen…"
+                            value={editForm.p1}
+                            options={[
+                              {value: '', label: 'Pilih Pembimbing 1'},
+                              ...profiles.map(p => ({value: p.key, label: dosenOptLabel(p, 'P1')})),
+                            ]}
+                            onChange={v => {
+                              setEditForm(x => ({
+                                ...x,
+                                p1: v,
+                                p2: x.p2 === v ? '' : x.p2,
+                                penguji: x.penguji.filter(k => k !== v),
+                              }));
+                              setSaveMsg('');
+                              setSaveErr('');
+                            }}
+                          />
+                        </div>
 
-                      <div className="t1-field">
-                        <span className="t1-field-label">Pembimbing 2 (Pendamping)</span>
-                        <StyledSelect
-                          variant="form"
-                          searchable
-                          wide
-                          ariaLabel="Pembimbing 2 (Pendamping)"
-                          menuTitle="Pilih Pembimbing 2"
-                          searchPlaceholder="Cari nama dosen…"
-                          value={editForm.p2}
-                          options={[
-                            {value: '', label: 'Pilih Pembimbing 2'},
-                            ...profiles
-                              .filter(p => p.key !== editForm.p1)
-                              .map(p => ({value: p.key, label: dosenOptLabel(p, 'P2')})),
-                          ]}
-                          onChange={v => {
-                            setEditForm(x => ({...x, p2: v, penguji: x.penguji.filter(k => k !== v)}));
-                            setSaveMsg('');
-                            setSaveErr('');
-                          }}
-                        />
+                        <div className="t1-field">
+                          <span className="t1-field-label">Pembimbing 2 (Pendamping)</span>
+                          <StyledSelect
+                            variant="form"
+                            searchable
+                            wide
+                            ariaLabel="Pembimbing 2 (Pendamping)"
+                            menuTitle="Pilih Pembimbing 2"
+                            searchPlaceholder="Cari nama dosen…"
+                            value={editForm.p2}
+                            options={[
+                              {value: '', label: 'Pilih Pembimbing 2'},
+                              ...profiles
+                                .filter(p => p.key !== editForm.p1)
+                                .map(p => ({value: p.key, label: dosenOptLabel(p, 'P2')})),
+                            ]}
+                            onChange={v => {
+                              setEditForm(x => ({...x, p2: v, penguji: x.penguji.filter(k => k !== v)}));
+                              setSaveMsg('');
+                              setSaveErr('');
+                            }}
+                          />
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {editing.status === 'Ditetapkan' ? (
                       <>
@@ -550,6 +589,10 @@ export function Rekomendasi({d, ui}) {
                         </span>
                       </div>
                     )}
+
+                    <ProposalDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_proposal_count || 0) > 0} />
+                    <KomisiDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_komisi_count || 0) > 0} />
+                    <SkripsiDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_skripsi_count || 0) > 0} />
 
                     <label className="t1-field">
                       <span>
@@ -597,7 +640,7 @@ export function Rekomendasi({d, ui}) {
                           : editing.status === 'Ditolak'
                             ? 'Terima Kembali & Tetapkan Pembimbing'
                             : editing.status === 'Ditetapkan'
-                              ? 'Simpan Pembimbing & Penguji'
+                              ? 'Simpan Tim Penguji'
                               : 'Tetapkan Pembimbing'}
                       </button>
                       {editing.status !== 'Ditolak' && (
@@ -611,14 +654,16 @@ export function Rekomendasi({d, ui}) {
                           <ui.Icon name="file" /> {copied ? 'Ringkasan disalin' : 'Salin ringkasan'}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn t1-btn-danger"
-                        disabled={saving || rejecting}
-                        onClick={() => openRejectModal(editing, editing.status === 'Ditolak' ? editing.catatan || '' : editForm.catatan)}
-                      >
-                        <ui.Icon name="alert" /> {editing.status === 'Ditolak' ? 'Ubah Catatan Penolakan' : 'Tolak & Beri Catatan'}
-                      </button>
+                      {editing.status !== 'Ditetapkan' && (
+                        <button
+                          type="button"
+                          className="btn t1-btn-danger"
+                          disabled={saving || rejecting}
+                          onClick={() => openRejectModal(editing, editing.status === 'Ditolak' ? editing.catatan || '' : editForm.catatan)}
+                        >
+                          <ui.Icon name="alert" /> {editing.status === 'Ditolak' ? 'Ubah Catatan Penolakan' : 'Tolak & Beri Catatan'}
+                        </button>
+                      )}
                     </div>
 
                     <RiwayatPerubahan items={editing.riwayat} />
@@ -740,80 +785,174 @@ export function Rekomendasi({d, ui}) {
               ) : (
                 <>
                   <ui.Table
-                    head={['Mahasiswa / NIM', 'Judul Tugas Akhir', 'KBK', 'Pembimbing 1', 'Pendamping (P2)', 'Tim Penguji', 'Status', 'Aksi']}
+                    head={['Mahasiswa', 'NIM', 'Judul Tugas Akhir', 'KBK', 'Pembimbing 1', 'Pendamping (P2)', 'Tim Penguji', 'Status', 'Aksi']}
                     rows={filteredSubs.slice((sp - 1) * PAGE, sp * PAGE).map(item => {
                       const rejected = item.status === 'Ditolak';
+                      const pengujiList =
+                        item.penguji_list && item.penguji_list.length
+                          ? item.penguji_list
+                          : String(item.penguji_nama || '')
+                              .split('/')
+                              .map(s => s.trim())
+                              .filter(Boolean);
+                      const editLabel =
+                        editing?.id === item.id
+                          ? 'Sedang Dibuka di Editor'
+                          : item.status === 'Ditetapkan'
+                            ? pengujiList.length > 0
+                              ? 'Detail & Ubah Tim Penguji'
+                              : 'Atur Tim Penguji'
+                            : rejected
+                              ? 'Tinjau Ulang Pengajuan'
+                              : 'Ubah Pembimbing';
+                      const statusMeta = (() => {
+                        if (rejected) {
+                          return {
+                            kind: 'danger',
+                            label: item.ditetapkan_oleh === 'Ketua Jurusan' ? 'Ditolak Kajur' : 'Ditolak Prodi',
+                          };
+                        }
+                        if (item.status !== 'Ditetapkan') {
+                          return {
+                            kind: 'pending',
+                            label: item.direvisi ? 'Revisi ke-' + item.jumlah_revisi : 'Menunggu Seleksi',
+                          };
+                        }
+                        const tp = item.tahap_pengajuan || 'Pengajuan Judul';
+                        if (tp === 'Ujian Skripsi') return {kind: 'success', label: 'Ujian Skripsi'};
+                        if (tp === 'Sidang Komisi') return {kind: 'success', label: 'Sidang Komisi'};
+                        if (tp === 'Pengajuan Proposal') return {kind: 'success', label: 'Pengajuan Proposal'};
+                        return {kind: 'success', label: 'Disahkan Prodi'};
+                      })();
+                      const statusTipParts = [];
+                      if (!rejected && item.status === 'Ditetapkan') {
+                        const tp = item.tahap_pengajuan || 'Pengajuan Judul';
+                        if (tp === 'Pengajuan Proposal') {
+                          statusTipParts.push(
+                            'Berkas Proposal: ' + (item.berkas_proposal_count || 0) + '/' + (item.berkas_proposal_total || 12)
+                          );
+                        } else if (tp === 'Sidang Komisi') {
+                          statusTipParts.push(
+                            'Berkas Sidang Komisi: ' + (item.berkas_komisi_count || 0) + '/' + (item.berkas_komisi_total || 6)
+                          );
+                        } else if (tp === 'Ujian Skripsi') {
+                          statusTipParts.push(
+                            'Berkas Ujian Skripsi: ' + (item.berkas_skripsi_count || 0) + '/' + (item.berkas_skripsi_total || 14)
+                          );
+                        }
+                        if (item.jadwal_ujian) {
+                          statusTipParts.push(
+                            'Jadwal ' + item.jadwal_ujian.Jenis + ': ' + item.jadwal_ujian.Tanggal + (item.jadwal_ujian.is_fix ? ' (Fix)' : '')
+                          );
+                        }
+                      }
+                      const titleInfo = trimTitle(item.judul);
                       return [
-                        <Person name={item.nama} nim={item.nim} sub={item.nim + (item.angkatan ? ' · ' + item.angkatan : '')} />,
-                        <div>
-                          <b>{item.judul}</b>
+                        <Person name={item.nama} nim={item.nim} sub={item.angkatan ? 'Angkatan ' + item.angkatan : ''} />,
+                        <code className="t1-nim-code">{item.nim}</code>,
+                        <div className="t1-title-cell">
+                          <div className="t1-title-line">
+                            <b>{titleInfo.text}</b>
+                            {titleInfo.long && (
+                              <button
+                                type="button"
+                                className="t1-title-more-btn"
+                                title="Lihat judul lengkap"
+                                aria-label={'Lihat judul lengkap ' + item.nama}
+                                onClick={() => setJudulModalItem(item)}
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                  <circle cx="5" cy="12" r="2.2" />
+                                  <circle cx="12" cy="12" r="2.2" />
+                                  <circle cx="19" cy="12" r="2.2" />
+                                </svg>
+                              </button>
+                            )}
+                          </div>
                           <small>{dateTimeId(item.updated_at || item.created_at)}</small>
-                          {item.kemiripan_skor != null && (
-                            <small className={item.kemiripan_skor >= 60 ? 'red-text' : ''}>
-                              Kemiripan judul: {num(item.kemiripan_skor, 1)}% ({item.kemiripan_status || 'Terukur'})
-                            </small>
-                          )}
                           {rejected && item.catatan && (
                             <small className="red-text t1-reject-snippet">Catatan penolakan: {item.catatan}</small>
                           )}
-                          <SuratBadges item={item} ui={ui} />
                         </div>,
                         <KbkBadge value={item.kbk_pilihan || item.kbk_prediksi} />,
                         rejected ? <span className="muted">—</span> : <b>{dash(item.p1_nama)}</b>,
                         rejected ? <span className="muted">—</span> : dash(item.p2_nama),
-                        rejected ? <span className="muted">—</span> : dash(item.penguji_nama),
-                        <div>
-                          <Pill kind={rejected ? 'danger' : item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {rejected
-                              ? item.ditetapkan_oleh === 'Ketua Jurusan'
-                                ? 'Ditolak Ketua Jurusan'
-                                : 'Ditolak Prodi'
-                              : item.status === 'Ditetapkan'
-                                ? 'Disahkan Prodi'
-                                : item.status === 'Otomatis'
-                                  ? 'Rekomendasi Otomatis'
-                                  : 'Menunggu Seleksi'}
-                          </Pill>
-                          {!rejected && item.direvisi && (
-                            <small style={{color:'#b45309',fontWeight:600}}>Revisi ke-{item.jumlah_revisi} mahasiswa</small>
-                          )}
-                          {!rejected && item.tahap_pengajuan && (
-                            <small style={{color:'#1d4ed8',fontWeight:600}}>{item.tahap_pengajuan}</small>
-                          )}
-                          {item.acc_pembimbing && <small style={{color:'#0c947c',fontWeight:600}}>ACC Pembimbing ✓</small>}
-                          {!rejected && item.diubah && <small>Update {item.jumlah_perubahan}x</small>}
-                        </div>,
-                        <div className="t1-row-actions">
+                        rejected ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          <PengujiEyeButton
+                            pengujiList={pengujiList}
+                            nama={item.nama}
+                            nim={item.nim}
+                            angkatan={item.angkatan}
+                            judul={item.judul}
+                            emptyText="Belum"
+                            onEdit={item.status === 'Ditetapkan' ? () => openEditor(item) : undefined}
+                          />
+                        ),
+                        <span
+                          style={{whiteSpace: 'nowrap'}}
+                          title={statusTipParts.length ? statusTipParts.join(' · ') : statusMeta.label}
+                        >
+                          <Pill kind={statusMeta.kind}>{statusMeta.label}</Pill>
+                        </span>,
+                        <div className="t1-icon-actions">
                           {!rejected && item.status !== 'Ditetapkan' && item.p1_key && item.p2_key && (
                             <button
                               type="button"
-                              className="btn small primary"
+                              className="t1-icon-btn is-success"
                               disabled={quickBusyId === item.id || saving || rejecting}
+                              title={quickBusyId === item.id ? 'Menetapkan Pembimbing…' : 'Tetapkan Pembimbing 1 & 2'}
+                              aria-label={'Tetapkan Pembimbing ' + item.nama}
                               onClick={() => quickApprovePembimbing(item)}
                             >
-                              {quickBusyId === item.id ? 'Menetapkan…' : 'Tetapkan Pembimbing'}
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                              </svg>
                             </button>
                           )}
                           <button
                             type="button"
-                            className={'btn small ' + (editing?.id === item.id ? 'primary' : 'soft')}
+                            className={'t1-icon-btn is-edit' + (editing?.id === item.id ? ' is-active' : '')}
+                            title={editLabel}
+                            aria-label={editLabel + ' ' + item.nama}
                             onClick={() => openEditor(item)}
                           >
-                            {editing?.id === item.id
-                              ? 'Sedang Diedit'
-                              : rejected
-                                ? 'Tinjau Ulang'
-                                : item.status === 'Ditetapkan'
-                                  ? 'Atur Pembimbing / Penguji'
-                                  : 'Ubah Pembimbing'}
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                            </svg>
                           </button>
-                          <button
-                            type="button"
-                            className="btn small t1-btn-danger"
-                            onClick={() => openRejectModal(item)}
-                          >
-                            {rejected ? 'Ubah Catatan' : 'Tolak'}
-                          </button>
+                          {item.status === 'Ditetapkan' && item.jadwal_ujian && (
+                            <a
+                              className={'t1-icon-btn ' + (item.jadwal_ujian.is_fix ? 'is-success' : 'is-warn')}
+                              href="/ta-jadwal"
+                              title={item.jadwal_ujian.is_fix ? 'Lihat Jadwal Ujian (Fix)' : 'Edit / Fix-kan Jadwal Ujian'}
+                              aria-label={(item.jadwal_ujian.is_fix ? 'Lihat jadwal ujian ' : 'Edit atau fix-kan jadwal ujian ') + item.nama}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                <line x1="16" y1="2" x2="16" y2="6" />
+                                <line x1="8" y1="2" x2="8" y2="6" />
+                                <line x1="3" y1="10" x2="21" y2="10" />
+                              </svg>
+                            </a>
+                          )}
+                          {item.status !== 'Ditetapkan' && (
+                            <button
+                              type="button"
+                              className="t1-icon-btn is-danger"
+                              title={rejected ? 'Ubah Catatan Penolakan' : 'Tolak Pengajuan Judul'}
+                              aria-label={(rejected ? 'Ubah catatan penolakan ' : 'Tolak pengajuan ') + item.nama}
+                              onClick={() => openRejectModal(item)}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9" />
+                                <line x1="15" y1="9" x2="9" y2="15" />
+                                <line x1="9" y1="9" x2="15" y2="15" />
+                              </svg>
+                            </button>
+                          )}
                         </div>,
                       ];
                     })}
@@ -822,6 +961,61 @@ export function Rekomendasi({d, ui}) {
                 </>
               )}
             </ui.Card>
+
+            {judulModalItem &&
+              createPortal(
+                <div
+                  className="t1-modal-bg"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="t1-judul-modal-title"
+                  onClick={e => {
+                    if (e.target === e.currentTarget) setJudulModalItem(null);
+                  }}
+                >
+                  <div className="t1-modal t1-penguji-modal">
+                    <div className="t1-modal-head">
+                      <div>
+                        <span className="t1-prop-eyebrow">JUDUL TUGAS AKHIR LENGKAP</span>
+                        <h3 id="t1-judul-modal-title">{judulModalItem.nama}</h3>
+                        <p className="t1-prop-sub">
+                          <code className="t1-nim-code">{judulModalItem.nim}</code>
+                          {judulModalItem.angkatan ? ' · Angkatan ' + judulModalItem.angkatan : ''}
+                          {' · '}
+                          {dateTimeId(judulModalItem.updated_at || judulModalItem.created_at)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="t1-modal-close"
+                        aria-label="Tutup pop-up Judul Lengkap"
+                        onClick={() => setJudulModalItem(null)}
+                      >
+                        ×
+                      </button>
+                    </div>
+
+                    <div className="t1-penguji-title-box">
+                      <small>Judul Tugas Akhir</small>
+                      <b className="t1-full-title-text">{judulModalItem.judul}</b>
+                    </div>
+
+                    {judulModalItem.abstrak && (
+                      <div className="t1-full-abstract-box">
+                        <small>Ringkasan / Abstrak</small>
+                        <p>{judulModalItem.abstrak}</p>
+                      </div>
+                    )}
+
+                    <div className="t1-modal-foot">
+                      <button type="button" className="btn primary" onClick={() => setJudulModalItem(null)}>
+                        Tutup
+                      </button>
+                    </div>
+                  </div>
+                </div>,
+                document.body
+              )}
 
             {rejectModalItem && (
               <div
@@ -1001,15 +1195,16 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
         </div>
       )}
       <p className="subtle">
-        Metode: {r.method}. Skor dipakai untuk mengurutkan kandidat dan tidak otomatis mengubah kuota dosen.
+        Urutan kandidat disusun berdasarkan kesesuaian bidang keahlian dan ketersediaan kuota dosen.
       </p>
     </ui.Card>
   );
 }
 
 const EMPTY_MHS_FORM = {nim: '', nama: '', hp: '', pa: '', angkatan: '', tahap: 'Belum Proposal', tgl_mulai: '', p1: '', p2: ''};
-const MHS_TAHAP = ['Belum Proposal', 'Proposal', 'Skripsi'];
-const MHS_TAHAP_DOTS = {'Belum Proposal': '#d69213', Proposal: '#2563eb', Skripsi: '#7c3aed'};
+const MHS_TAHAP = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'];
+const MHS_TAHAP_EDIT = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi', 'Wisuda'];
+const MHS_TAHAP_DOTS = {'Belum Proposal': '#d69213', Proposal: '#2563eb', 'Sidang Komisi': '#6d28d9', Skripsi: '#7c3aed', Wisuda: '#12a775'};
 
 function angkatanFromNim(nim) {
   const clean = String(nim || '').trim().toUpperCase().replace(/^EIE/, 'E1E');
@@ -1017,14 +1212,66 @@ function angkatanFromNim(nim) {
   return m ? '20' + m[1] : '';
 }
 
+const TAHAP_ORDER = {'Belum Proposal': 1, Proposal: 2, Skripsi: 3, 'Tugas Akhir': 4, Wisuda: 5, DO: 6};
+
+function readInitialMonQuery(d) {
+  const q = d?.query || {};
+  const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const pick = k => String(q[k] ?? sp?.get(k) ?? '');
+  return {
+    q: pick('q'),
+    kategori: pick('kategori'),
+    tahap: pick('tahap'),
+    angkatan: pick('angkatan'),
+    fokus: pick('fokus'),
+    tahun_lulus: pick('tahun_lulus'),
+  };
+}
+
+function sortMonitorRows(list, sortKey, sortDir) {
+  if (!sortKey || !sortDir) return list;
+  const mul = sortDir === 'desc' ? -1 : 1;
+  const tieByNim = (a, b) =>
+    String(a.nim ?? '').localeCompare(String(b.nim ?? ''), 'id', {numeric: true, sensitivity: 'base'});
+  return [...list].sort((a, b) => {
+    let cmp = 0;
+    if (sortKey === 'hari_n') {
+      const av = a.hari_n == null ? null : Number(a.hari_n);
+      const bv = b.hari_n == null ? null : Number(b.hari_n);
+      if (av == null && bv == null) cmp = 0;
+      else if (av == null) return 1;
+      else if (bv == null) return -1;
+      else cmp = (av - bv) * mul;
+    } else if (sortKey === 'angkatan') {
+      cmp = ((Number(a.angkatan) || 0) - (Number(b.angkatan) || 0)) * mul;
+    } else if (sortKey === 'tahap') {
+      cmp = ((TAHAP_ORDER[a.tahap] || 99) - (TAHAP_ORDER[b.tahap] || 99)) * mul;
+    } else {
+      const as = String(a[sortKey] ?? '').trim();
+      const bs = String(b[sortKey] ?? '').trim();
+      if (!as && !bs) cmp = 0;
+      else if (!as) return 1;
+      else if (!bs) return -1;
+      else cmp = as.localeCompare(bs, 'id', {numeric: true, sensitivity: 'base'}) * mul;
+    }
+    return cmp !== 0 ? cmp : sortKey === 'nim' ? 0 : tieByNim(a, b);
+  });
+}
+
 /* ----------------------------------------------------- 4. monitoring ta */
-export function Monitoring({d, ui, role}) {
+export function Monitoring({app, d, ui, role}) {
   const state = useSection('monitoring');
-  const [f, setF] = React.useState({q: '', kategori: '', tahap: '', angkatan: ''});
+  const currentYear = String(new Date().getFullYear());
+  const [f, setF] = React.useState(() => readInitialMonQuery(d));
+  const [sortBy, setSortBy] = React.useState('');
+  const [sortDir, setSortDir] = React.useState('');
+  const [animTick, setAnimTick] = React.useState(0);
   const [sumFilter, setSumFilter] = React.useState('Semua');
   const [page, setPage] = React.useState(1);
   const [liveRows, setLiveRows] = React.useState(null);
   const [liveStats, setLiveStats] = React.useState(null);
+  const [liveSummary, setLiveSummary] = React.useState(null);
+  const [liveQ75, setLiveQ75] = React.useState(null);
   const [busyNim, setBusyNim] = React.useState('');
   const [lulusMsg, setLulusMsg] = React.useState('');
   const [lulusErr, setLulusErr] = React.useState('');
@@ -1036,19 +1283,75 @@ export function Monitoring({d, ui, role}) {
   const [delNim, setDelNim] = React.useState('');
   const [liveAngkatan, setLiveAngkatan] = React.useState(null);
 
+  const querySig = JSON.stringify(d?.query || {});
+  React.useEffect(() => {
+    const next = readInitialMonQuery(d);
+    setF(next);
+    setPage(1);
+  }, [querySig]);
+
   React.useEffect(() => {
     if (state.data) {
       setLiveRows(state.data.rows || []);
       setLiveStats(state.data.stats || null);
+      setLiveSummary(state.data.ringkasan_dosen || []);
+      setLiveQ75(state.data.q75 ?? null);
     }
   }, [state.data]);
 
+  const syncUrl = nextF => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams();
+    ['q', 'kategori', 'tahap', 'angkatan', 'fokus', 'tahun_lulus'].forEach(k => {
+      if (nextF[k]) sp.set(k, nextF[k]);
+    });
+    const qs = sp.toString();
+    window.history.replaceState(null, '', '/ta-monitoring' + (qs ? '?' + qs : ''));
+  };
+
   const set = (k, v) => {
-    setF(x => ({...x, [k]: v}));
+    setF(x => {
+      const next = {...x, [k]: v};
+      if (k === 'kategori' || k === 'tahap') next.fokus = '';
+      if (k === 'tahun_lulus' && v) {
+        next.kategori = 'Lulus';
+        next.fokus = '';
+      }
+      if (k === 'kategori' && v !== 'Lulus') {
+        next.tahun_lulus = '';
+      }
+      syncUrl(next);
+      return next;
+    });
+    if (k !== 'q') setAnimTick(n => n + 1);
     setPage(1);
   };
+
+  const applyCardFilter = patch => {
+    setF(x => {
+      const next = {...x, ...patch};
+      syncUrl(next);
+      return next;
+    });
+    setAnimTick(n => n + 1);
+    setPage(1);
+    setTimeout(() => document.getElementById('t1-monitoring-card')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 40);
+  };
+
+  const onSort = (key, dir) => {
+    setSortBy(key);
+    setSortDir(dir);
+    setAnimTick(n => n + 1);
+    setPage(1);
+  };
+
   const reset = () => {
-    setF({q: '', kategori: '', tahap: '', angkatan: ''});
+    const clean = {q: '', kategori: '', tahap: '', angkatan: '', fokus: '', tahun_lulus: ''};
+    setF(clean);
+    setSortBy('');
+    setSortDir('');
+    setAnimTick(n => n + 1);
+    syncUrl(clean);
     setPage(1);
   };
 
@@ -1058,6 +1361,17 @@ export function Monitoring({d, ui, role}) {
     setLulusErr('');
     setDelNim('');
     if (row) {
+      const normalizedTahap =
+        row.tahap === 'Tugas Akhir'
+          ? 'Skripsi'
+          : MHS_TAHAP_EDIT.includes(row.tahap)
+            ? row.tahap
+            : row.tahap_dasar || 'Proposal';
+      let tglInit = row.tgl_mulai || '';
+      if (!tglInit && row.hari_n != null && ['Proposal', 'Sidang Komisi', 'Skripsi'].includes(normalizedTahap)) {
+        const dBase = new Date(Date.now() - Number(row.hari_n) * 86400000);
+        if (!Number.isNaN(dBase.getTime())) tglInit = dBase.toISOString().slice(0, 10);
+      }
       setEditNim(row.nim);
       setForm({
         nim: row.nim,
@@ -1065,8 +1379,8 @@ export function Monitoring({d, ui, role}) {
         hp: row.hp || '',
         pa: row.pa || '',
         angkatan: row.angkatan || '',
-        tahap: row.tahap_dasar || 'Proposal',
-        tgl_mulai: row.tgl_mulai || '',
+        tahap: normalizedTahap,
+        tgl_mulai: tglInit,
         p1: row.P1 || '',
         p2: row.P2 || '',
       });
@@ -1109,6 +1423,8 @@ export function Monitoring({d, ui, role}) {
     if (out.rows) setLiveRows(out.rows);
     if (out.stats) setLiveStats(out.stats);
     if (out.angkatan) setLiveAngkatan(out.angkatan);
+    if (out.ringkasan_dosen) setLiveSummary(out.ringkasan_dosen);
+    if (out.q75 !== undefined) setLiveQ75(out.q75);
     return out;
   }
 
@@ -1126,12 +1442,13 @@ export function Monitoring({d, ui, role}) {
         setF({q: '', kategori: '', tahap: '', angkatan: ''});
         setPage(1);
       }
-      setLulusMsg(
+      const msg =
         out.result.nama +
-          ' (' +
-          out.result.nim +
-          (editing ? ') berhasil diperbarui.' : ') berhasil ditambahkan ke Monitoring TA.')
-      );
+        ' (' +
+        out.result.nim +
+        (editing ? ') berhasil diperbarui.' : ') berhasil ditambahkan ke Monitoring TA.');
+      setLulusMsg(msg);
+      notifySuccess(editing ? 'Data Mahasiswa Diperbarui' : 'Mahasiswa TA Ditambahkan', msg);
     } catch (err) {
       setFormErr(err.message);
     } finally {
@@ -1145,7 +1462,9 @@ export function Monitoring({d, ui, role}) {
     setLulusErr('');
     try {
       const out = await mhsRequest('/' + encodeURIComponent(row.nim) + '/hapus', {});
-      setLulusMsg(out.result.nama + ' (' + out.result.nim + ') dihapus dari Monitoring TA.');
+      const msg = out.result.nama + ' (' + out.result.nim + ') dihapus dari Monitoring TA.';
+      setLulusMsg(msg);
+      notifySuccess('Data TA Dihapus', msg);
     } catch (err) {
       setLulusErr(err.message);
     } finally {
@@ -1170,16 +1489,19 @@ export function Monitoring({d, ui, role}) {
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui tahap TA.');
       if (out.rows) setLiveRows(out.rows);
       if (out.stats) setLiveStats(out.stats);
+      if (out.ringkasan_dosen) setLiveSummary(out.ringkasan_dosen);
+      if (out.q75 !== undefined) setLiveQ75(out.q75);
       const aff = out.result?.affected || [];
-      setLulusMsg(
+      const msg =
         nextTahap === 'Wisuda'
           ? row.nama +
-              ' (' +
-              row.nim +
-              ') diperbarui ke Wisuda (Lulus).' +
-              (aff.length ? ' Beban aktif ' + aff.join(' & ') + ' otomatis berkurang 1.' : '')
-          : 'Tahap tugas akhir ' + row.nama + ' (' + row.nim + ') diperbarui ke ' + nextTahap + '.'
-      );
+            ' (' +
+            row.nim +
+            ') diperbarui ke Wisuda (Lulus).' +
+            (aff.length ? ' Beban aktif ' + aff.join(' & ') + ' otomatis berkurang 1.' : '')
+          : 'Tahap tugas akhir ' + row.nama + ' (' + row.nim + ') diperbarui ke ' + nextTahap + '.';
+      setLulusMsg(msg);
+      notifySuccess(nextTahap === 'Wisuda' ? 'Mahasiswa Ditandai Lulus' : 'Tahap TA Diperbarui', msg);
     } catch (err) {
       setLulusErr(err.message);
     } finally {
@@ -1205,17 +1527,22 @@ export function Monitoring({d, ui, role}) {
       if (!r.ok) throw new Error(out.detail || out.error || 'Gagal memperbarui status kelulusan.');
       if (out.rows) setLiveRows(out.rows);
       if (out.stats) setLiveStats(out.stats);
+      if (out.ringkasan_dosen) setLiveSummary(out.ringkasan_dosen);
+      if (out.q75 !== undefined) setLiveQ75(out.q75);
       if (undo) {
-        setLulusMsg('Status lulus untuk ' + row.nama + ' (' + row.nim + ') dibatalkan. Beban aktif pembimbing dikembalikan.');
+        const msg = 'Status lulus untuk ' + row.nama + ' (' + row.nim + ') dibatalkan. Beban aktif pembimbing dikembalikan.';
+        setLulusMsg(msg);
+        notifySuccess('Status Lulus Dibatalkan', msg);
       } else {
         const aff = out.result?.affected || [];
-        setLulusMsg(
+        const msg =
           row.nama +
-            ' (' +
-            row.nim +
-            ') ditandai Lulus / Wisuda.' +
-            (aff.length ? ' Beban aktif ' + aff.join(' & ') + ' otomatis berkurang 1.' : '')
-        );
+          ' (' +
+          row.nim +
+          ') ditandai Lulus / Wisuda.' +
+          (aff.length ? ' Beban aktif ' + aff.join(' & ') + ' otomatis berkurang 1.' : '');
+        setLulusMsg(msg);
+        notifySuccess('Mahasiswa Ditandai Lulus', msg);
       }
     } catch (err) {
       setLulusErr(err.message);
@@ -1228,25 +1555,43 @@ export function Monitoring({d, ui, role}) {
     <Loader state={state}>
       {data => {
         const allRows = liveRows ?? data.rows ?? [];
-        const rows = allRows.filter(r => {
+        const filteredRows = allRows.filter(r => {
+          if (f.fokus === 'aktif' && !['Proposal', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)) return false;
           if (f.kategori && r.kategori !== f.kategori) return false;
           if (f.tahap && r.tahap !== f.tahap) return false;
           if (f.angkatan && r.angkatan !== f.angkatan) return false;
+          if (f.tahun_lulus && String(r.tahun_lulus || '') !== String(f.tahun_lulus)) return false;
           if (!f.q.trim()) return true;
           const ql = f.q.trim().toLowerCase();
           return (
-            [r.nama, r.nim, r.hp, r.pa, r.P1, r.P2, r.tahap, r.kategori].some(v =>
+            [r.nama, r.nim, r.hp, r.pa, r.P1, r.P2, r.tahap, r.kategori, r.tahun_lulus].some(v =>
               String(v ?? '')
                 .toLowerCase()
                 .includes(ql)
             ) || matchPhoneQuery(r.hp, f.q)
           );
         });
+        const rows = sortMonitorRows(filteredRows, sortBy, sortDir);
         const st = liveStats ?? data.stats;
+        const lulusPerTahun = st?.lulus_per_tahun || {};
+        const tahunLulusList = Object.keys(lulusPerTahun).sort((a, b) => b.localeCompare(a));
         const pages = Math.max(1, Math.ceil(rows.length / PAGE));
         const p = Math.min(page, pages);
-        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan);
-        const summaryRows = data.ringkasan_dosen.filter(r => sumFilter === 'Semua' || r.Status === sumFilter);
+        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || sortBy);
+        const allSummary = liveSummary ?? data.ringkasan_dosen ?? [];
+        const q75Val = liveQ75 ?? data.q75;
+        const summaryRows = allSummary.filter(r => sumFilter === 'Semua' || r.Status === sumFilter);
+
+        const activeCard =
+          f.fokus === 'aktif'
+            ? 'aktif'
+            : f.kategori === 'Melewati Batas'
+              ? 'lewat'
+              : f.kategori === 'Lulus' || f.tahun_lulus
+                ? 'lulus'
+                : !f.kategori && !f.tahap && !f.fokus && !f.tahun_lulus
+                  ? 'total'
+                  : '';
 
         if (!allRows.length) {
           return (
@@ -1267,25 +1612,88 @@ export function Monitoring({d, ui, role}) {
           Tahap: r.tahap,
           Hari: r.hari,
           Status_Durasi: r.kategori,
+          Tahun_Lulus: r.tahun_lulus || '',
           P1: r.P1,
           P2: r.P2,
         }));
 
+        const lulusTahunIni = Number(lulusPerTahun[currentYear] || 0);
+        const sortColIndexMap = {
+          nama: 1,
+          nim: 2,
+          pa: 4,
+          angkatan: 5,
+          tahap: 6,
+          hari_n: 7,
+          kategori: 8,
+          P1: 9,
+          P2: 10,
+        };
+        const activeSortCol = sortBy ? sortColIndexMap[sortBy] || '' : '';
+        const pulseCls = animTick > 0 ? (animTick % 2 === 1 ? ' pulse-a' : ' pulse-b') : '';
+
         return (
           <>
             <div className="stats">
-              <ui.Stat name={role === 'dosen' ? 'Mahasiswa terkait' : 'Total mahasiswa'} v={num(st.total)} icon="users" color="blue" />
-              <ui.Stat name="Sedang mengerjakan TA" v={num(st.aktif)} icon="book" color="gold" sub="Proposal, skripsi, atau TA" />
-              <ui.Stat
-                name="Melewati batas ujian"
-                v={num(st.periksa)}
-                icon="alert"
-                color="red"
-                sub={'Proposal >' + data.batas.Proposal + ' hr · Skripsi >' + data.batas.Skripsi + ' hr'}
-              />
-              <ui.Stat name="Lulus / Wisuda" v={num(st.lulus)} icon="cap" color="green" />
+              <button
+                type="button"
+                className={'t1-stat-trigger' + (activeCard === 'total' ? ' is-active-card' : '')}
+                aria-label="Tampilkan seluruh mahasiswa monitoring TA"
+                onClick={() => applyCardFilter({fokus: '', kategori: '', tahap: '', tahun_lulus: ''})}
+              >
+                <ui.Stat
+                  name={role === 'dosen' ? 'Mahasiswa terkait' : 'Total mahasiswa'}
+                  v={num(st.total)}
+                  icon="users"
+                  color="blue"
+                  sub="Seluruh data dipantau"
+                />
+              </button>
+              <button
+                type="button"
+                className={'t1-stat-trigger' + (activeCard === 'aktif' ? ' is-active-card' : '')}
+                aria-label="Tampilkan mahasiswa sedang mengerjakan TA"
+                onClick={() => applyCardFilter({fokus: 'aktif', kategori: '', tahap: '', tahun_lulus: ''})}
+              >
+                <ui.Stat
+                  name="Sedang mengerjakan TA"
+                  v={num(st.aktif)}
+                  icon="book"
+                  color="gold"
+                  sub="Proposal, skripsi, atau TA"
+                />
+              </button>
+              <button
+                type="button"
+                className={'t1-stat-trigger' + (activeCard === 'lewat' ? ' is-active-card' : '')}
+                aria-label="Tampilkan mahasiswa melewati batas ujian"
+                onClick={() => applyCardFilter({fokus: '', kategori: 'Melewati Batas', tahap: '', tahun_lulus: ''})}
+              >
+                <ui.Stat
+                  name="Melewati batas ujian"
+                  v={num(st.periksa)}
+                  icon="alert"
+                  color="red"
+                  sub={'Proposal >' + data.batas.Proposal + ' hr · Skripsi >' + data.batas.Skripsi + ' hr'}
+                />
+              </button>
+              <button
+                type="button"
+                className={'t1-stat-trigger' + (activeCard === 'lulus' ? ' is-active-card' : '')}
+                aria-label={'Tampilkan mahasiswa lulus tahun ' + currentYear}
+                onClick={() => applyCardFilter({fokus: '', kategori: 'Lulus', tahap: '', tahun_lulus: currentYear})}
+              >
+                <ui.Stat
+                  name={'Total Mahasiswa Lulus Tahun ' + currentYear}
+                  v={num(lulusTahunIni)}
+                  icon="cap"
+                  color="green"
+                  sub={'Total semua tahun: ' + num(st.lulus) + ' mahasiswa'}
+                />
+              </button>
             </div>
 
+            <div id="t1-monitoring-card">
             <ui.Card
               title={<><ui.Icon name="users" /> Daftar Monitoring Tugas Akhir</>}
               sub={
@@ -1294,7 +1702,9 @@ export function Monitoring({d, ui, role}) {
                 ' dari ' +
                 num(allRows.length) +
                 ' mahasiswa' +
-                (role === 'admin' ? ' · Klik Tandai Lulus untuk memperbarui kelulusan dan mengurangi beban pembimbing secara langsung.' : '')
+                (f.fokus === 'aktif' ? ' · Filter aktif: Sedang mengerjakan TA' : '') +
+                (f.tahun_lulus ? ' · Lulus tahun ' + f.tahun_lulus : '') +
+                (role === 'admin' ? ' · Klik ikon wisuda untuk menandai lulus dan mengurangi beban pembimbing.' : '')
               }
               action={
                 <div className="t1-row-actions">
@@ -1400,7 +1810,7 @@ export function Monitoring({d, ui, role}) {
                         ariaLabel="Tahap TA"
                         menuTitle="Pilih Tahap TA"
                         value={form.tahap}
-                        options={MHS_TAHAP}
+                        options={editNim ? MHS_TAHAP_EDIT : MHS_TAHAP}
                         dotColors={MHS_TAHAP_DOTS}
                         onChange={v => setField('tahap', v)}
                       />
@@ -1412,10 +1822,12 @@ export function Monitoring({d, ui, role}) {
                         type="date"
                         value={form.tgl_mulai}
                         onChange={e => setField('tgl_mulai', e.target.value)}
-                        disabled={form.tahap === 'Belum Proposal'}
+                        disabled={form.tahap === 'Belum Proposal' || form.tahap === 'Wisuda'}
                       />
                       <small className="muted">
-                        {form.tahap === 'Belum Proposal' ? 'Tidak diperlukan pada tahap Belum Proposal.' : 'Dipakai menghitung jumlah hari. Kosong = hari ini.'}
+                        {form.tahap === 'Belum Proposal' || form.tahap === 'Wisuda'
+                          ? 'Tidak diperlukan pada tahap ' + form.tahap + '.'
+                          : 'Dipakai menghitung jumlah hari. Kosong = hari ini.'}
                       </small>
                     </label>
                     <div className="t1-field">
@@ -1430,7 +1842,10 @@ export function Monitoring({d, ui, role}) {
                         value={form.p1}
                         options={[
                           {value: '', label: 'Belum ditentukan'},
-                          ...(data.dosen_options || []).map(x => ({value: x, label: x})),
+                          ...Array.from(new Set([...(data.dosen_options || []), ...(form.p1 ? [form.p1] : [])])).map(x => ({
+                            value: x,
+                            label: x,
+                          })),
                         ]}
                         onChange={v => setField('p1', v)}
                       />
@@ -1447,7 +1862,7 @@ export function Monitoring({d, ui, role}) {
                         value={form.p2}
                         options={[
                           {value: '', label: 'Belum ditentukan'},
-                          ...(data.dosen_options || [])
+                          ...Array.from(new Set([...(data.dosen_options || []), ...(form.p2 ? [form.p2] : [])]))
                             .filter(x => x !== form.p1)
                             .map(x => ({value: x, label: x})),
                         ]}
@@ -1513,6 +1928,30 @@ export function Monitoring({d, ui, role}) {
                   ]}
                   onChange={v => set('angkatan', v)}
                 />
+                {tahunLulusList.length > 0 && (
+                  <StyledSelect
+                    variant="filter"
+                    ariaLabel="Tahun Lulus"
+                    menuTitle="Filter Tahun Lulus"
+                    value={f.tahun_lulus}
+                    options={[
+                      {value: '', label: 'Semua tahun lulus'},
+                      ...tahunLulusList.map(y => ({value: y, label: 'Lulus ' + y + ' (' + num(lulusPerTahun[y]) + ')'})),
+                    ]}
+                    onChange={v => set('tahun_lulus', v)}
+                  />
+                )}
+                {f.fokus === 'aktif' && (
+                  <button
+                    type="button"
+                    className="t1-focus-chip"
+                    onClick={() => applyCardFilter({fokus: ''})}
+                    title="Hapus filter Sedang mengerjakan TA"
+                  >
+                    <span>Sedang TA</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
                 {hasFilter && (
                   <button type="button" className="btn soft" onClick={reset}>
                     Reset filter
@@ -1520,28 +1959,29 @@ export function Monitoring({d, ui, role}) {
                 )}
               </div>
 
-              <ui.Table
-                head={[
-                  'Mahasiswa / NIM',
-                  'No. HP',
-                  ...(role === 'admin' ? ['PA'] : ['Peran']),
-                  'Angkatan',
-                  'Tahap',
-                  'Hari',
-                  'Status Durasi',
-                  'Pembimbing 1',
-                  'Pembimbing 2',
-                  ...(role === 'admin' ? ['Aksi'] : []),
-                ]}
+              <div
+                className={'t1-mon-table-wrap' + (sortBy ? ' is-sorted' : '') + (sortDir ? ' dir-' + sortDir : '') + pulseCls}
+                data-sort-col={activeSortCol}
+              >
+                <ui.Table
+                  head={[
+                      <ColumnSort label="Mahasiswa" sortKey="nama" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="NIM" sortKey="nim" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      'No. HP',
+                      ...(role === 'admin'
+                        ? [<ColumnSort label="PA" sortKey="pa" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />]
+                        : ['Peran']),
+                      <ColumnSort label="Angkatan" sortKey="angkatan" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="Tahap" sortKey="tahap" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="Hari" sortKey="hari_n" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="Status Durasi" sortKey="kategori" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="Pembimbing 1" sortKey="P1" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSort label="Pembimbing 2" sortKey="P2" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      ...(role === 'admin' ? ['Aksi'] : []),
+                    ]}
                 rows={rows.slice((p - 1) * PAGE, p * PAGE).map(r => [
-                  r.manual ? (
-                    <div className="t1-person-manual">
-                      <Person name={r.nama} nim={r.nim} sub={r.nim} />
-                      <Pill kind="success">Ditambah manual</Pill>
-                    </div>
-                  ) : (
-                    <Person name={r.nama} nim={r.nim} sub={r.nim} />
-                  ),
+                  <Person name={r.nama} nim={r.nim} />,
+                  <code className="t1-nim-code">{r.nim}</code>,
                   dash(r.hp),
                   role === 'admin' ? dash(r.pa) : <Pill kind="pending">{r.peran.join(', ') || '—'}</Pill>,
                   r.angkatan,
@@ -1549,12 +1989,13 @@ export function Monitoring({d, ui, role}) {
                     <StyledSelect
                       ariaLabel={'Ubah tahap ' + r.nim}
                       menuTitle="Ubah Tahap TA"
-                      value={['Belum Proposal', 'Proposal', 'Skripsi', 'Wisuda'].includes(r.tahap) ? r.tahap : 'Proposal'}
-                      options={['Belum Proposal', 'Proposal', 'Skripsi', 'Wisuda']}
+                      value={['Belum Proposal', 'Proposal', 'Skripsi', 'Sidang Komisi', 'Wisuda'].includes(r.tahap) ? r.tahap : 'Proposal'}
+                      options={['Belum Proposal', 'Proposal', 'Skripsi', 'Sidang Komisi', 'Wisuda']}
                       dotColors={{
                         'Belum Proposal': '#d69213',
                         Proposal: '#2563eb',
                         Skripsi: '#7c3aed',
+                        'Sidang Komisi': '#6d28d9',
                         Wisuda: '#12a775',
                       }}
                       disabled={busyNim === r.nim}
@@ -1564,24 +2005,41 @@ export function Monitoring({d, ui, role}) {
                     r.tahap
                   ),
                   r.hari_n == null ? '—' : <span className={r.lewat_batas ? 'red-text t1-strong' : ''}>{num(r.hari_n)}</span>,
-                  <Pill kind={kategoriKind(r.kategori, r.lewat_batas)}>{r.kategori}</Pill>,
+                  <div className="t1-status-cell">
+                    <Pill kind={kategoriKind(r.kategori, r.lewat_batas)}>{r.kategori}</Pill>
+                    {r.kategori === 'Lulus' && r.tahun_lulus && <small className="t1-year-sub">Tahun {r.tahun_lulus}</small>}
+                  </div>,
                   dash(r.P1),
                   dash(r.P2),
                   ...(role === 'admin'
                     ? [
-                        <div className="t1-row-actions">
+                        <div className="t1-icon-actions">
                           {delNim === r.nim ? (
                             <>
                               <button
                                 type="button"
-                                className="btn small t1-btn-danger-solid"
+                                className="t1-icon-btn is-danger-solid"
                                 disabled={busyNim === r.nim}
+                                title={busyNim === r.nim ? 'Menghapus…' : 'Konfirmasi Hapus'}
+                                aria-label={'Konfirmasi hapus ' + r.nim}
                                 onClick={() => removeMhs(r)}
                               >
-                                {busyNim === r.nim ? 'Menghapus…' : 'Ya, Hapus'}
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <polyline points="20 6 9 17 4 12" />
+                                </svg>
                               </button>
-                              <button type="button" className="btn soft small" disabled={busyNim === r.nim} onClick={() => setDelNim('')}>
-                                Batal
+                              <button
+                                type="button"
+                                className="t1-icon-btn is-neutral"
+                                disabled={busyNim === r.nim}
+                                title="Batal Hapus"
+                                aria-label={'Batal hapus ' + r.nim}
+                                onClick={() => setDelNim('')}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <line x1="18" y1="6" x2="6" y2="18" />
+                                  <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
                               </button>
                             </>
                           ) : (
@@ -1589,41 +2047,79 @@ export function Monitoring({d, ui, role}) {
                               {r.lulus_manual ? (
                                 <button
                                   type="button"
-                                  className="btn soft small"
+                                  className="t1-icon-btn is-warn"
                                   disabled={busyNim === r.nim}
+                                  title={busyNim === r.nim ? 'Memproses…' : 'Batalkan Lulus'}
+                                  aria-label={'Batalkan lulus ' + r.nim}
                                   onClick={() => toggleLulus(r, true)}
                                 >
-                                  {busyNim === r.nim ? 'Memproses…' : 'Batalkan Lulus'}
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M3 7v6h6" />
+                                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                                  </svg>
                                 </button>
                               ) : r.tahap === 'Wisuda' ? (
-                                <span className="muted">Sudah Wisuda</span>
+                                <span
+                                  className="t1-icon-badge is-done"
+                                  title="Sudah Wisuda / Lulus"
+                                  aria-label="Sudah Wisuda"
+                                >
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12" />
+                                  </svg>
+                                </span>
                               ) : (
                                 <button
                                   type="button"
-                                  className="btn soft small"
+                                  className="t1-icon-btn is-success"
                                   disabled={busyNim === r.nim}
                                   title={
-                                    r.tahap === 'Belum Proposal' || (r.hari_n != null && r.hari_n < (data.min_selesai_hari || 30))
-                                      ? 'Minimal ' + (data.min_selesai_hari || 30) + ' hari pengerjaan setelah Proposal/Skripsi untuk menyelesaikan TA'
-                                      : 'Tandai mahasiswa lulus / wisuda'
+                                    busyNim === r.nim
+                                      ? 'Memproses…'
+                                      : r.tahap === 'Belum Proposal'
+                                        ? 'Mahasiswa masih tahap Belum Proposal'
+                                        : (data.min_selesai_hari ?? 0) > 0 && r.hari_n != null && r.hari_n < data.min_selesai_hari
+                                          ? 'Tandai Lulus (minimal ' + data.min_selesai_hari + ' hari setelah Proposal/Skripsi)'
+                                          : 'Tandai Lulus / Wisuda'
                                   }
+                                  aria-label={'Tandai lulus ' + r.nim}
                                   onClick={() => toggleLulus(r, false)}
                                 >
-                                  {busyNim === r.nim ? 'Memproses…' : 'Tandai Lulus'}
-                                </button>
-                              )}
-                              {r.manual && (
-                                <button type="button" className="btn soft small" disabled={busyNim === r.nim} onClick={() => openForm(r)}>
-                                  Ubah
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="m2 9 10-5 10 5-10 5L2 9Z" />
+                                    <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
+                                    <path d="M22 9v6" />
+                                  </svg>
                                 </button>
                               )}
                               <button
                                 type="button"
-                                className="btn small t1-btn-danger"
+                                className="t1-icon-btn is-edit"
                                 disabled={busyNim === r.nim}
+                                title="Ubah Data Mahasiswa TA"
+                                aria-label={'Ubah data ' + r.nim}
+                                onClick={() => openForm(r)}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                className="t1-icon-btn is-danger"
+                                disabled={busyNim === r.nim}
+                                title="Hapus Data TA"
+                                aria-label={'Hapus ' + r.nim}
                                 onClick={() => setDelNim(r.nim)}
                               >
-                                Hapus
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                  <path d="M10 11v6" />
+                                  <path d="M14 11v6" />
+                                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                </svg>
                               </button>
                             </>
                           )}
@@ -1631,18 +2127,20 @@ export function Monitoring({d, ui, role}) {
                       ]
                     : []),
                 ])}
-              />
+                />
+              </div>
               <Pagination page={p} pages={pages} onChange={setPage} />
             </ui.Card>
+            </div>
 
             <NoteStrip ui={ui}>
               Kolom PA dan No. HP dilengkapi dari dataset mahasiswa PA berdasarkan NIM. Tanda “—” berarti NIM belum ditemukan atau nilainya kosong pada sumber. Data tanggal ujian angkatan 2023 belum tersedia pada berkas monitoring.
             </NoteStrip>
 
-            {role === 'admin' && data.ringkasan_dosen.length > 0 && (
+            {role === 'admin' && allSummary.length > 0 && (
               <ui.Card
                 title={<><ui.Icon name="chart" /> Rekap per Dosen · Semua Pembimbing Terukur</>}
-                sub={'Memisahkan Homebase TI dan Nonbase · Batas kuartil atas Q75: ' + num(data.q75, 0) + ' hari'}
+                sub="Memisahkan Homebase TI dan Nonbase berdasarkan mahasiswa bimbingan aktif yang memiliki tanggal ujian."
                 action={
                   <div className="t1-mini-tabs" role="tablist" aria-label="Filter status homebase dosen">
                     {['Semua', 'Homebase TI', 'Nonbase'].map(stName => (
@@ -1666,22 +2164,14 @@ export function Monitoring({d, ui, role}) {
                     'Status',
                     'Terukur',
                     'Melewati Batas (90/180 hr)',
-                    'Di Atas Q75',
                     'Terlama (hr)',
-                    'Persen Q75',
-                    'CI 95%',
-                    'Sampel Kecil',
                   ]}
                   rows={summaryRows.map(s => [
                     <b>{s.Dosen}</b>,
                     s.Status,
                     s.terukur,
                     <b className={Number(s.melewati_batas) > 0 ? 'red-text' : ''}>{s.melewati_batas}</b>,
-                    s.di_atas_Q75,
                     num(s.terlama),
-                    num(s.persen_Q75, 1) + '%',
-                    num(s.lo95, 1) + '% – ' + num(s.hi95, 1) + '%',
-                    s.sampel_kecil === 'True' ? <Pill kind="pending">Ya</Pill> : <Pill kind="success">Tidak</Pill>,
                   ])}
                 />
               </ui.Card>

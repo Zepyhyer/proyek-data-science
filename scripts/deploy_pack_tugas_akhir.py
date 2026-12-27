@@ -67,18 +67,20 @@ def verify_deploy(verbose=True):
     with connect() as c:
         ensure_pengajuan_table(c)
 
-    # Uji inferensi 1 sampel cepat
+    # Uji inferensi 1 sampel cepat (memakai soft limit kuota seperti produksi)
     sample = st.engine.recommend(
         title="Klasifikasi citra penyakit daun padi menggunakan Convolutional Neural Network",
         role="P1",
         top_k=3,
+        filter_quota=False,
         loads_override=st.live_loads(),
         caps_override=UNIFORM_CAPACITY,
     )
     assert sample["predicted"] in ("KCV", "KBJ", "RPL")
     assert len(sample["rows"]) == 3
-    assert len(st.friday_schedule) == len(data_dict["exam_candidates"])
-    assert all(r["Hari"] == "Jumat" for r in st.friday_schedule)
+    milp_sched = milp_dict.get("schedule") or []
+    assert len(milp_sched) == len(data_dict["exam_candidates"])
+    assert all(r["Hari"] == "Jumat" for r in milp_sched)
 
     router = create_topik1_router(lambda _r: None, lambda _r: "")
     routes = sorted(f"{','.join(sorted(rt.methods or []))} {rt.path}" for rt in router.routes)
@@ -97,7 +99,7 @@ def verify_deploy(verbose=True):
             dosen=len(data_dict["profiles"]),
             monitoring_mahasiswa=len(data_dict["monitor"]),
             kandidat_ujian=len(data_dict["exam_candidates"]),
-            jadwal_milp_jumat=len(st.friday_schedule),
+            jadwal_milp_jumat=len(milp_sched),
             jadwal_riil_prodi=len(data_dict["schedule_real"]),
             dokumen_riset_index=int(st.engine.m["n"]),
             vocab_kbk=len(st.engine.m["clf"]["vocab"]),
@@ -126,6 +128,8 @@ def verify_deploy(verbose=True):
 
 def _export_normalized_csvs(csv_dir: Path, data_dict: dict, milp_dict: dict) -> dict:
     """Ekspor 8 CSV ternormalisasi UTF-8 siap import/olah ke Database (PostgreSQL/SQLite)."""
+    from backend.app.modules.tugas_akhir.store_helpers import UNIFORM_CAPACITY
+
     csv_dir.mkdir(parents=True, exist_ok=True)
     csv_counts = {}
 
@@ -161,7 +165,7 @@ def _export_normalized_csvs(csv_dir: Path, data_dict: dict, milp_dict: dict) -> 
 
     csv_counts["monitoring_ta.csv"] = write_csv(
         csv_dir / "monitoring_ta.csv",
-        ["nim", "nama", "no_hp", "dosen_pa", "angkatan", "tahap", "hari", "kategori", "p1", "p2"],
+        ["nim", "nama", "no_hp", "dosen_pa", "angkatan", "judul", "tahap", "hari", "kategori", "p1", "p2", "penguji", "tgl_ujian", "tahun_lulus"],
         [
             dict(
                 nim=r["nim"],
@@ -169,11 +173,15 @@ def _export_normalized_csvs(csv_dir: Path, data_dict: dict, milp_dict: dict) -> 
                 no_hp=r.get("hp", ""),
                 dosen_pa=r.get("pa", ""),
                 angkatan=r.get("angkatan", ""),
+                judul=r.get("judul", ""),
                 tahap=r.get("tahap", ""),
                 hari=r.get("hari", ""),
                 kategori=r.get("kategori", ""),
                 p1=r.get("P1", ""),
                 p2=r.get("P2", ""),
+                penguji=r.get("penguji", ""),
+                tgl_ujian=r.get("tgl_ujian", ""),
+                tahun_lulus=r.get("tahun_lulus", ""),
             )
             for r in data_dict["monitor"]
         ],
@@ -285,16 +293,27 @@ def sync_repo_dataset():
         )
         for name in REQUIRED_RUNTIME_FILES
     }
+    sumber_dir = DATA_DIR / "sumber"
+    source_files = {}
+    if sumber_dir.is_dir():
+        for sp in sorted(sumber_dir.iterdir()):
+            if sp.is_file():
+                source_files[sp.name] = dict(
+                    bytes=sp.stat().st_size,
+                    sha256=sha256_file(sp),
+                    path=f"data/tugas_akhir/sumber/{sp.name}",
+                )
     manifest = dict(
         package="Topik-1-Dataset-Deploy-FastAPI",
         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         backend="FastAPI (Python >= 3.10)",
         database_supported=["PostgreSQL (via DATABASE_URL)", "SQLite (via MONITOR_DB)"],
         env_vars=dict(
-            TOPIK1_DATA="Path folder berisi data.json, index.bin, jadwal_jumat_milp.json (default: data/topik1)",
+            TOPIK1_DATA="Path folder berisi data.json, index.bin, jadwal_jumat_milp.json (default: data/tugas_akhir)",
             DATABASE_URL="URL PostgreSQL produksi, mis. postgresql://user:pass@host:5432/dbname",
-            MONITOR_DB="Path SQLite lokal jika DATABASE_URL kosong (default: instance/monitor_v6.db)",
+            MONITOR_DB="Path SQLite lokal jika DATABASE_URL kosong (default: instance/monitor_v72.db)",
         ),
+        source_files=source_files,
         runtime_files=runtime_manifest,
         normalized_csv_rows=csv_counts,
         milp_summary=dict(
@@ -306,29 +325,41 @@ def sync_repo_dataset():
     )
     (DATA_DIR / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    n_dosen = len(data_dict["profiles"])
+    n_mon = len(data_dict["monitor"])
+    n_cand = len(data_dict["exam_candidates"])
+    n_milp = len(milp_dict.get("schedule") or [])
+    n_real = len(data_dict["schedule_real"])
+    n_teach = csv_counts["jadwal_mengajar_dosen.csv"]
+    n_bench = csv_counts["benchmark_milp_jumat.csv"]
+    n_rekap = csv_counts["rekap_monitoring_dosen.csv"]
+    sumber_lines = "".join(f"- `sumber/{name}` ({info['bytes']:,} byte)\n" for name, info in source_files.items())
+    sumber_sec = f"## 0. Dataset Sumber Excel (`sumber/`)\n{sumber_lines}\n" if sumber_lines else ""
+
     readme_md = (
-        "# Dataset & Model Siap Deploy — Topik 1\n\n"
-        "Folder ini berisi seluruh artefak runtime **FastAPI** dan dataset **CSV UTF-8 ternormalisasi** "
+        "# Dataset & Model Siap Deploy — Topik 1 (Tugas Akhir)\n\n"
+        "Folder ini berisi dataset sumber, seluruh artefak runtime **FastAPI**, dan dataset **CSV UTF-8 ternormalisasi** "
         "untuk modul **Topik 1 (Pembimbing, Penguji, Monitoring TA, dan Jadwal Ujian)**.\n\n"
-        "## 1. Artefak Runtime FastAPI (otomatis dibaca oleh `topik1/service.py`)\n"
-        "- `data.json` — profil 18 dosen, 355 baris monitoring TA, 57 kandidat ujian, jadwal riil prodi, dan jadwal mengajar dosen.\n"
+        f"{sumber_sec}"
+        "## 1. Artefak Runtime FastAPI (otomatis dibaca oleh `backend/app/modules/tugas_akhir/service.py`)\n"
+        f"- `data.json` — profil {n_dosen} dosen, {n_mon} baris monitoring TA, {n_cand} kandidat ujian, jadwal riil prodi, dan jadwal mengajar dosen.\n"
         "- `index.bin` — model terlatih klasifikasi KBK (`KBJ`/`KCV`/`RPL`) + retrieval TF-IDF/BM25/RRF (1.409 dokumen riset; tanpa butuh `scikit-learn`/`scipy` di runtime).\n"
-        "- `jadwal_jumat_milp.json` — jadwal ujian optimal 57 kandidat khusus hari Jumat hasil **SciPy HiGHS MILP** + benchmark 3 metode.\n\n"
+        f"- `jadwal_jumat_milp.json` — jadwal ujian optimal {n_milp} kandidat khusus hari Jumat hasil **SciPy HiGHS MILP** + benchmark 3 metode.\n\n"
         "## 2. Dataset CSV Siap Olah / Import Database (`csv_siap_db/`)\n"
-        "- `dosen_profil.csv` (18 baris)\n"
-        "- `monitoring_ta.csv` (355 baris)\n"
-        "- `kandidat_ujian.csv` (57 baris)\n"
-        "- `jadwal_milp_jumat.csv` (57 baris)\n"
-        "- `jadwal_riil_prodi.csv` (48 baris)\n"
-        "- `jadwal_mengajar_dosen.csv` (158 baris)\n"
-        "- `benchmark_milp_jumat.csv` (3 baris)\n"
-        "- `rekap_monitoring_dosen.csv` (25 baris)\n\n"
+        f"- `dosen_profil.csv` ({n_dosen} baris)\n"
+        f"- `monitoring_ta.csv` ({n_mon} baris)\n"
+        f"- `kandidat_ujian.csv` ({n_cand} baris)\n"
+        f"- `jadwal_milp_jumat.csv` ({n_milp} baris)\n"
+        f"- `jadwal_riil_prodi.csv` ({n_real} baris)\n"
+        f"- `jadwal_mengajar_dosen.csv` ({n_teach} baris)\n"
+        f"- `benchmark_milp_jumat.csv` ({n_bench} baris)\n"
+        f"- `rekap_monitoring_dosen.csv` ({n_rekap} baris)\n\n"
         "## 3. Skema Database & Verifikasi Cepat\n"
-        "- Skema 4 tabel operasional (kompatibel **PostgreSQL** & **SQLite**): `topik1/schema.sql`.\n"
-        "- Panduan lengkap integrasi & deploy: `topik1/INTEGRASI_DEPLOY.md`.\n"
+        "- Skema tabel operasional (kompatibel **PostgreSQL** & **SQLite**): `backend/app/modules/tugas_akhir/schema.sql`.\n"
+        "- Pembaruan ulang dari Excel sumber: `python scripts/import_ta_excel.py` lalu `python scripts/deploy_pack_tugas_akhir.py --sync-repo`.\n"
         "- Verifikasi kesiapan backend + database + model:\n"
         "```bash\n"
-        "python topik1/deploy_pack.py --check\n"
+        "python scripts/deploy_pack_tugas_akhir.py --check\n"
         "```\n"
     )
     (DATA_DIR / "README.md").write_text(readme_md, encoding="utf-8")

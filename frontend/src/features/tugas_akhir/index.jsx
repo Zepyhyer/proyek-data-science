@@ -1,6 +1,6 @@
 import React from 'react';
 import './tugas_akhir.css';
-import {EYEBROW, GROUP_LABEL, SUB_BY_ROLE, TOPIC1_PAGES} from './TugasAkhirShared.jsx';
+import {EYEBROW, GROUP_LABEL, SUB_BY_ROLE, SuccessPopupHost, TOPIC1_PAGES} from './TugasAkhirShared.jsx';
 import {BerandaTA, PengajuanJudul, StatusSaya, TugasAkhirDosen} from './PengajuanStatusView.jsx';
 import {Monitoring, Rekomendasi} from './SeleksiMonitoringView.jsx';
 import {Beban, Jadwal} from './JadwalBebanView.jsx';
@@ -69,7 +69,7 @@ export function Topic1Pages({app, d, ui}) {
   const sub = SUB_BY_ROLE[p] ? SUB_BY_ROLE[p](role) : '';
   const body =
     p === 'ta-beranda' ? (
-      <BerandaTA ui={ui} rawRole={rawRole} />
+      <BerandaTA app={app} ui={ui} rawRole={rawRole} />
     ) : p === 'ta-status' ? (
       <StatusSaya app={app} d={d} ui={ui} />
     ) : p === 'ta-pengajuan' ? (
@@ -79,7 +79,7 @@ export function Topic1Pages({app, d, ui}) {
     ) : p === 'ta-rekomendasi' ? (
       <Rekomendasi d={d} ui={ui} role={role} />
     ) : p === 'ta-monitoring' ? (
-      <Monitoring d={d} ui={ui} role={role} />
+      <Monitoring app={app} d={d} ui={ui} role={role} />
     ) : p === 'ta-jadwal' ? (
       <Jadwal app={app} d={d} ui={ui} role={role} />
     ) : p === 'ta-beban' ? (
@@ -89,6 +89,7 @@ export function Topic1Pages({app, d, ui}) {
     <>
       <ui.Banner title={d.title} sub={sub} role={EYEBROW[rawRole] || 'TUGAS AKHIR'} hero={p === 'ta-beranda'} />
       {body}
+      <SuccessPopupHost />
     </>
   );
 }

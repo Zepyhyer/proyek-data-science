@@ -223,32 +223,30 @@ def run():
                 print("PASS Import CSV riil (498 minat + 90 prestasi IKU 3)")
             print("PASS Prestasi CRUD Kajur/Admin & CSV import")
 
-            # 4. Public invite form (both minat & prestasi without login)
+            # 4. Public invites separated into two independent links (minat-only vs prestasi-only, no combined tabs)
             cs_k = c_kj.get("/api/minat-bakat").json()["csrf"]
-            r_inv = c_kj.post(
+            r_inv_m = c_kj.post(
                 "/api/minat/invite",
                 data={
                     "csrf": cs_k,
                     "target_scope": "Mahasiswa Baru 2027",
-                    "form_mode": "minat_prestasi",
-                    "label": "Formulir Maba 2027",
+                    "form_mode": "minat",
+                    "label": "Formulir Minat Maba 2027",
                 },
                 follow_redirects=False,
             )
-            assert r_inv.status_code == 303
-            invites = c_kj.get("/api/minat-bakat").json()["topic3"]["invites"]
-            tok = invites[0]["token"]
-            assert invites[0]["form_mode"] == "minat_prestasi"
+            assert r_inv_m.status_code == 303
+            invites_m = c_kj.get("/api/minat-bakat").json()["topic3"]["invites"]
+            tok_m = invites_m[0]["token"]
+            assert invites_m[0]["form_mode"] == "minat"
 
-            pub_get = c_pub.get(f"/api/maba-form?token={tok}").json()
-            assert pub_get["invite"]["form_mode"] == "minat_prestasi"
-            pub_csrf = pub_get["csrf"]
-
+            pub_m = c_pub.get(f"/api/maba-form?token={tok_m}").json()
+            assert pub_m["invite"]["form_mode"] == "minat"
             r_pm = c_pub.post(
                 "/api/maba-form/submit",
                 data={
-                    "csrf": pub_csrf,
-                    "token": tok,
+                    "csrf": pub_m["csrf"],
+                    "token": tok_m,
                     "nim": "E1E127055",
                     "nama_lengkap": "Calon Maba Tujuh",
                     "angkatan": "2027",
@@ -259,13 +257,50 @@ def run():
                 follow_redirects=False,
             )
             assert r_pm.status_code == 303
+            assert c_pub.post(
+                "/api/maba-form/prestasi/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/maba-form?token={tok_m}").json()["csrf"],
+                    "token": tok_m,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "jenjang_prestasi": "Saat Kuliah",
+                    "semester": "1",
+                    "jenis_prestasi": "Akademik",
+                    "tingkat": "Nasional",
+                    "nama_kegiatan": "Seharusnya Ditolak",
+                    "tempat_pelaksanaan": "Kendari",
+                    "waktu_kegiatan": "2027-09-01",
+                    "prestasi_diraih": "Finalis",
+                    "nama_pembimbing": "Dosen PA",
+                },
+            ).status_code == 400
 
-            pub_csrf2 = c_pub.get(f"/api/maba-form?token={tok}").json()["csrf"]
+            cs_k = c_kj.get("/api/prestasi-detail").json()["csrf"]
+            r_inv_p = c_kj.post(
+                "/api/minat/invite",
+                data={
+                    "csrf": cs_k,
+                    "target_scope": "Semua Mahasiswa TI",
+                    "form_mode": "prestasi",
+                    "label": "Formulir Lapor Prestasi TI UHO",
+                },
+                follow_redirects=False,
+            )
+            assert r_inv_p.status_code == 303
+            assert r_inv_p.headers["location"].endswith("/prestasi-detail")
+            invites_p = c_kj.get("/api/prestasi-detail").json()["topic3_prestasi"]["invites"]
+            tok_p = invites_p[0]["token"]
+            assert invites_p[0]["form_mode"] == "prestasi"
+
+            pub_p = c_pub.get(f"/api/maba-form?token={tok_p}").json()
+            assert pub_p["invite"]["form_mode"] == "prestasi"
             r_pp = c_pub.post(
                 "/api/maba-form/prestasi/submit",
                 data={
-                    "csrf": pub_csrf2,
-                    "token": tok,
+                    "csrf": pub_p["csrf"],
+                    "token": tok_p,
                     "nim": "E1E127055",
                     "nama_lengkap": "Calon Maba Tujuh",
                     "angkatan": "2027",
@@ -284,14 +319,28 @@ def run():
                 follow_redirects=False,
             )
             assert r_pp.status_code == 303, r_pp.text
-            res_p = c_pub.get(f"/api/maba-form?token={tok}&tab=prestasi").json()["maba_prestasi_result"]
+            res_p = c_pub.get(f"/api/maba-form?token={tok_p}").json()["maba_prestasi_result"]
             assert res_p["status_verifikasi"] == "Menunggu Verifikasi Kajur"
+            assert c_pub.post(
+                "/api/maba-form/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/maba-form?token={tok_p}").json()["csrf"],
+                    "token": tok_p,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "minat": "Python",
+                },
+            ).status_code == 400
 
-            # Close token -> public form blocked
+            # Close tokens -> public forms blocked
             cs_k = c_kj.get("/api/minat-bakat").json()["csrf"]
-            assert c_kj.post("/api/minat/invite/toggle", data={"csrf": cs_k, "token": tok, "is_active": "0"}, follow_redirects=False).status_code == 303
-            assert c_pub.get(f"/api/maba-form?token={tok}").json()["invite_closed"] is True
-            print("PASS Public invite dual-mode (minat + prestasi without login, verification-gated)")
+            assert c_kj.post("/api/minat/invite/toggle", data={"csrf": cs_k, "token": tok_m, "is_active": "0"}, follow_redirects=False).status_code == 303
+            assert c_pub.get(f"/api/maba-form?token={tok_m}").json()["invite_closed"] is True
+            r_close_p = c_kj.post("/api/minat/invite/close-all", data={"csrf": cs_k, "form_mode": "prestasi"}, follow_redirects=False)
+            assert r_close_p.status_code == 303 and r_close_p.headers["location"].endswith("/prestasi-detail")
+            assert c_pub.get(f"/api/maba-form?token={tok_p}").json()["invite_closed"] is True
+            print("PASS Public invites split cleanly (minat-only & prestasi-only without tabs)")
     finally:
         _TMP_DIR.cleanup()
 

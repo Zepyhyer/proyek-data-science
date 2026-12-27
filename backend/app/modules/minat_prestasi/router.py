@@ -109,7 +109,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
 
     def _validate_invite_scope(c, token: str, nim: str, nama_lengkap: str, angkatan_raw: str):
         inv = c.execute(
-            "SELECT token,target_scope,label,is_active,COALESCE(form_mode,'minat_prestasi') AS form_mode FROM topic3_invites WHERE token=?",
+            "SELECT token,target_scope,label,is_active,CASE WHEN form_mode='prestasi' THEN 'prestasi' ELSE 'minat' END AS form_mode FROM topic3_invites WHERE token=?",
             (token,),
         ).fetchone()
         if not inv or not inv["is_active"]:
@@ -183,7 +183,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             ensure_topic_tables(c)
             inv = (
                 c.execute(
-                    "SELECT token,target_scope,label,is_active,COALESCE(form_mode,'minat_prestasi') AS form_mode FROM topic3_invites WHERE token=?",
+                    "SELECT token,target_scope,label,is_active,CASE WHEN form_mode='prestasi' THEN 'prestasi' ELSE 'minat' END AS form_mode FROM topic3_invites WHERE token=?",
                     (token,),
                 ).fetchone()
                 if token
@@ -195,7 +195,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                     "login.html",
                     u=u,
                     page="maba-form",
-                    title="Tautan Undangan Minat & Prestasi",
+                    title="Tautan Formulir Mahasiswa",
                     invite=None,
                     invite_invalid=True,
                     invite_closed=bool(inv and not inv["is_active"]),
@@ -224,8 +224,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                     or ("2027" in scope_txt and "Baru" in scope_txt and ident["angkatan"] != 2027)
                     or ("2023" in scope_txt and not (2023 <= ident["angkatan"] <= 2025 and ident["status_mahasiswa"] == "aktif"))
                 )
-                tab = (req.query_params.get("tab") or "").strip().lower()
-                if tab == "prestasi" or inv["form_mode"] == "prestasi":
+                if inv["form_mode"] == "prestasi":
                     flash(req, "Anda sudah masuk ke portal. Silakan laporkan prestasi Anda di halaman ini.")
                     return redirect("/prestasi-saya")
                 if out_of_scope:
@@ -239,7 +238,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             "login.html",
             u=None,
             page="maba-form",
-            title=inv["label"] or "Formulir Minat & Prestasi Mahasiswa",
+            title=inv["label"] or ("Formulir Lapor Prestasi TI UHO" if inv["form_mode"] == "prestasi" else "Formulir Minat & Bakat TI UHO"),
             invite=dict(inv),
             invite_invalid=False,
             invite_preview=False,
@@ -372,7 +371,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         with connect() as c:
             ensure_topic_tables(c)
             inv, _, final_nim, final_name, final_cohort = _validate_invite_scope(c, token, nim, nama_lengkap, angkatan_raw)
-            if inv["form_mode"] == "minat":
+            if inv["form_mode"] != "prestasi":
                 raise HTTPException(400, "Tautan ini khusus untuk pengisian minat.")
             sem = report_semester(f, pdata["jenjang"], final_cohort)
             c.execute(
@@ -413,7 +412,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             "status_verifikasi": "Menunggu Verifikasi Kajur",
         }
         flash(req, f"Terima kasih, {final_name}! Laporan prestasi berhasil dikirim dan menunggu verifikasi Kajur.")
-        return redirect(f"/maba-form?token={token}&tab=prestasi")
+        return redirect(f"/maba-form?token={token}")
 
     @router.post("/minat/save")
     async def minat_save(req: Request):
@@ -536,11 +535,11 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             raise HTTPException(403)
         f = await form(req)
         scope_target = str(f.get("target_scope", "Semua Mahasiswa TI")).strip()
-        label = str(f.get("label", "Tautan Pengisian Minat & Prestasi TI UHO")).strip()
-        form_mode = str(f.get("form_mode", "minat_prestasi")).strip()
-        if form_mode not in ("minat_prestasi", "minat", "prestasi"):
-            form_mode = "minat_prestasi"
-        token = "ti-" + secrets.token_urlsafe(6).lower()
+        form_mode = "prestasi" if str(f.get("form_mode", "minat")).strip() == "prestasi" else "minat"
+        default_lbl = "Formulir Lapor Prestasi TI UHO" if form_mode == "prestasi" else "Formulir Minat & Bakat TI UHO"
+        label = str(f.get("label", default_lbl)).strip() or default_lbl
+        prefix = "ti-prs-" if form_mode == "prestasi" else "ti-"
+        token = prefix + secrets.token_urlsafe(6).lower()
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with connect() as c:
             ensure_topic_tables(c)
@@ -548,8 +547,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 "INSERT INTO topic3_invites(token,target_scope,label,created_by,is_active,created_at,form_mode) VALUES(?,?,?,?,?,?,?)",
                 (token, scope_target, label, "Admin TI", 1, now, form_mode),
             )
-        flash(req, f"Tautan undangan baru dibuat dan dibuka: /maba-form?token={token}")
-        return redirect("/minat-bakat")
+        flash(req, f"Tautan formulir baru dibuat dan dibuka: /maba-form?token={token}")
+        return redirect("/prestasi-detail" if form_mode == "prestasi" else "/minat-bakat")
 
     @router.post("/minat/invite/toggle")
     async def minat_invite_toggle(req: Request):
@@ -562,7 +561,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             raise HTTPException(400, "Token tautan tidak ditemukan.")
         with connect() as c:
             ensure_topic_tables(c)
-            row = c.execute("SELECT token,is_active FROM topic3_invites WHERE token=?", (token,)).fetchone()
+            row = c.execute("SELECT token,is_active,COALESCE(form_mode,'minat') AS form_mode FROM topic3_invites WHERE token=?", (token,)).fetchone()
             if not row:
                 raise HTTPException(404, "Tautan undangan tidak ditemukan.")
             raw_state = f.get("is_active")
@@ -576,23 +575,27 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             c.execute("UPDATE topic3_invites SET is_active=? WHERE token=?", (next_state, token))
         flash(
             req,
-            "Tautan undangan dibuka (aktif) agar dapat diisi."
+            "Tautan formulir dibuka (aktif) agar dapat diisi."
             if next_state
-            else "Tautan undangan dimatikan (ditutup) sehingga tidak bisa diisi.",
+            else "Tautan formulir dimatikan (ditutup) sehingga tidak bisa diisi.",
         )
-        return redirect("/minat-bakat")
+        return redirect("/prestasi-detail" if row["form_mode"] == "prestasi" else "/minat-bakat")
 
     @router.post("/minat/invite/close-all")
     async def minat_invite_close_all(req: Request):
         u = user(req)
         if not u or u["role"] not in ("admin","kajur"):
             raise HTTPException(403)
-        await form(req)
+        f = await form(req)
+        mode = str(f.get("form_mode", "")).strip()
         with connect() as c:
             ensure_topic_tables(c)
-            c.execute("UPDATE topic3_invites SET is_active=0")
-        flash(req, "Semua tautan undangan pengisian minat telah dimatikan (ditutup).")
-        return redirect("/minat-bakat")
+            if mode in ("minat", "prestasi"):
+                c.execute("UPDATE topic3_invites SET is_active=0 WHERE COALESCE(form_mode,'minat')=?", (mode,))
+            else:
+                c.execute("UPDATE topic3_invites SET is_active=0")
+        flash(req, "Semua tautan formulir prestasi dimatikan (ditutup)." if mode == "prestasi" else "Semua tautan pengisian minat telah dimatikan (ditutup).")
+        return redirect("/prestasi-detail" if mode == "prestasi" else "/minat-bakat")
 
     @router.post("/minat/import-csv")
     async def minat_import_csv(req: Request):

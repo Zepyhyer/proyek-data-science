@@ -178,13 +178,21 @@ def ensure_topic_tables(c) -> None:
             created_by TEXT NOT NULL,
             is_active INTEGER DEFAULT 1,
             created_at TEXT NOT NULL,
-            form_mode TEXT DEFAULT 'minat_prestasi'
+            form_mode TEXT DEFAULT 'minat'
         );
         """
     )
     cols = {r["name"] for r in c.execute("PRAGMA table_info(topic3_invites)").fetchall()}
     if "form_mode" not in cols:
-        c.execute("ALTER TABLE topic3_invites ADD COLUMN form_mode TEXT DEFAULT 'minat_prestasi'")
+        c.execute("ALTER TABLE topic3_invites ADD COLUMN form_mode TEXT DEFAULT 'minat'")
+    c.execute("UPDATE topic3_invites SET form_mode='minat' WHERE form_mode IS NULL OR form_mode='' OR form_mode='minat_prestasi'")
+    if c.execute("SELECT 1 FROM topic3_invites WHERE token='ti-uho-minat-2026'").fetchone() and c.execute("SELECT COUNT(*) FROM topic3_invites WHERE form_mode='prestasi'").fetchone()[0] == 0:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        c.execute(
+            """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+            VALUES (?,?,?,?,?,?,?)""",
+            ("ti-uho-prestasi-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+        )
     # Seed only once, through the central application migration.
 
 
@@ -316,9 +324,14 @@ def _seed_preview_topic3(c) -> None:
             )
 
     c.execute(
-        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at)
-        VALUES (?,?,?,?,?,?)""",
-        ("ti-uho-minat-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now),
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-minat-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now, "minat"),
+    )
+    c.execute(
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-prestasi-2026", "Semua Mahasiswa TI (Aktif & Maba)", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
     )
 
 
@@ -624,7 +637,9 @@ def build_topic3_kajur_context(c, query_params) -> dict:
 
     invites = [
         dict(x)
-        for x in c.execute("SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat_prestasi') AS form_mode FROM topic3_invites ORDER BY is_active DESC, created_at DESC LIMIT 8").fetchall()
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'minat' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
     ]
     prestasi_pending = c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
     prestasi_total = c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0]
@@ -695,6 +710,13 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
             continue
         filtered.append(r)
 
+    invites = [
+        dict(x)
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'prestasi' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
+    ]
+
     return {
         "total": len(all_rows),
         "menunggu": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Menunggu")),
@@ -702,6 +724,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         "ditolak": sum(1 for r in all_rows if r["status_verifikasi"] == "Ditolak"),
         "years": sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True),
         "rows": filtered,
+        "invites": invites,
     }
 
 

@@ -1,8 +1,8 @@
 import React from 'react';
 
-const MODE_LABELS={minat_prestasi:'Minat & Prestasi',minat:'Minat Saja',prestasi:'Prestasi Saja'};
+const MODE_LABELS={minat:'Khusus Minat',prestasi:'Khusus Prestasi'};
 
-class InviteBox extends React.Component{
+export class InviteBox extends React.Component{
  constructor(props){super(props);this.state={copied:''};this._timer=null;}
  componentWillUnmount(){if(this._timer)clearTimeout(this._timer);}
  copy=(txt,tok)=>{
@@ -11,16 +11,20 @@ class InviteBox extends React.Component{
   if(navigator.clipboard?.writeText){navigator.clipboard.writeText(txt).then(done,fallback);}else{fallback();}
  }
  render(){
-  const {app,d,invites=[],ui}=this.props;const {Card,Select,Form}=ui;
+  const {app,d,invites=[],mode='minat',ui}=this.props;const {Card,Select,Form}=ui;
+  const isPres=mode==='prestasi';
   const active=invites[0];const activeCount=invites.filter(x=>Number(x.is_active)===1).length;
   const isOpen=Boolean(active&&Number(active.is_active)===1);
   const full=active?location.origin+'/maba-form?token='+active.token:'';
-  return <Card title="Tautan Pengisian Minat &amp; Prestasi" sub="Atur pembukaan dan penutupan formulir. Mahasiswa dapat langsung membuka link dan mengisi tanpa login.">
+  const cardTitle=isPres?'Tautan Pelaporan Prestasi':'Tautan Pengisian Minat & Bakat';
+  const cardSub=isPres?'Atur pembukaan dan penutupan formulir laporan prestasi. Mahasiswa tanpa login dapat langsung lapor (otomatis Menunggu Verifikasi Kajur).':'Atur pembukaan dan penutupan formulir minat. Mahasiswa dapat langsung membuka link dan mengisi tanpa login.';
+  const defLabel=isPres?'Formulir Lapor Prestasi TI UHO':'Formulir Minat & Bakat TI UHO';
+  return <Card title={cardTitle} sub={cardSub}>
    <div className="v71-invite-box">
     <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8}}>
      <div className="inline-form" style={{gap:6}}>
       <span className={'pill '+(isOpen?'success':'danger')}>{active?(isOpen?'Dibuka':'Ditutup'):'Belum Ada Tautan'}</span>
-      {active&&<span className="pill neutral">{MODE_LABELS[active.form_mode||'minat_prestasi']||'Minat & Prestasi'}</span>}
+      <span className="pill neutral">{MODE_LABELS[mode]}</span>
      </div>
      <small>{activeCount} dari {invites.length} tautan aktif</small>
     </div>
@@ -36,15 +40,15 @@ class InviteBox extends React.Component{
      <summary className="btn soft small">Kelola Tautan &amp; Buat Baru ({invites.length})</summary>
      <div style={{display:'grid',gap:10,marginTop:10}}>
       <Form app={app} d={d} action="/minat/invite" cls="filterbar" style={{margin:0}}>
+       <input type="hidden" name="form_mode" value={mode}/>
        <Select name="target_scope" options={['Semua Mahasiswa TI','Mahasiswa Aktif 2023–2025','Mahasiswa Baru 2026','Mahasiswa Baru 2027']} value={active?.target_scope||'Semua Mahasiswa TI'}/>
-       <Select name="form_mode" options={[['minat_prestasi','Minat & Prestasi'],['minat','Minat Saja'],['prestasi','Prestasi Saja']]} value={active?.form_mode||'minat_prestasi'}/>
-       <input name="label" defaultValue="Formulir Minat & Prestasi TI UHO" placeholder="Label tautan" style={{flex:1,minWidth:150}}/>
+       <input name="label" defaultValue={defLabel} placeholder="Label tautan" style={{flex:1,minWidth:150}}/>
        <button className="btn primary small">Buat Baru</button>
       </Form>
-      {activeCount>0&&<Form app={app} d={d} action="/minat/invite/close-all" style={{margin:0}}><button className="btn soft small">Matikan Semua Tautan</button></Form>}
+      {activeCount>0&&<Form app={app} d={d} action="/minat/invite/close-all" style={{margin:0}}><input type="hidden" name="form_mode" value={mode}/><button className="btn soft small">Matikan Semua Tautan</button></Form>}
       {invites.length>0&&invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+'/maba-form?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
        <span className={'pill '+(on?'success':'danger')} style={{fontSize:11}}>{on?'Dibuka':'Ditutup'}</span>
-       <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · {MODE_LABELS[inv.form_mode||'minat_prestasi']||'Minat & Prestasi'} · <code>?token={inv.token}</code></small></div>
+       <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · <code>?token={inv.token}</code></small></div>
        <div className="v71-invite-actions">
         {on&&<button type="button" className={'btn small '+(this.state.copied===inv.token?'primary':'soft')} onClick={()=>this.copy(link,inv.token)}>{this.state.copied===inv.token?'Tersalin ✓':'Salin'}</button>}
         <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={inv.token}/><input type="hidden" name="is_active" value={on?'0':'1'}/><button className={'btn small '+(on?'soft':'primary')}>{on?'Matikan':'Buka'}</button></Form>
@@ -224,9 +228,7 @@ export class Topic3StudentMinat extends React.Component{
 export class MabaFormPage extends React.Component{
  constructor(props){
   super(props);
-  const d=props.d||{};const inv=d.invite||{};const mode=inv.form_mode||'minat_prestasi';
-  const initTab=mode==='prestasi'||d.maba_prestasi_result||d.query?.tab==='prestasi'?'prestasi':'minat';
-  this.state={copied:false,tab:initTab,jenjang:'Saat Kuliah'};
+  this.state={copied:false,jenjang:'Saat Kuliah'};
  }
  render(){
   const {app,d,ui}=this.props;const {Card,Form,Select,Icon,Brand,fmt}=ui;
@@ -241,8 +243,7 @@ export class MabaFormPage extends React.Component{
   }
   const link=location.origin+'/maba-form?token='+inv.token;
   const res=d.maba_result;const pres=d.maba_prestasi_result;
-  const mode=inv.form_mode||'minat_prestasi';
-  const activeTab=mode==='minat'?'minat':mode==='prestasi'?'prestasi':this.state.tab;
+  const mode=inv.form_mode==='prestasi'?'prestasi':'minat';
   const isStaff=Boolean(d.u&&['admin','kajur','dosen'].includes(d.u.role));
   const defCohort=String(inv.target_scope||'').includes('2027')?2027:2026;
   const isSma=this.state.jenjang==='Saat SMA';
@@ -251,17 +252,13 @@ export class MabaFormPage extends React.Component{
    {d.invite_notice&&<div className="v71-guide-strip"><span>{d.invite_notice}</span></div>}
    {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
    {isStaff&&<div className="v71-invite-box" style={{marginBottom:14}}>
-    <div><span className="pill success">Tautan Aktif (Tanpa Login · {MODE_LABELS[mode]||'Minat & Prestasi'})</span> <small style={{marginLeft:8}}>Bagikan link di bawah ke mahasiswa; formulir ini terbuka langsung tanpa login.</small></div>
+    <div><span className="pill success">Tautan Aktif (Tanpa Login · {MODE_LABELS[mode]})</span> <small style={{marginLeft:8}}>Bagikan link di bawah ke mahasiswa; formulir ini terbuka langsung tanpa login.</small></div>
     <div className="v71-invite-row">
      <code>{link}</code>
      <button type="button" className="btn soft small" onClick={()=>{navigator.clipboard?.writeText(link).catch(()=>{});this.setState({copied:true});setTimeout(()=>this.setState({copied:false}),2000)}}>{this.state.copied?'Tersalin!':'Salin Link'}</button>
     </div>
    </div>}
-   {mode==='minat_prestasi'&&<div className="v6-tabs" style={{marginBottom:14}}>
-    <button type="button" className={'btn '+(activeTab==='minat'?'primary':'soft')} onClick={()=>this.setState({tab:'minat'})}>1. Isi Minat &amp; Bakat</button>
-    <button type="button" className={'btn '+(activeTab==='prestasi'?'primary':'soft')} onClick={()=>this.setState({tab:'prestasi'})}>2. Lapor Prestasi</button>
-   </div>}
-   {activeTab==='minat'&&<>
+   {mode==='minat'&&<>
     {res&&<Card title={'Hasil Pemetaan Minat · '+res.nama_mahasiswa} sub={res.nim+' · Angkatan '+res.angkatan+' · Fokus utama: '+res.kategori_utama}>
      <div className="v71-chip-list" style={{marginBottom:10}}>{(res.top_keywords||[]).map(k=><span className="v71-chip" key={k}>#{k}</span>)}</div>
      <RecBox recs={res.recommendations} fmt={fmt}/>
@@ -284,7 +281,7 @@ export class MabaFormPage extends React.Component{
      </div>
     </form>
    </>}
-   {activeTab==='prestasi'&&<>
+   {mode==='prestasi'&&<>
     {pres&&<Card title={'Laporan Prestasi Terkirim · '+pres.nama_mahasiswa} sub={pres.nim+' · Angkatan '+pres.angkatan}>
      <p><b>{pres.nama_kegiatan}</b> — {pres.prestasi_diraih} ({pres.tingkat})</p>
      <span className="pill pending">{pres.status_verifikasi}</span>
@@ -321,8 +318,8 @@ export class MabaFormPage extends React.Component{
    </>}
   </div>;
   if(isStaff){
-   return <Card title={inv.label||'Pratinjau Formulir Undangan'} sub={'Target: '+inv.target_scope+' · Mode: '+(MODE_LABELS[mode]||'Minat & Prestasi')}>{formContent}</Card>;
+   return <Card title={inv.label||'Pratinjau Formulir Undangan'} sub={'Target: '+inv.target_scope+' · '+MODE_LABELS[mode]}>{formContent}</Card>;
   }
-  return <main className="login-shell"><section className="v71-maba-card"><div className="v71-maba-head"><div><Brand/><p>{inv.label||'Formulir Minat & Prestasi Mahasiswa'} · {inv.target_scope}</p></div><a href="/" className="btn soft small">Login Portal →</a></div>{formContent}</section></main>;
+  return <main className="login-shell"><section className="v71-maba-card"><div className="v71-maba-head"><div><Brand/><p>{inv.label||(mode==='prestasi'?'Formulir Lapor Prestasi TI UHO':'Formulir Minat & Bakat TI UHO')} · {inv.target_scope}</p></div><a href="/" className="btn soft small">Login Portal →</a></div>{formContent}</section></main>;
  }
 }

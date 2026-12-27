@@ -1,4 +1,5 @@
 import React from 'react';
+import { InviteBox } from './MinatPortalView';
 
 const CAPAIAN_OPTS=['Juara 1','Juara 2','Juara 3','Juara Harapan','Juara Favorit','Finalis'];
 
@@ -46,6 +47,7 @@ export class Topic3KajurPrestasi extends React.Component{
     <Stat name="Terverifikasi" v={tp.terverifikasi} icon="check" color="green"/>
     <Stat name="Ditolak" v={tp.ditolak} icon="alert" color="red"/>
    </div>
+   <InviteBox app={app} d={d} invites={tp.invites||[]} mode="prestasi" ui={ui}/>
    <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti, kelola data, atau impor CSV prestasi. Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui estimasi lama studi." action={<div className="inline-form"><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Template</a><a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a><button type="button" className="btn primary small" onClick={()=>this.openModal({creating:true,editing:null,createJenjang:'Saat Kuliah'})}>+ Tambah Prestasi</button></div>}>
     <details className="v75-details" style={{marginBottom:12}}>
      <summary className="btn soft small"><Icon name="download"/> Import CSV</summary>

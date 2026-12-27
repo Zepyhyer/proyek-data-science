@@ -252,9 +252,9 @@ export function Info({ children, label = 'Penjelasan' }) {
   );
 }
 
-export function Table({ head, rows }) {
+export function Table({ head, rows, cls = '' }) {
   return (
-    <div className="table-scroll v71-table" tabIndex="0" role="region" aria-label="Tabel data, geser jika diperlukan">
+    <div className={'table-scroll v71-table' + (cls ? ' ' + cls : '')} tabIndex="0" role="region" aria-label="Tabel data, geser jika diperlukan">
       <table>
         <thead>
           <tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr>

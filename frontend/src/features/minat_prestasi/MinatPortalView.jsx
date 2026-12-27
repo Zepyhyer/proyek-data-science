@@ -3,8 +3,13 @@ import React from 'react';
 const MODE_LABELS={minat_prestasi:'Minat & Prestasi',minat:'Minat Saja',prestasi:'Prestasi Saja'};
 
 class InviteBox extends React.Component{
- constructor(props){super(props);this.state={copied:''};}
- copy=(txt,tok)=>{navigator.clipboard?.writeText(txt).catch(()=>{});this.setState({copied:tok});setTimeout(()=>this.setState({copied:''}),2000);}
+ constructor(props){super(props);this.state={copied:''};this._timer=null;}
+ componentWillUnmount(){if(this._timer)clearTimeout(this._timer);}
+ copy=(txt,tok)=>{
+  const done=()=>{if(this._timer)clearTimeout(this._timer);this.setState({copied:tok});this._timer=setTimeout(()=>this.setState({copied:''}),2500);};
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;opacity:0;pointer-events:none';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch{}document.body.removeChild(ta);done();};
+  if(navigator.clipboard?.writeText){navigator.clipboard.writeText(txt).then(done,fallback);}else{fallback();}
+ }
  render(){
   const {app,d,invites=[],ui}=this.props;const {Card,Select,Form}=ui;
   const active=invites[0];const activeCount=invites.filter(x=>Number(x.is_active)===1).length;
@@ -21,9 +26,11 @@ class InviteBox extends React.Component{
     </div>
     {active&&<div className="v71-invite-row">
      <code style={isOpen?undefined:{opacity:.55,textDecoration:'line-through'}}>{full}</code>
-     <button type="button" className="btn soft small" onClick={()=>this.copy(full,active.token)}>{this.state.copied===active.token?'Tersalin!':'Salin Link'}</button>
-     <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={active.token}/><input type="hidden" name="is_active" value={isOpen?'0':'1'}/><button className={'btn small '+(isOpen?'soft':'primary')}>{isOpen?'Matikan':'Buka'}</button></Form>
-     {isOpen&&<a className="btn soft small" href={'/maba-form?token='+active.token}>Buka Form</a>}
+     <div className="v71-invite-actions">
+      <button type="button" className={'btn small '+(this.state.copied===active.token?'primary':'soft')} onClick={()=>this.copy(full,active.token)}>{this.state.copied===active.token?'Tersalin ✓':'Salin Link'}</button>
+      <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={active.token}/><input type="hidden" name="is_active" value={isOpen?'0':'1'}/><button className={'btn small '+(isOpen?'soft':'primary')}>{isOpen?'Matikan':'Buka'}</button></Form>
+      {isOpen&&<a className="btn soft small" href={'/maba-form?token='+active.token}>Buka Form</a>}
+     </div>
     </div>}
     <details className="v75-details">
      <summary className="btn soft small">Kelola Tautan &amp; Buat Baru ({invites.length})</summary>
@@ -38,8 +45,10 @@ class InviteBox extends React.Component{
       {invites.length>0&&invites.map(inv=>{const on=Number(inv.is_active)===1;const link=location.origin+'/maba-form?token='+inv.token;return <div key={inv.token} className="v71-invite-row" style={{padding:'6px 10px'}}>
        <span className={'pill '+(on?'success':'danger')} style={{fontSize:11}}>{on?'Dibuka':'Ditutup'}</span>
        <div style={{flex:1,minWidth:160}}><b style={{fontSize:12,display:'block'}}>{inv.label}</b><small>{inv.target_scope} · {MODE_LABELS[inv.form_mode||'minat_prestasi']||'Minat & Prestasi'} · <code>?token={inv.token}</code></small></div>
-       {on&&<button type="button" className="btn soft small" onClick={()=>this.copy(link,inv.token)}>{this.state.copied===inv.token?'Tersalin!':'Salin'}</button>}
-       <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={inv.token}/><input type="hidden" name="is_active" value={on?'0':'1'}/><button className={'btn small '+(on?'soft':'primary')}>{on?'Matikan':'Buka'}</button></Form>
+       <div className="v71-invite-actions">
+        {on&&<button type="button" className={'btn small '+(this.state.copied===inv.token?'primary':'soft')} onClick={()=>this.copy(link,inv.token)}>{this.state.copied===inv.token?'Tersalin ✓':'Salin'}</button>}
+        <Form app={app} d={d} action="/minat/invite/toggle" style={{margin:0}}><input type="hidden" name="token" value={inv.token}/><input type="hidden" name="is_active" value={on?'0':'1'}/><button className={'btn small '+(on?'soft':'primary')}>{on?'Matikan':'Buka'}</button></Form>
+       </div>
       </div>})}
      </div>
     </details>
@@ -59,6 +68,11 @@ function RecBox({rec,recs,fmt}){
 
 export class Topic3KajurMinat extends React.Component{
  constructor(props){super(props);this.state={detail:null,editing:null,creating:false};}
+ onKey=e=>{if(e.key==='Escape'&&(this.state.detail||this.state.creating||this.state.editing))this.closeModals();}
+ componentDidMount(){window.addEventListener('keydown',this.onKey);}
+ componentWillUnmount(){window.removeEventListener('keydown',this.onKey);}
+ closeModals=()=>{this.props.app?.setState?.({error:'',actionError:''});this.setState({detail:null,creating:false,editing:null});}
+ openForm=st=>{this.props.app?.setState?.({error:'',actionError:''});this.setState(st);}
  componentDidUpdate(prev){if(prev.d!==this.props.d&&(this.state.editing||this.state.creating))this.setState({editing:null,creating:false});}
  render(){
   const {app,d,ui}=this.props;const {Card,Stat,Table,Select,Form,Paging,Icon,fmt,url}=ui;
@@ -82,7 +96,7 @@ export class Topic3KajurMinat extends React.Component{
      </Form>
     </Card>
    </div>
-   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={<div className="inline-form">{hasFilter&&<a className="btn soft small" href="/minat-bakat">Reset Filter</a>}<button type="button" className="btn primary small" onClick={()=>this.setState({creating:true})}>+ Tambah Data</button></div>}>
+   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={<div className="inline-form">{hasFilter&&<a className="btn soft small" href="/minat-bakat">Reset Filter</a>}<button type="button" className="btn primary small" onClick={()=>this.openForm({creating:true,editing:null})}>+ Tambah Data</button></div>}>
     <Form app={app} d={d} action="/minat-bakat" method="get" cls="v8-filter-toolbar">
      <div className="v71-filters" style={{margin:0}}>
       <label className="v71-search-field"><span>Cari nama, NIM, atau minat</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Cari nama, NIM, atau minat..."/></div></label>
@@ -105,8 +119,8 @@ export class Topic3KajurMinat extends React.Component{
      r.recommendations?.length?<div style={{maxWidth:260,display:'grid',gap:4}}>{r.recommendations.slice(0,2).map((x,idx)=><div key={x.name+idx}><span className={'pill '+(idx===0?'success':'pending')} style={{fontSize:11}}>{fmt(x.score,0)}% · {x.kind}</span><small style={{marginTop:2}}>{x.name}</small></div>)}</div>:(r.minat||r.keyword_minat?<span className="pill neutral">Kata kunci belum spesifik</span>:<span className="pill pending">Belum Mengisi</span>),
      <div style={{maxWidth:170}}><span>{r.prestasi_sma||'—'}</span></div>,
      <div className="v71-aksi-col">
-      <button type="button" className="btn primary small" onClick={()=>this.setState({detail:r})}>Detail</button>
-      <button type="button" className="btn soft small" onClick={()=>this.setState({editing:r})}>Edit</button>
+      <button type="button" className="btn primary small" onClick={()=>this.openForm({detail:r})}>Detail</button>
+      <button type="button" className="btn soft small" onClick={()=>this.openForm({editing:r,creating:false})}>Edit</button>
       {Boolean(r.minat||r.keyword_minat)&&<Form app={app} d={d} action="/minat/admin/delete" confirm={'Hapus data minat untuk '+r.nama+' ('+r.nim+')?'} style={{margin:0}}><input type="hidden" name="nim" value={r.nim}/><button className="btn soft small">Hapus</button></Form>}
       <a className="btn soft small" href={'/detail/'+r.nim}>Akademik</a>
      </div>
@@ -121,9 +135,9 @@ export class Topic3KajurMinat extends React.Component{
      <div className="v71-bar-list">{popRecs.map(c=><a key={c.name} href={url('/minat-bakat',{...q,rec:q.rec===c.name?'':c.name,p:1})} className={'v71-bar-btn '+(q.rec===c.name?'active':'')}><div className="v71-bar-head"><span><span className="pill pending" style={{marginRight:6,fontSize:10}}>{c.kind}</span>{c.name}</span><b>{c.count} mhs</b></div><div className="progress" style={{margin:0}}><i style={{width:Math.round((c.count/maxRec)*100)+'%'}}/></div></a>)}</div>
     </Card>
    </div>
-   {sel&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.setState({detail:null})}}>
+   {sel&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModals()}}>
     <div className="v71-modal">
-     <div className="card-heading" style={{marginBottom:0}}><div><small>{sel.nim} · Angkatan {sel.angkatan}</small><h3>{sel.nama}</h3></div><button type="button" className="btn soft small" onClick={()=>this.setState({detail:null})}>Tutup ✕</button></div>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>{sel.nim} · Angkatan {sel.angkatan}</small><h3>{sel.nama}</h3></div><button type="button" className="btn soft small" onClick={this.closeModals}>Tutup ✕</button></div>
      <div className="v71-form-grid">
       <div><small>Dosen PA</small><b>{sel.advisor}</b></div>
       <div><small>Sumber Data</small><b>{sel.sumber_input}</b></div>
@@ -132,12 +146,13 @@ export class Topic3KajurMinat extends React.Component{
       {sel.top_keywords?.length>0&&<div className="span-2"><small>Kata Kunci Minat</small><div className="v71-chip-list">{sel.top_keywords.map(k=><span className="v71-chip" key={k}>#{k}</span>)}</div></div>}
      </div>
      <RecBox rec={sel.rekomendasi} recs={sel.recommendations} fmt={fmt}/>
-     <div className="inline-form"><a className="btn primary small" href={'/detail/'+sel.nim}>Buka Profil Akademik Lengkap →</a><button type="button" className="btn soft small" onClick={()=>this.setState({detail:null})}>Tutup</button></div>
+     <div className="inline-form"><a className="btn primary small" href={'/detail/'+sel.nim}>Buka Profil Akademik Lengkap →</a><button type="button" className="btn soft small" onClick={this.closeModals}>Tutup</button></div>
     </div>
    </div>}
-   {(this.state.creating||ed)&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.setState({creating:false,editing:null})}}>
+   {(this.state.creating||ed)&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModals()}}>
     <div className="v71-modal" key={ed?ed.nim:'create-minat'}>
-     <div className="card-heading" style={{marginBottom:0}}><div><small>{ed?'Edit Minat Mahasiswa':'Tambah Data Minat Mahasiswa'}</small><h3>{ed?ed.nama+' ('+ed.nim+')':'Input Minat & Bakat Baru'}</h3></div><button type="button" className="btn soft small" onClick={()=>this.setState({creating:false,editing:null})}>Tutup ✕</button></div>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>{ed?'Edit Minat Mahasiswa':'Tambah Data Minat Mahasiswa'}</small><h3>{ed?ed.nama+' ('+ed.nim+')':'Input Minat & Bakat Baru'}</h3></div><button type="button" className="btn soft small" onClick={this.closeModals}>Tutup ✕</button></div>
+     {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
      <Form app={app} d={d} action="/minat/admin/save" cls="form-stack">
       <input type="hidden" name="mode" value={ed?'edit':'create'}/>
       {ed&&<input type="hidden" name="orig_nim" value={ed.nim}/>}
@@ -149,7 +164,7 @@ export class Topic3KajurMinat extends React.Component{
       </div>
       <label>Minat, Bakat &amp; Hobi<textarea name="minat" required rows="3" maxLength={3000} defaultValue={ed?.minat||ed?.keyword_minat||''} placeholder="Tuliskan minat, bidang keahlian, hobi, atau organisasi..."/></label>
       <label>Prestasi Saat SMA (opsional)<input name="prestasi_sma" maxLength={2000} defaultValue={ed?.prestasi_sma||''} placeholder="Kosongkan jika tidak ada"/></label>
-      <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Data Minat'}</button><button type="button" className="btn soft" onClick={()=>this.setState({creating:false,editing:null})}>Batal</button></div>
+      <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Data Minat'}</button><button type="button" className="btn soft" onClick={this.closeModals}>Batal</button></div>
      </Form>
     </div>
    </div>}

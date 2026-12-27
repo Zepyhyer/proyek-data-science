@@ -30,6 +30,11 @@ function AdminPrestasiFields({Select,row,jenjang,onJenjangChange,role}){
 
 export class Topic3KajurPrestasi extends React.Component{
  constructor(props){super(props);this.state={creating:false,editing:null,createJenjang:'Saat Kuliah',editJenjang:'Saat Kuliah'};}
+ onKey=e=>{if(e.key==='Escape'&&(this.state.creating||this.state.editing))this.closeModal();}
+ componentDidMount(){window.addEventListener('keydown',this.onKey);}
+ componentWillUnmount(){window.removeEventListener('keydown',this.onKey);}
+ closeModal=()=>{this.props.app?.setState?.({error:'',actionError:''});this.setState({creating:false,editing:null});}
+ openModal=st=>{this.props.app?.setState?.({error:'',actionError:''});this.setState(st);}
  componentDidUpdate(prev){if(prev.d!==this.props.d&&(this.state.creating||this.state.editing))this.setState({creating:false,editing:null});}
  render(){
   const {app,d,ui}=this.props;const {Card,Stat,Table,Select,Form,Paging,Icon,url}=ui;
@@ -41,7 +46,7 @@ export class Topic3KajurPrestasi extends React.Component{
     <Stat name="Terverifikasi" v={tp.terverifikasi} icon="check" color="green"/>
     <Stat name="Ditolak" v={tp.ditolak} icon="alert" color="red"/>
    </div>
-   <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti, kelola data, atau impor CSV prestasi. Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui estimasi lama studi." action={<div className="inline-form"><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Template</a><a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a><button type="button" className="btn primary small" onClick={()=>this.setState({creating:true,createJenjang:'Saat Kuliah'})}>+ Tambah Prestasi</button></div>}>
+   <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti, kelola data, atau impor CSV prestasi. Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui estimasi lama studi." action={<div className="inline-form"><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Template</a><a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a><button type="button" className="btn primary small" onClick={()=>this.openModal({creating:true,editing:null,createJenjang:'Saat Kuliah'})}>+ Tambah Prestasi</button></div>}>
     <details className="v75-details" style={{marginBottom:12}}>
      <summary className="btn soft small"><Icon name="download"/> Import CSV</summary>
      <div style={{marginTop:10}}>
@@ -81,7 +86,7 @@ export class Topic3KajurPrestasi extends React.Component{
        <button className="btn primary small">Simpan</button>
       </Form>
       <div className="inline-form" style={{gap:6}}>
-       <button type="button" className="btn soft small" onClick={()=>this.setState({editing:r,editJenjang:r.jenjang_prestasi||'Saat Kuliah'})}>Edit</button>
+       <button type="button" className="btn soft small" onClick={()=>this.openModal({editing:r,creating:false,editJenjang:r.jenjang_prestasi||'Saat Kuliah'})}>Edit</button>
        <Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/admin-delete'} confirm={'Hapus data prestasi #'+r.id+' ('+r.nama_kegiatan+')?'} style={{margin:0}}><button className="btn soft small">Hapus</button></Form>
        <a className="btn soft small" href={'/detail/'+r.nim}>Profil</a>
       </div>
@@ -89,12 +94,13 @@ export class Topic3KajurPrestasi extends React.Component{
     ]})}/>
     <Paging d={{...d,pg:tp.pg,pages:tp.pages}}/>
    </Card>
-   {(this.state.creating||ed)&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.setState({creating:false,editing:null})}}>
+   {(this.state.creating||ed)&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModal()}}>
     <div className="v71-modal" key={ed?'ed-'+ed.id:'create-prestasi'}>
-     <div className="card-heading" style={{marginBottom:0}}><div><small>{ed?'Edit Data Prestasi #'+ed.id:'Tambah Laporan Prestasi'}</small><h3>{ed?ed.nama_kegiatan:'Input Data Prestasi Mahasiswa'}</h3></div><button type="button" className="btn soft small" onClick={()=>this.setState({creating:false,editing:null})}>Tutup ✕</button></div>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>{ed?'Edit Data Prestasi #'+ed.id:'Tambah Laporan Prestasi'}</small><h3>{ed?ed.nama_kegiatan:'Input Data Prestasi Mahasiswa'}</h3></div><button type="button" className="btn soft small" onClick={this.closeModal}>Tutup ✕</button></div>
+     {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
      <Form app={app} d={d} action={ed?'/prestasi-bukti/'+ed.id+'/admin-edit':'/prestasi-bukti/admin/create'} multipart={true} cls="form-stack">
       <AdminPrestasiFields Select={Select} row={ed} jenjang={ed?this.state.editJenjang:this.state.createJenjang} onJenjangChange={v=>this.setState(ed?{editJenjang:v}:{createJenjang:v})} role={d.u.role}/>
-      <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Prestasi'}</button><button type="button" className="btn soft" onClick={()=>this.setState({creating:false,editing:null})}>Batal</button></div>
+      <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Prestasi'}</button><button type="button" className="btn soft" onClick={this.closeModal}>Batal</button></div>
      </Form>
     </div>
    </div>}
@@ -143,9 +149,10 @@ export class Topic3StudentPrestasi extends React.Component{
      locked?<small>Terkunci (Terverifikasi)</small>:<div className="v71-aksi-col"><button type="button" className="btn soft small" onClick={()=>this.setState({editing:r,editJenjang:r.jenjang_prestasi||'Saat Kuliah'})}>Edit</button><Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/delete'} confirm="Hapus laporan prestasi ini?"><button className="btn soft small">Hapus</button></Form></div>
     ]})}/>
    </Card>
-   {ed&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.setState({editing:null})}}>
+   {ed&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget){app?.setState?.({error:'',actionError:''});this.setState({editing:null})}}}>
     <div className="v71-modal" key={ed.id}>
-     <div className="card-heading" style={{marginBottom:0}}><div><small>Edit Laporan #{ed.id}</small><h3>{ed.nama_kegiatan}</h3></div><button type="button" className="btn soft small" onClick={()=>this.setState({editing:null})}>Tutup ✕</button></div>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>Edit Laporan #{ed.id}</small><h3>{ed.nama_kegiatan}</h3></div><button type="button" className="btn soft small" onClick={()=>{app?.setState?.({error:'',actionError:''});this.setState({editing:null})}}>Tutup ✕</button></div>
+     {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
      <Form app={app} d={d} action={'/prestasi-bukti/'+ed.id+'/edit'} multipart={true} cls="form-stack">
       <div className="v71-form-grid">
        <label>No. HP / WhatsApp<input name="no_hp" required defaultValue={ed.no_hp||t3.minat?.no_hp||''}/></label>

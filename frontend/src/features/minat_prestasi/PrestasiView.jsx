@@ -41,13 +41,13 @@ export class Topic3KajurPrestasi extends React.Component{
     <Stat name="Terverifikasi" v={tp.terverifikasi} icon="check" color="green"/>
     <Stat name="Ditolak" v={tp.ditolak} icon="alert" color="red"/>
    </div>
-   <Card title="Verifikasi &amp; Kelola Laporan Prestasi" sub="Periksa berkas bukti atau impor CSV prestasi (IKU 3). Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui estimasi lama studi." action={<div className="inline-form"><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Template</a><a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a><button type="button" className="btn primary small" onClick={()=>this.setState({creating:true,createJenjang:'Saat Kuliah'})}>+ Tambah Prestasi</button></div>}>
+   <Card title="Verifikasi Laporan Prestasi" sub="Periksa berkas bukti, kelola data, atau impor CSV prestasi. Prestasi kuliah semester 1–4 yang terverifikasi otomatis memperbarui estimasi lama studi." action={<div className="inline-form"><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Template</a><a className="btn soft small" href={url('/prestasi-bukti/export',q)} download><Icon name="download"/> CSV Prestasi</a><button type="button" className="btn primary small" onClick={()=>this.setState({creating:true,createJenjang:'Saat Kuliah'})}>+ Tambah Prestasi</button></div>}>
     <details className="v75-details" style={{marginBottom:12}}>
-     <summary className="btn soft small"><Icon name="download"/> Impor Massal CSV Prestasi (IKU 3)</summary>
+     <summary className="btn soft small"><Icon name="download"/> Import CSV</summary>
      <div style={{marginTop:10}}>
       <Form app={app} d={d} action="/prestasi-bukti/import-csv" multipart={true} cls="filterbar">
        <input type="file" name="file" accept=".csv" required style={{flex:1}}/>
-       <button className="btn primary small"><Icon name="download"/> Upload CSV Prestasi</button>
+       <button className="btn primary small"><Icon name="download"/> Upload CSV</button>
       </Form>
       <small>Kolom wajib: <code>nim, nama_kegiatan, prestasi_diraih</code>. Kolom opsional: <code>nama_mahasiswa, angkatan, semester, jenjang_prestasi, jenis_prestasi, tingkat, tempat_pelaksanaan, waktu_kegiatan, nama_pembimbing, bukti_keikutsertaan, status_verifikasi</code>.</small>
      </div>

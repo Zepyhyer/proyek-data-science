@@ -68,7 +68,7 @@ def _infer_bidang_from_texts(texts: List[str]) -> Tuple[str, str]:
     if not blob.strip():
         return "Belum Terklasifikasi (Publikasi Belum Terdata)", "LAIN"
     rules = [
-        ("KCV", "Kecerdasan Komputasional & Visi Komputer", [
+        ("KCV", "Komputasi Cerdas dan Visualisasi", [
             "citra", "cnn", "yolo", "vision", "klasifikasi", "nlp", "sentimen",
             "machine learning", "deep learning", "stunting", "biometrik", "svm",
             "random forest", "decision tree", "fuzzy", "neural",
@@ -213,8 +213,10 @@ class DataRepository:
                 "deskripsi_tema", "kata_kunci", "periode_roadmap", "sumber_dokumen", "status_data",
             ])
 
-        # 2. TA + Hasil ML
-        ta_raw = safe_read_table(DATA_PATH / "Dataset_TA_Gabungan FIX.csv")
+        # 2. TA + Hasil ML (prioritaskan dataset_tugas_akhir_final.csv)
+        ta_raw = safe_read_table(DATA_PATH / "dataset_tugas_akhir_final.csv")
+        if ta_raw is None or ta_raw.empty:
+            ta_raw = safe_read_table(DATA_PATH / "Dataset_TA_Gabungan FIX.csv")
         hasil_ta_out = safe_read_table(OUTPUT_PATH / "hasil_ta.csv")
         if hasil_ta_out is None:
             hasil_ta_out = safe_read_table(OUTPUT_PATH / "riwayat_ta_hasil_analisis.csv")
@@ -293,6 +295,11 @@ class DataRepository:
                 nip = clean_nip(r.get("nip"))
                 vp = VERIFIED_PROFILES.get(key, {})
                 csv_sinta_id = _clean_str(r.get("sinta_id")) or vp.get("sinta_id")
+                raw_3yr = _clean_str(r.get("sinta_score_3yr"))
+                try:
+                    csv_3yr = int(float(raw_3yr)) if raw_3yr else vp.get("sinta_score_3yr")
+                except Exception:
+                    csv_3yr = vp.get("sinta_score_3yr")
                 csv_scholar_url = _clean_str(r.get("google_scholar_url"))
                 csv_sinta_url = _clean_str(r.get("sinta_url"))
                 dosen_map[key] = {
@@ -312,6 +319,7 @@ class DataRepository:
                     "tahun_menguji_max": None,
                     "jumlah_publikasi": 0,
                     "sinta_id": csv_sinta_id,
+                    "sinta_score_3yr": csv_3yr,
                     "google_scholar_url": build_scholar_search_url(nm, csv_scholar_url),
                     "sinta_url": build_sinta_search_url(nm, csv_sinta_id, csv_sinta_url),
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
@@ -341,6 +349,7 @@ class DataRepository:
                         "tahun_menguji_max": None,
                         "jumlah_publikasi": 0,
                         "sinta_id": vp.get("sinta_id"),
+                        "sinta_score_3yr": vp.get("sinta_score_3yr"),
                         "google_scholar_url": build_scholar_search_url(r["nama_dosen"]),
                         "sinta_url": build_sinta_search_url(r["nama_dosen"]),
                         "catatan_verifikasi": vp.get("catatan_verifikasi"),
@@ -484,6 +493,7 @@ class DataRepository:
                             "tahun_menguji_max": None,
                             "jumlah_publikasi": 0,
                             "sinta_id": vp.get("sinta_id"),
+                            "sinta_score_3yr": vp.get("sinta_score_3yr"),
                             "google_scholar_url": build_scholar_search_url(p_name),
                             "sinta_url": build_sinta_search_url(p_name),
                             "catatan_verifikasi": vp.get("catatan_verifikasi") or (
@@ -604,13 +614,22 @@ class DataRepository:
                             pass
 
             mentor_cnt = Counter()
+            ta_texts_by_key = defaultdict(list)
             known_keys = list(self.dosen_df["nama_key"].tolist())
             if not self.ta_df.empty:
                 for _, r in self.ta_df.iterrows():
+                    j_ta = str(r.get("judul_asli") or "")
                     for p in [r.get("pembimbing_1"), r.get("pembimbing_2")]:
                         if p:
                             rk = _resolve_fuzzy_key(normalize_lecturer_key(p), known_keys)
                             mentor_cnt[rk] += 1
+                            if j_ta:
+                                ta_texts_by_key[rk].append(j_ta)
+                    for p in [r.get("penguji_1"), r.get("penguji_2"), r.get("penguji_3")]:
+                        if p:
+                            rk = _resolve_fuzzy_key(normalize_lecturer_key(p), known_keys)
+                            if j_ta:
+                                ta_texts_by_key[rk].append(j_ta)
 
             for i in range(len(self.dosen_df)):
                 k = self.dosen_df.at[i, "nama_key"]
@@ -624,7 +643,10 @@ class DataRepository:
                     self.dosen_df.at[i, "tahun_menguji_min"] = int(min(yrs))
                     self.dosen_df.at[i, "tahun_menguji_max"] = int(max(yrs))
                 if not self.dosen_df.at[i, "bidang_keilmuan"]:
-                    bid, kk = _infer_bidang_from_texts(pub_texts_by_key[k] + teach_texts_by_key[k])
+                    src_texts = pub_texts_by_key[k] + teach_texts_by_key[k]
+                    if not src_texts:
+                        src_texts = ta_texts_by_key[k]
+                    bid, kk = _infer_bidang_from_texts(src_texts)
                     self.dosen_df.at[i, "bidang_keilmuan"] = bid
                     if not self.dosen_df.at[i, "kode_kk"] or self.dosen_df.at[i, "kode_kk"] == "EXT":
                         self.dosen_df.at[i, "kode_kk"] = kk if self.dosen_df.at[i, "is_internal"] else "EXT"
@@ -773,8 +795,47 @@ class DataRepository:
                 })
             topik_naik = max(1, len(topics) // 3)
 
+        # Urutkan klaster topik secara numerik dari T1, T2, ..., T14
+        def _kode_sort_key(item: Dict[str, Any]):
+            m = re.search(r"(\d+)", str(item.get("kode_topik") or ""))
+            return (0, int(m.group(1))) if m else (1, str(item.get("kode_topik") or ""))
+        topics.sort(key=_kode_sort_key)
+
         peluang_list = self.peluang_df.to_dict(orient="records") if not self.peluang_df.empty else []
-        n_peluang_kosong = sum(1 for p in peluang_list if p.get("jumlah_ta", 0) == 0)
+        peluang_kosong_list = [
+            {
+                "id_tema": p.get("id_tema"),
+                "kode_kk": p.get("kode_kk"),
+                "tema_prioritas": p.get("tema_prioritas"),
+                "jumlah_publikasi": int(p.get("jumlah_publikasi") or 0),
+                "status_peluang": p.get("status_peluang"),
+            }
+            for p in peluang_list
+            if p.get("jumlah_ta", 0) == 0
+        ]
+        n_peluang_kosong = len(peluang_kosong_list)
+
+        # Daftar TA yang sementara dibuat / belum lulus (status bukan Selesai / Wisuda / Lulus / Ditolak)
+        ta_belum_lulus_list = []
+        if not ta_sub.empty:
+            for _, r in ta_sub.iterrows():
+                st_raw = _clean_str(r.get("status_ta")) or ""
+                st_low = st_raw.lower()
+                if st_low and st_low not in {"selesai", "wisuda", "wisuda/ta", "lulus", "ditolak"}:
+                    ta_belum_lulus_list.append({
+                        "id_ta": r.get("id_ta"),
+                        "nim": _clean_str(r.get("nim")),
+                        "nama_mahasiswa": _clean_str(r.get("nama_mahasiswa")),
+                        "judul": r.get("judul_asli"),
+                        "status_ta": st_raw,
+                        "pembimbing": _clean_str(r.get("pembimbing_raw")),
+                        "tahun_angkatan": int(r["tahun_angkatan"]) if pd.notna(r.get("tahun_angkatan")) else None,
+                    })
+
+        topik_jenuh_list = [
+            t for t in topics
+            if any(w in str(t.get("status_tren") or "").lower() for w in ["jenuh", "turun"])
+        ]
 
         total_dosen_terdata = int(self.dosen_df["nip"].notna().sum()) if not self.dosen_df.empty else 0
         total_penguji = int(self.dosen_df["is_penguji"].sum()) if not self.dosen_df.empty else 0
@@ -819,6 +880,7 @@ class DataRepository:
         return {
             "kpi": {
                 "total_ta": len(ta_sub),
+                "ta_belum_lulus": len(ta_belum_lulus_list),
                 "topik_naik": topik_naik,
                 "topik_jenuh": topik_jenuh,
                 "peluang_riset": n_peluang_kosong,
@@ -842,6 +904,9 @@ class DataRepository:
             "trend_series": trend_series,
             "angkatan_series": angkatan_series,
             "topics": topics,
+            "ta_belum_lulus_list": ta_belum_lulus_list,
+            "topik_jenuh_list": topik_jenuh_list,
+            "peluang_list": peluang_kosong_list,
             "scatter_points": scatter_points[:400],
             "evaluasi_model": self.evaluasi_df.to_dict(orient="records") if not self.evaluasi_df.empty else [],
         }
@@ -929,6 +994,11 @@ class DataRepository:
             y_max = int(r["tahun_menguji_max"]) if pd.notna(r.get("tahun_menguji_max")) else None
             rentang = f"{y_min}-{y_max}" if (y_min and y_max and y_min != y_max) else (str(y_min) if y_min else "Belum tercatat")
             s_id = _clean_str(r.get("sinta_id"))
+            raw_3yr = r.get("sinta_score_3yr")
+            try:
+                s_3yr = int(float(raw_3yr)) if raw_3yr is not None and pd.notna(raw_3yr) and str(raw_3yr).strip() else None
+            except Exception:
+                s_3yr = None
             scholar_u = sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"])
             sinta_u = sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], s_id)
             items.append({
@@ -947,6 +1017,7 @@ class DataRepository:
                 "rentang_tahun_menguji": rentang,
                 "jumlah_publikasi": int(r.get("jumlah_publikasi") or 0),
                 "sinta_id": s_id,
+                "sinta_score_3yr": s_3yr,
                 "google_scholar_url": scholar_u,
                 "sinta_url": sinta_u,
                 "catatan_verifikasi": _clean_str(r.get("catatan_verifikasi")),

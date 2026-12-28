@@ -326,6 +326,7 @@ class SimilarityService:
 
         return {
             "judul_input": judul,
+            "total_arsip_ta": int(len(self.repo.ta_df)) if not self.repo.ta_df.empty else 0,
             "metode_aktif": self.mode_label,
             "ambang_utama": round(self.ambang_utama * 100, 1),
             "ambang_domain": round(self.ambang_domain * 100, 1),

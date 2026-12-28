@@ -1,0 +1,15 @@
+topik,total,proporsi_lama_%,proporsi_baru_%,selisih_poin,p_value,status,catatan
+"T6: iot, monitoring, transport, message",27,25.3,7.7,-17.6,0.026,Turun,
+"T3: svm, akademik, manajemen, priority",20,13.9,17.9,4.0,0.593,Stabil,"cenderung naik, belum signifikan"
+"T4: gis, kmeans, knn, pemetaan",15,8.9,17.9,9.1,0.224,Stabil,"cenderung naik, belum signifikan"
+"T10: retrieval, augmented, chatbot, asisten",14,6.3,7.7,1.4,1.0,Stabil,"cenderung naik, belum signifikan"
+"T11: randomforest, sawit, hutan, kelapa",14,5.1,15.4,10.3,0.08,Stabil,"cenderung naik, belum signifikan"
+"T8: colony, pengangkutan, jalan, rute",12,11.4,5.1,-6.3,0.334,Stabil,"cenderung turun, belum signifikan"
+"T12: tesseract, ocr, kendaraan, character",9,6.3,7.7,1.4,1.0,Stabil,"cenderung naik, belum signifikan"
+"T5: makanan, identifikasi, kakao, hama",7,2.5,5.1,2.6,0.598,Stabil,"cenderung naik, belum signifikan"
+"T13: pemerintahan, elektronik, spbe, kematangan",7,5.1,5.1,0.1,1.0,Stabil,"cenderung naik, belum signifikan"
+"T14: obat, frequency, website, square",6,2.5,0.0,-2.5,1.0,Stabil,"cenderung turun, belum signifikan"
+"T9: neural, cnn, network, convolution",6,3.8,5.1,1.3,1.0,Stabil,"cenderung naik, belum signifikan"
+"T1: xgboost, keputusan, konsumen, dosen",5,3.8,0.0,-3.8,0.55,Stabil,"cenderung turun, belum signifikan"
+"T2: serangan, iot, jaringan, randomforest",5,3.8,2.6,-1.2,1.0,Stabil,"cenderung turun, belum signifikan"
+"T7: kesegaran, perubahan, ikan, sentinel",3,1.3,2.6,1.3,1.0,Stabil,"cenderung naik, belum signifikan"

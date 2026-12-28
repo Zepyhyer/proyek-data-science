@@ -1,0 +1,74 @@
+{
+  "package": "Topik-1-Dataset-Deploy-FastAPI",
+  "generated_at": "2026-12-27T03:34:48+00:00",
+  "backend": "FastAPI (Python >= 3.10)",
+  "database_supported": [
+    "PostgreSQL (via DATABASE_URL)",
+    "SQLite (via MONITOR_DB)"
+  ],
+  "env_vars": {
+    "TOPIK1_DATA": "Path folder berisi data.json, index.bin, jadwal_jumat_milp.json (default: data/tugas_akhir)",
+    "DATABASE_URL": "URL PostgreSQL produksi, mis. postgresql://user:pass@host:5432/dbname",
+    "MONITOR_DB": "Path SQLite lokal jika DATABASE_URL kosong (default: instance/monitor_v72.db)"
+  },
+  "source_files": {
+    "Data_Tugas_Akhir_Mahasiswa_Informatika_2020_2023.xlsx": {
+      "bytes": 194458,
+      "sha256": "cf3e0b769dea6409e789ee3f9fe10436d122a129b7c338f99beb8b153ac4b4c9",
+      "path": "data/tugas_akhir/sumber/Data_Tugas_Akhir_Mahasiswa_Informatika_2020_2023.xlsx"
+    },
+    "Jadwal_Mata_Kuliah_TI_2026_2027_Ganjil.pdf": {
+      "bytes": 228643,
+      "sha256": "83ae3482e89d6e7fe35473ff2ecff455d51ca01e5dba67efbf45d20cc5831c28",
+      "path": "data/tugas_akhir/sumber/Jadwal_Mata_Kuliah_TI_2026_2027_Ganjil.pdf"
+    }
+  },
+  "runtime_files": {
+    "data.json": {
+      "bytes": 338516,
+      "sha256": "cf3eb8b24c473a932805fd7dc030f81c94418bc8084623ec15bbae0ccc424026",
+      "path": "data/tugas_akhir/data.json"
+    },
+    "index.bin": {
+      "bytes": 3840360,
+      "sha256": "d5f6e802dd9b067cdd649be4b8ec2fb61fd34b27454518339eee676cdd744901",
+      "path": "data/tugas_akhir/index.bin"
+    },
+    "jadwal_jumat_milp.json": {
+      "bytes": 52842,
+      "sha256": "83157245cab1840952cab0e9c5a8d45081167f7f7e201be908814d37c81a989a",
+      "path": "data/tugas_akhir/jadwal_jumat_milp.json"
+    }
+  },
+  "normalized_csv_rows": {
+    "dosen_profil.csv": 18,
+    "monitoring_ta.csv": 283,
+    "kandidat_ujian.csv": 68,
+    "jadwal_milp_jumat.csv": 68,
+    "jadwal_riil_prodi.csv": 48,
+    "jadwal_mengajar_dosen.csv": 105,
+    "benchmark_milp_jumat.csv": 3,
+    "rekap_monitoring_dosen.csv": 27
+  },
+  "milp_summary": {
+    "solver": "SciPy HiGHS MILP",
+    "metode": "MILP Jumat Ketat (Maks 1/slot)",
+    "meta": {
+      "status": "FEASIBLE_TL",
+      "gap_pct": 36.89,
+      "runtime_s": 15.149,
+      "W_max": 10,
+      "D_max": 3,
+      "n_vars": 3076,
+      "n_constraints": 1882
+    },
+    "audit": {
+      "valid": true,
+      "errors": [],
+      "total_terjadwal": 68,
+      "jumlah_hari_terpakai": 10,
+      "bentrok_slot_paralel": 0,
+      "maks_ujian_dosen_per_hari": 3
+    }
+  }
+}

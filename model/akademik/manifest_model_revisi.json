@@ -1,0 +1,164 @@
+{
+  "schema": "lama_studi_v7_revisi_2",
+  "model": "Ridge (alpha=1)",
+  "fitur": [
+    "ipk_sem4",
+    "sks_kumulatif_sem4",
+    "jml_mk_mengulang",
+    "n_cuti",
+    "jumlah_prestasi"
+  ],
+  "target": "target_lama_studi_simulasi",
+  "domain_sks_per_cuti": {
+    "0": {
+      "n": 478,
+      "maks_sks": 91
+    },
+    "1": {
+      "n": 20,
+      "maks_sks": 71
+    },
+    "2": {
+      "n": 6,
+      "maks_sks": 44
+    }
+  },
+  "rentang_fitur_latih": {
+    "ipk_sem4": {
+      "min": 1.54,
+      "max": 3.99
+    },
+    "sks_kumulatif_sem4": {
+      "min": 39.0,
+      "max": 91.0
+    },
+    "jml_mk_mengulang": {
+      "min": 0.0,
+      "max": 9.0
+    },
+    "n_cuti": {
+      "min": 0.0,
+      "max": 2.0
+    },
+    "jumlah_prestasi": {
+      "min": 0.0,
+      "max": 3.0
+    }
+  },
+  "aturan_cakupan_prestasi": "Jumlah prestasi hanya untuk NIM dengan cakupan sumber terkonfirmasi; ID dan jenis_catatan diperlukan untuk Topik 3.",
+  "aturan_tenggat": "Status masa studi berjalan terpisah dari prediksi; tanggal masuk diberikan lebih presisi, jika tidak menggunakan asumsi Agustus angkatan dengan presisi bulan. Tanggal data eksplisit wajib.",
+  "sumber_target": "lama_studi_bulan_simulasi, eksklusif 2018–2022 non-DO",
+  "label_kelulusan_aktual": false,
+  "tanggal_data": "2026-08-31",
+  "ambang_bulan": 48,
+  "keputusan": "bulan bulat <=48 tepat waktu; >48 terlambat; tanpa kuota top-k",
+  "n_latih_validasi": 355,
+  "n_uji_temporal": 149,
+  "n_latih_final": 504,
+  "do_dikeluarkan": 7,
+  "inferensi_angkatan_min": 2023,
+  "cutoff_fitur_semester": 4,
+  "versi_python": "3.12.16",
+  "versi_sklearn": "1.8.0",
+  "versi_numpy": "2.3.5",
+  "versi_pandas": "2.2.3",
+  "versi_joblib": "1.5.3",
+  "metrik_uji_temporal_2022": {
+    "n": 149.0,
+    "MAE_bulan": 2.436241610738255,
+    "RMSE_bulan": 3.2075832965063973,
+    "R2": 0.823658429256317,
+    "akurasi": 0.9328859060402684,
+    "balanced_accuracy": 0.9205882352941177,
+    "precision_terlambat": 0.7941176470588235,
+    "recall_terlambat": 0.9,
+    "F1_terlambat": 0.84375
+  },
+  "metrik_uji_tanpa_cuti": {
+    "n": 139.0,
+    "MAE_bulan": 2.402877697841727,
+    "RMSE_bulan": 3.1939691371271675,
+    "R2": 0.5150956022003759,
+    "akurasi": 0.9280575539568345,
+    "balanced_accuracy": 0.8955882352941176,
+    "precision_terlambat": 0.7083333333333334,
+    "recall_terlambat": 0.85,
+    "F1_terlambat": 0.7727272727272727
+  },
+  "metrik_validasi": {
+    "n": 287.0,
+    "MAE_bulan": 2.8118466898954706,
+    "RMSE_bulan": 3.4656100417779947,
+    "R2": 0.7723204607311143,
+    "akurasi": 0.9407665505226481,
+    "balanced_accuracy": 0.8396226415094339,
+    "precision_terlambat": 1.0,
+    "recall_terlambat": 0.6792452830188679,
+    "F1_terlambat": 0.8089887640449438
+  },
+  "ablasi_prestasi": {
+    "Dengan prestasi": {
+      "n": 287.0,
+      "MAE_bulan": 2.8118466898954706,
+      "RMSE_bulan": 3.4656100417779947,
+      "R2": 0.7723204607311143,
+      "akurasi": 0.9407665505226481,
+      "balanced_accuracy": 0.8396226415094339,
+      "precision_terlambat": 1.0,
+      "recall_terlambat": 0.6792452830188679,
+      "F1_terlambat": 0.8089887640449438
+    },
+    "Tanpa prestasi": {
+      "n": 287.0,
+      "MAE_bulan": 2.8292682926829267,
+      "RMSE_bulan": 3.4871591225013807,
+      "R2": 0.7694802459969796,
+      "akurasi": 0.9407665505226481,
+      "balanced_accuracy": 0.8396226415094339,
+      "precision_terlambat": 1.0,
+      "recall_terlambat": 0.6792452830188679,
+      "F1_terlambat": 0.8089887640449438
+    }
+  },
+  "sensitivitas_prestasi": {
+    "n_skenario": 160,
+    "rata_delta_bulan_mentah": -0.26092159455562963,
+    "n_prediksi_mentah_berubah": 160,
+    "n_bulan_bulat_berubah": 42,
+    "maks_jumlah_prestasi_teramati": 3
+  },
+  "audit_prestasi": {
+    "baris_sumber": 215,
+    "baris_terverifikasi_sem4_sebelum_deduplikasi": 127,
+    "duplikat_dihitung_satu_kali": 1,
+    "baris_dihitung": 126,
+    "semester_di_atas_4": 66,
+    "kegiatan_tidak_dihitung": 0,
+    "nim_tercakup": 874,
+    "nim_belum_tercakup": 0,
+    "mahasiswa_dengan_catatan": 100
+  },
+  "sumber_dataset": [
+    {
+      "nama": "data_ds_terisi_18-22_v7_7_prestasi.xlsx",
+      "sha256": "d54ecec958cb933877d9a3b04f2d185fe2863792b31ab017747afca748e7ed6b"
+    },
+    {
+      "nama": "data_ds_terisi_23-26_v7_7_prestasi.xlsx",
+      "sha256": "446bae31a2faa6e1162254c8ab9290056f4741ee63d824305fe9349371e9003d"
+    }
+  ],
+  "catatan": "PROTOTIPE DATA SINTETIS, bukan prediksi akademik aktual. Prestasi berasal dari catatan sintetis; belum terintegrasi Topik 3. Jumlah di luar rentang latih ditunda.",
+  "berkas": "model_lama_studi_siap_integrasi.joblib",
+  "sha256": "d600f8415c2f50a0790611917dd0d9b3b429e41435274c81e4ad658b8c0b00a1",
+  "sumber_dataset_pelatihan_asli": [
+    {
+      "nama": "data_ds_terisi_18-22_v7_revisi_mandiri.xlsx",
+      "sha256": "ec690a1bdd8bd7d09a09ed3b69143c4af5458a30c4d880b17e987fe601866486"
+    },
+    {
+      "nama": "data_ds_terisi_23-26_v7_revisi_mandiri.xlsx",
+      "sha256": "b3675f1f9233894cea23beacd91cb83788613bdcb41875c8d1e72d719e445ee6"
+    }
+  ]
+}

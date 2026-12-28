@@ -1,0 +1,65 @@
+{
+  "topik_1": {
+    "metode": "TF-IDF + BM25 + RRF",
+    "kunci_hasil": [
+      "available",
+      "capacity",
+      "elapsed_ms",
+      "group",
+      "method",
+      "predicted",
+      "role",
+      "rows",
+      "weak"
+    ],
+    "jadwal_tersedia": 32
+  },
+  "topik_2": {
+    "jumlah_baris": 874,
+    "estimasi_tersedia": 160
+  },
+  "topik_3": {
+    "fokus_utama": "Kelompok Studi AI, Data Science & Riset KCV",
+    "skor_kecocokan": 64.5
+  },
+  "topik_4": {
+    "metode": "TF-IDF (web_bundle.joblib)",
+    "status": "Periksa pembimbing",
+    "pembanding": 5
+  },
+  "topik_5": {
+    "kunci_hasil_EDOM": [
+      "aspek",
+      "available_semesters",
+      "dimensi",
+      "dosen",
+      "files",
+      "kelas",
+      "laporan_ai",
+      "mata_kuliah",
+      "missing_files",
+      "model_info",
+      "pemetaan_summary",
+      "perkuliahan",
+      "semester",
+      "semester_label",
+      "sensitivitas_k",
+      "stabilitas_seed",
+      "summary",
+      "tema_keluhan",
+      "topik",
+      "xlsx_available",
+      "xlsx_filename"
+    ],
+    "clustering": {
+      "jumlah_embedding": 312,
+      "jumlah_cluster": 4,
+      "jumlah_per_cluster": {
+        "2": 85,
+        "0": 113,
+        "1": 81,
+        "3": 33
+      }
+    }
+  }
+}

@@ -1,0 +1,809 @@
+"""Stage-1 UI/UX data & flexible interest-mapping state for the 5-Topic TI UHO Portal.
+
+Memetakan teks minat bebas mahasiswa (IT maupun di luar IT seperti media sosial,
+fotografi, videografi, bisnis, seni, olahraga) menjadi kata kunci + saran arah
+pengembangan, lomba, UKM, dan divisi organisasi kampus — tanpa memaksa kotak 6 bidang.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import csv
+from datetime import datetime, timezone
+import io
+import json
+import re
+
+from backend.app.core.config import ROOT as ROOT_DIR
+from .service import analyze_interest_tfidf, format_term_label
+
+TOPICS_CATALOG = [
+    {
+        "name": "Pengembangan Web, Mobile & Software",
+        "keywords": ["web", "website", "react", "next", "laravel", "fastapi", "backend", "frontend", "fullstack", "mobile", "flutter", "android", "coding", "software", "aplikasi", "pemrograman", "python", "java", "javascript", "game"],
+        "lomba": ["Gemastik — Pengembangan Perangkat Lunak", "PKM-KC (Karsa Cipta)", "Hackathon Nasional"],
+        "ukm": ["Komunitas Coding & Developer TI UHO", "Kelompok Studi Rekayasa Perangkat Lunak"],
+        "hmj": ["HMJ Teknik Informatika FT UHO", "Divisi Pengembangan Karya & Ristek HMJ"],
+    },
+    {
+        "name": "UI/UX Design & Produk Digital",
+        "keywords": ["ui", "ux", "ui/ux", "figma", "design", "desain", "wireframe", "prototype", "prototyping", "product design", "canva", "ilustrasi", "grafis"],
+        "lomba": ["Gemastik — Desain Pengalaman Pengguna (UX)", "LIDM — Inovasi Materi Digital", "Kompetisi UI/UX Mahasiswa Nasional"],
+        "ukm": ["Komunitas UI/UX & Desain Digital TI UHO", "Klub Desain Produk & Kreatif Kampus"],
+        "hmj": ["Divisi Kreatif & Desain HMJ Teknik Informatika", "BEM Fakultas Teknik UHO"],
+    },
+    {
+        "name": "AI, Data Science & Computer Vision",
+        "keywords": ["ai", "kecerdasan buatan", "machine learning", "deep learning", "data science", "data", "analytics", "analisis data", "computer vision", "nlp", "python", "kaggle", "llm", "chatbot"],
+        "lomba": ["Gemastik — Penambangan Data / AI", "Satria Data Kemendikbudristek", "Kaggle / Compfest AI Challenge"],
+        "ukm": ["Kelompok Studi AI & Data Science UHO", "UKM Riset & Inovasi Teknologi"],
+        "hmj": ["HMJ Teknik Informatika FT UHO", "Tim Riset KCV Prodi TI"],
+    },
+    {
+        "name": "Jaringan Komputer, Cloud & Keamanan Siber",
+        "keywords": ["jaringan", "network", "mikrotik", "cisco", "cyber", "cyber security", "keamanan siber", "ctf", "pentest", "linux", "cloud", "devops", "server", "sysadmin", "docker"],
+        "lomba": ["Gemastik — Keamanan Siber (CTF)", "ASEAN Cyber Shield / NetRiders", "Lomba Infrastruktur Jaringan"],
+        "ukm": ["Komunitas Cyber Security & Linux TI UHO", "Laboratorium Jaringan & KBJ"],
+        "hmj": ["Tim Cyber & Infrastruktur Kampus", "HMJ Teknik Informatika FT UHO"],
+    },
+    {
+        "name": "IoT, Robotika & Sistem Tertanam",
+        "keywords": ["iot", "internet of things", "robot", "robotika", "arduino", "esp32", "sensor", "mikrokontroler", "embedded", "otomasi", "mqtt", "hardware", "drone", "elektro"],
+        "lomba": ["Kontes Robot Indonesia (KRI)", "Lomba IoT & Embedded System Nasional", "PKM-KI (Karya Inovatif)"],
+        "ukm": ["Komunitas Robotika & IoT UHO", "Laboratorium Embedded & Sistem Cerdas"],
+        "hmj": ["Tim Riset IoT & Otomasi FT UHO", "HMJ Teknik Informatika FT UHO"],
+    },
+    {
+        "name": "Media Kreatif, Foto, Video & Media Sosial",
+        "keywords": ["media sosial", "sosmed", "konten", "content creator", "tiktok", "instagram", "youtube", "videografi", "video", "fotografi", "foto", "kamera", "editing", "premiere", "capcut", "sinematografi", "broadcast", "humas", "jurnalistik"],
+        "lomba": ["LIDM — Divisi Video Digital Pendidikan", "PEKSIMINAS — Fotografi & Seni Media", "Festival Film Pendek & Konten Kreatif Mahasiswa"],
+        "ukm": ["UKM Fotografi, Sinematografi & Jurnalistik UHO", "Komunitas Konten Kreator & Media Digital"],
+        "hmj": ["Divisi Kominfo, Media & Publikasi HMJ TI", "Tim Media Kreatif BEM Fakultas Teknik"],
+    },
+    {
+        "name": "Riset, Karya Tulis Ilmiah & PKM",
+        "keywords": ["riset", "penelitian", "kti", "karya tulis", "esai", "essay", "lkti", "pkm", "pimnas", "pilmapres", "jurnal", "ilmiah", "debat"],
+        "lomba": ["PIMNAS — PKM Riset / Gagasan Tertulis", "PILMAPRES (Mahasiswa Berprestasi)", "LKTI & Kompetisi Debat Mahasiswa"],
+        "ukm": ["UKM Penalaran & Riset Ilmiah UHO", "Forum Studi Ilmiah Mahasiswa TI"],
+        "hmj": ["Divisi Keilmuan & Penalaran HMJ TI", "Klinik PKM Fakultas Teknik"],
+    },
+    {
+        "name": "Kewirausahaan, Bisnis & Startup Digital",
+        "keywords": ["bisnis", "wirausaha", "kewirausahaan", "startup", "p2mw", "jualan", "marketing", "digital marketing", "umkm", "manajemen", "produk", "ecommerce", "kuliner"],
+        "lomba": ["P2MW (Program Pembinaan Mahasiswa Wirausaha)", "PKM-K (Kewirausahaan)", "Kompetisi Business Plan & Startup"],
+        "ukm": ["Inkubator Kewirausahaan Mahasiswa UHO", "Komunitas Digital Marketing & Startup TI"],
+        "hmj": ["Divisi Dana Usaha & Kewirausahaan HMJ TI", "BEM Fakultas Teknik UHO"],
+    },
+    {
+        "name": "Seni, Olahraga & Kepemimpinan Organisasi",
+        "keywords": ["seni", "musik", "tari", "teater", "olahraga", "futsal", "basket", "badminton", "bulu tangkis", "voli", "esport", "esports", "organisasi", "bem", "hmj", "kepemimpinan", "public speaking", "mc", "relawan", "volunteer"],
+        "lomba": ["PEKSIMINAS (Seni & Musik)", "POMNAS / Liga Olahraga Mahasiswa", "Kompetisi Esports & Public Speaking"],
+        "ukm": ["UKM Olahraga & UKM Seni UHO", "Komunitas Public Speaking & Volunteer Kampus"],
+        "hmj": ["HMJ Teknik Informatika FT UHO", "BEM Fakultas Teknik UHO"],
+    },
+]
+
+FALLBACK_TOPIC = {
+    "name": "Eksplorasi Minat Lintas Bidang",
+    "lomba": ["PKM-PM (Pengabdian) / PKM-K", "Kompetisi Kreatif Lintas Disiplin"],
+    "ukm": ["UKM Minat Bakat & Komunitas Mahasiswa UHO"],
+    "hmj": ["HMJ Teknik Informatika FT UHO", "BEM Fakultas Teknik UHO"],
+}
+
+_TOPIC_BY_NAME = {t["name"]: t for t in TOPICS_CATALOG} | {FALLBACK_TOPIC["name"]: FALLBACK_TOPIC}
+
+_SAMPLE_INTERESTS = [
+    ("pengembangan web react backend fastapi dan aplikasi mobile flutter", "Proyek aplikasi kasir & portal web", "Ekskul Komputer & IT", "Juara 2 Lomba Web Pelajar", "Pengembangan Web, Mobile & Software"),
+    ("ui ux design figma desain produk digital dan prototyping aplikasi", "Tim desain antarmuka aplikasi lomba", "Desain Grafis & Multimedia", "Juara 1 Poster Digital", "UI/UX Design & Produk Digital"),
+    ("machine learning computer vision python analisis data kecerdasan buatan", "Proyek klasifikasi citra daun kakao", "Olimpiade Komputer & Klub Sains", "Finalis OSN Informatika Provinsi", "AI, Data Science & Computer Vision"),
+    ("cyber security jaringan komputer linux mikrotik cloud server", "Asisten praktikum Jaringan Komputer", "Komunitas Jaringan & Linux", "", "Jaringan Komputer, Cloud & Keamanan Siber"),
+    ("internet of things mikrokontroler esp32 sensor robotika otomasi cerdas", "Tim Riset Sensor & IoT Kampus", "Ekskul Robotika & Elektronika", "Peserta Kontes Robot Pelajar", "IoT, Robotika & Sistem Tertanam"),
+    ("videografi fotografi editing capcut premiere kelola media sosial konten kreatif", "Tim dokumentasi & media sosial kegiatan prodi", "Ekskul Sinematografi & Jurnalistik", "Juara 1 Video Pendek Pelajar", "Media Kreatif, Foto, Video & Media Sosial"),
+    ("karya tulis ilmiah pkm riset penelitian mahasiswa dan esai teknologi", "Tim Penyusunan Proposal PKM-RE", "Karya Ilmiah Remaja (KIR)", "Juara 3 LKTI Tingkat Provinsi", "Riset, Karya Tulis Ilmiah & PKM"),
+    ("kewirausahaan startup digital digital marketing p2mw bisnis produk lokal", "Pengelola usaha produk digital mahasiswa", "OSIS Bidang Kewirausahaan", "", "Kewirausahaan, Bisnis & Startup Digital"),
+    ("futsal bulu tangkis organisasi himpunan mahasiswa public speaking musik", "Pengurus HMJ Teknik Informatika", "OSIS & Ekskul Olahraga", "Juara 2 Turnamen Futsal Antar SMA", "Seni, Olahraga & Kepemimpinan Organisasi"),
+]
+
+
+def _normalize_hp(raw: str) -> str:
+    digits = re.sub(r"\D", "", str(raw or ""))
+    if digits.startswith("62"):
+        digits = "0" + digits[2:]
+    return digits
+
+
+def format_wa_url(raw: str) -> str:
+    digits = re.sub(r"\D", "", str(raw or ""))
+    if len(digits) < 8:
+        return ""
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    return f"https://wa.me/{digits}"
+
+
+def _extract_year(waktu: str) -> int:
+    s = str(waktu or "").strip()
+    m = re.search(r"(20\d{2})", s)
+    if m:
+        return int(m.group(1))
+    if len(s) == 8 and s.isdigit():
+        return int(s[4:8])
+    return 2026
+
+
+def ensure_topic_tables(c) -> None:
+    c.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS topic3_minat (
+            nim TEXT PRIMARY KEY,
+            nama_mahasiswa TEXT DEFAULT '',
+            angkatan INTEGER DEFAULT 2026,
+            no_hp TEXT DEFAULT '',
+            keyword_minat TEXT NOT NULL,
+            pengalaman_kuliah TEXT DEFAULT '',
+            minat_sma TEXT DEFAULT '',
+            prestasi_sma TEXT DEFAULT '',
+            kategori_utama TEXT NOT NULL,
+            skor_kecocokan REAL DEFAULT 0,
+            distribusi_json TEXT DEFAULT '{}',
+            top_keywords_json TEXT DEFAULT '[]',
+            sumber_input TEXT DEFAULT 'Portal Mahasiswa',
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS topic3_prestasi (
+            id INTEGER PRIMARY KEY,
+            nim TEXT NOT NULL,
+            nama_mahasiswa TEXT NOT NULL,
+            no_hp TEXT DEFAULT '',
+            angkatan INTEGER NOT NULL,
+            tahun INTEGER DEFAULT 2026,
+            jenis_prestasi TEXT NOT NULL,
+            tingkat TEXT NOT NULL,
+            nama_kegiatan TEXT NOT NULL,
+            tempat_pelaksanaan TEXT NOT NULL,
+            waktu_kegiatan TEXT NOT NULL,
+            prestasi_diraih TEXT NOT NULL,
+            nama_pembimbing TEXT DEFAULT '',
+            jenjang_prestasi TEXT DEFAULT 'Saat Kuliah',
+            surat_tugas TEXT DEFAULT '',
+            bukti_keikutsertaan TEXT DEFAULT '',
+            sertifikat TEXT DEFAULT '',
+            status_verifikasi TEXT DEFAULT 'Menunggu Verifikasi Kajur',
+            catatan_verifikasi TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS topic3_invites (
+            token TEXT PRIMARY KEY,
+            target_scope TEXT NOT NULL,
+            label TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            form_mode TEXT DEFAULT 'minat'
+        );
+        """
+    )
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(topic3_invites)").fetchall()}
+    if "form_mode" not in cols:
+        c.execute("ALTER TABLE topic3_invites ADD COLUMN form_mode TEXT DEFAULT 'minat'")
+    c.execute("UPDATE topic3_invites SET form_mode='minat' WHERE form_mode IS NULL OR form_mode='' OR form_mode='minat_prestasi'")
+    if c.execute("SELECT 1 FROM topic3_invites WHERE token='ti-uho-minat-2026'").fetchone() and c.execute("SELECT COUNT(*) FROM topic3_invites WHERE form_mode='prestasi'").fetchone()[0] == 0:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        c.execute(
+            """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+            VALUES (?,?,?,?,?,?,?)""",
+            ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+        )
+    c.execute("UPDATE topic3_invites SET target_scope='Semua Mahasiswa TI UHO' WHERE target_scope='Semua Mahasiswa TI (Aktif & Maba)'")
+    # Seed only once, through the central application migration.
+
+
+def _seed_preview_topic3(c) -> None:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    minat_csv = ROOT_DIR / "data" / "minat_prestasi" / "topik3_minat_2022_simulasi.csv"
+    minat_rows = []
+    if minat_csv.is_file():
+        from backend.app.core.dataset_loader import source_csv_rows
+        for idx, row in enumerate(source_csv_rows(minat_csv)):
+                nim = str(row.get("nim") or "").strip().upper()
+                minat_txt = str(row.get("minat") or "").strip()
+                prs_sma = str(row.get("prestasi_sma") or "").strip()
+                if not nim or not minat_txt or not c.execute("SELECT 1 FROM students WHERE nim=?",(nim,)).fetchone():
+                    continue
+                ang = str(row.get("angkatan") or "").strip()
+                res = analyze_interest_tfidf(minat_txt, prs_sma)
+                sumber = "Data Angkatan 2022" if ang == "2022" else "Simulasi"
+                hp = ""
+                minat_rows.append(
+                    (
+                        nim,
+                        hp,
+                        minat_txt,
+                        "",
+                        "",
+                        prs_sma,
+                        res["fokus_utama"],
+                        res["skor_kecocokan"],
+                        json.dumps(res["recommendations"], ensure_ascii=False),
+                        json.dumps(res["top_keywords"], ensure_ascii=False),
+                        sumber,
+                        now,
+                    )
+                )
+    else:
+        students = c.execute("SELECT nim, cohort, data FROM students ORDER BY cohort DESC, nim").fetchall()
+        for idx, r in enumerate(students):
+            if idx >= 320 and r["cohort"] < 2025:
+                continue
+            kw_text, pengalaman, sma_minat, sma_prs, _ = _SAMPLE_INTERESTS[idx % len(_SAMPLE_INTERESTS)]
+            res = analyze_interest_tfidf(kw_text, sma_prs)
+            hp = ""
+            sumber = "Tautan Undangan Minat" if r["cohort"] == 2026 and idx % 2 == 0 else "Simulasi"
+            minat_rows.append(
+                (
+                    r["nim"],
+                    hp,
+                    kw_text,
+                    pengalaman if r["cohort"] <= 2025 else "",
+                    sma_minat,
+                    sma_prs if idx % 3 == 0 else "",
+                    res["fokus_utama"],
+                    res["skor_kecocokan"],
+                    json.dumps(res["recommendations"], ensure_ascii=False),
+                    json.dumps(res["top_keywords"], ensure_ascii=False),
+                    sumber,
+                    now,
+                )
+            )
+    if minat_rows:
+        c.executemany(
+            """INSERT OR IGNORE INTO topic3_minat
+            (nim, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            minat_rows,
+        )
+
+    if c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0] == 0:
+        prestasi_csv = ROOT_DIR / "data" / "minat_prestasi" / "topik3_prestasi_2022_simulasi.csv"
+        prs_rows = []
+        if prestasi_csv.is_file():
+            from backend.app.core.dataset_loader import source_csv_rows
+            for row in source_csv_rows(prestasi_csv):
+                    nim = str(row.get("nim") or "").strip().upper()
+                    keg = str(row.get("nama_kegiatan") or "").strip()
+                    if not nim or not keg or not c.execute("SELECT 1 FROM students WHERE nim=?",(nim,)).fetchone():
+                        continue
+                    ang_raw = str(row.get("angkatan") or "2022").strip()
+                    ang = int(ang_raw) if ang_raw.isdigit() else 2022
+                    wkt = str(row.get("waktu_kegiatan") or "2022").strip()
+                    prs_rows.append(
+                        (
+                            nim,
+                            str(row.get("nama_mahasiswa") or nim).strip(),
+                            "",
+                            ang,
+                            _extract_year(wkt),
+                            str(row.get("jenis_prestasi") or "Akademik").strip(),
+                            str(row.get("tingkat") or "Provinsi").strip(),
+                            keg,
+                            str(row.get("tempat_pelaksanaan") or "").strip(),
+                            wkt,
+                            str(row.get("prestasi_diraih") or "").strip(),
+                            str(row.get("nama_pembimbing") or "").strip(),
+                            str(row.get("jenjang_prestasi") or "Saat Kuliah").strip(),
+                            "",
+                            "",
+                            "",
+                            str(row.get("status_verifikasi") or "Menunggu Verifikasi Kajur").strip(),
+                            "",
+                            now,
+                        )
+                    )
+        else:
+            students = c.execute("SELECT nim, cohort, data FROM students ORDER BY cohort DESC, nim").fetchall()
+            prestasi_samples = [
+                ("Akademik", "Nasional", "GEMASTIK XVII — Divisi Pengembangan Perangkat Lunak", "Universitas Indonesia / Daring", "2025-09-18", 2025, "Finalis", "Rizal Adi Saputra, S.T., M.Kom.", "Saat Kuliah", "contoh_st_gemastik.pdf", "https://prestasi.uho.ac.id/gemastik-ti", "contoh_sertif_gemastik.pdf", "Terverifikasi Kajur"),
+                ("Akademik", "Nasional", "PKM-KC — Sistem Cerdas Pemantauan Kampus", "Kemendikbudristek", "2025-08-24", 2025, "Juara 2", "Isnawaty, S.Si., MT.", "Saat Kuliah", "contoh_st_pkm.pdf", "https://prestasi.uho.ac.id/pkm-kc", "contoh_sertif_pkm.pdf", "Menunggu Verifikasi Kajur"),
+                ("Non Akademik", "Provinsi", "LIDM — Video Digital & Desain UI/UX Inovatif", "Kendari", "2025-05-12", 2025, "Juara 1", "Asa Hari Wibowo", "Saat Kuliah", "contoh_st_uiux.pdf", "https://prestasi.uho.ac.id/lidm-kendari", "contoh_sertif_uiux.pdf", "Terverifikasi Kajur"),
+                ("Akademik", "Provinsi", "Olimpiade Sains Nasional Informatika", "Sulawesi Tenggara", "2025-04-14", 2025, "Juara 2", "Guru Pembina Informatika", "Saat SMA", "contoh_st_osn.pdf", "https://prestasi.uho.ac.id/osn-info", "contoh_sertif_osn.pdf", "Menunggu Verifikasi Kajur"),
+                ("Akademik", "Nasional", "Hackathon AI Kampus Merdeka", "Jakarta / Daring", "2025-11-10", 2025, "Juara 3", "L.M. Fid Aksara, S.Kom., M.Kom.", "Saat Kuliah", "contoh_st_hack.pdf", "https://prestasi.uho.ac.id/hackathon-ai", "contoh_sertif_hack.pdf", "Menunggu Verifikasi Kajur"),
+                ("Non Akademik", "Internasional", "ASEAN University Creative Media & Tech Fest", "Kuala Lumpur / Daring", "2026-02-05", 2026, "Juara Harapan", "Adha Mashur Sajiah, M.Eng.", "Saat Kuliah", "contoh_st_asean.pdf", "https://prestasi.uho.ac.id/asean-fest", "contoh_sertif_asean.pdf", "Terverifikasi Kajur"),
+            ]
+            for i, st in enumerate(students[:18]):
+                d = json.loads(st["data"])
+                tpl = prestasi_samples[i % len(prestasi_samples)]
+                jenis, tingkat, keg, tmp, wkt, thn, cap, pemb, jenjang, st_doc, bukti, sertif, status = tpl
+                hp = ""
+                prs_rows.append(
+                    (st["nim"], d["nama_mahasiswa"], hp, st["cohort"], thn, jenis, tingkat, keg, tmp, wkt, cap, pemb, jenjang, st_doc, bukti, sertif, status, "", now)
+                )
+        if prs_rows:
+            c.executemany(
+                """INSERT INTO topic3_prestasi
+                (nim, nama_mahasiswa, no_hp, angkatan, tahun, jenis_prestasi, tingkat, nama_kegiatan, tempat_pelaksanaan, waktu_kegiatan, prestasi_diraih, nama_pembimbing, jenjang_prestasi, surat_tugas, bukti_keikutsertaan, sertifikat, status_verifikasi, catatan_verifikasi, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                prs_rows,
+            )
+
+    c.execute(
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-minat-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pengisian Minat Mahasiswa TI UHO", "Admin / Kajur TI", 0, now, "minat"),
+    )
+    c.execute(
+        """INSERT OR IGNORE INTO topic3_invites (token, target_scope, label, created_by, is_active, created_at, form_mode)
+        VALUES (?,?,?,?,?,?,?)""",
+        ("ti-uho-prestasi-2026", "Semua Mahasiswa TI UHO", "Tautan Resmi Pelaporan Prestasi TI UHO", "Admin / Kajur TI", 0, now, "prestasi"),
+    )
+
+
+def preview_classify_text(text: str, prestasi_sma: str = "") -> tuple[str, float, list[dict], list[str]]:
+    """Analisis minat berbasis TF-IDF + daftar rekomendasi berskor (tanpa pengkotakan bidang)."""
+    res = analyze_interest_tfidf(text, prestasi_sma)
+    return res["fokus_utama"], res["skor_kecocokan"], res["recommendations"], res["top_keywords"]
+
+
+def build_recommendations(kat: str, dist) -> dict:
+    if isinstance(dist, list):
+        lomba = [r["name"] for r in dist if r.get("kind") == "Lomba"]
+        ukm = [r["name"] for r in dist if r.get("kind") == "UKM"]
+        hmj = [r["name"] for r in dist if r.get("kind") == "Organisasi"]
+        return {"items": dist, "lomba": lomba, "ukm": ukm, "hmj": hmj, "sekunder": None}
+    rec = _TOPIC_BY_NAME.get(kat, FALLBACK_TOPIC)
+    sorted_others = sorted([(k, float(v or 0)) for k, v in (dist or {}).items() if k != kat and float(v or 0) > 0], key=lambda x: -x[1])
+    sec = None
+    if sorted_others:
+        sec_kat = sorted_others[0][0]
+        sec_rec = _TOPIC_BY_NAME.get(sec_kat, FALLBACK_TOPIC)
+        sec = {"kategori": sec_kat, "lomba": sec_rec["lomba"][:2], "ukm": sec_rec["ukm"][:1]}
+    return {"items": [], "lomba": rec["lomba"], "ukm": rec["ukm"], "hmj": rec["hmj"], "sekunder": sec}
+
+
+def import_csv_minat_rows(c, raw_bytes: bytes) -> int:
+    ensure_topic_tables(c)
+    text = raw_bytes.decode("utf-8-sig", errors="replace")
+    reader = csv.DictReader(io.StringIO(text))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    count = 0
+    for row in reader:
+        low_map = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        nim = re.sub(r"\s+", "", (low_map.get("nim") or low_map.get("nomor pendaftaran") or "").upper())
+        kw = low_map.get("minat") or low_map.get("keyword_minat") or low_map.get("bidang minat") or ""
+        if not nim or not kw or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            continue
+        hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp") or low_map.get("whatsapp") or "")
+        nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
+        ang_raw = str(low_map.get("angkatan") or "").strip()
+        ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
+        if ident:
+            nim = ident["nim"]
+            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            ang_val = ident["cohort"]
+        else:
+            nama_mhs = nama_mhs or nim
+            ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
+        prestasi_sma = low_map.get("prestasi_sma") or low_map.get("prestasi saat sma") or ""
+        kat, skor, recs, top_kw = preview_classify_text(kw, prestasi_sma)
+        c.execute(
+            """INSERT INTO topic3_minat(nim, nama_mahasiswa, angkatan, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(nim) DO UPDATE SET
+                 nama_mahasiswa=COALESCE(NULLIF(excluded.nama_mahasiswa,''),topic3_minat.nama_mahasiswa),
+                 angkatan=excluded.angkatan,
+                 no_hp=COALESCE(NULLIF(excluded.no_hp,''),topic3_minat.no_hp),
+                 keyword_minat=excluded.keyword_minat,
+                 prestasi_sma=excluded.prestasi_sma,
+                 kategori_utama=excluded.kategori_utama,
+                 skor_kecocokan=excluded.skor_kecocokan,
+                 distribusi_json=excluded.distribusi_json,
+                 top_keywords_json=excluded.top_keywords_json,
+                 sumber_input='Import CSV Kajur',
+                 updated_at=excluded.updated_at""",
+            (nim, nama_mhs, ang_val, hp, kw, "", "", prestasi_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), "Import CSV Kajur", now),
+        )
+        count += 1
+    return count
+
+
+def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", sync_fn=None) -> tuple[int, int]:
+    """Import achievement CSV rows into topic3_prestasi (skipping exact duplicates)."""
+    ensure_topic_tables(c)
+    text = raw_bytes.decode("utf-8-sig", errors="replace")
+    reader = csv.DictReader(io.StringIO(text))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    created = 0
+    skipped = 0
+    tingkat_map = {"internasional": "Internasional", "nasional": "Nasional", "provinsi": "Provinsi", "regional": "Provinsi", "lokal": "Lokal"}
+    valid_status = {"Menunggu Verifikasi Kajur", "Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak"}
+
+    for row in reader:
+        low_map = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        nim = re.sub(r"\s+", "", (low_map.get("nim") or "").upper())
+        kegiatan = (low_map.get("nama_kegiatan") or low_map.get("nama lomba") or "").strip()
+        capaian = (low_map.get("prestasi_diraih") or low_map.get("capaian") or low_map.get("juara") or "").strip()
+        if not nim or not kegiatan or not capaian or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            skipped += 1
+            continue
+
+        ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
+        if ident:
+            nim = ident["nim"]
+            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            ang_val = ident["cohort"]
+        else:
+            nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or nim).strip()
+            ang_raw = str(low_map.get("angkatan") or "").strip()
+            ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
+
+        hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp / wa") or low_map.get("whatsapp") or "")
+        jenjang = (low_map.get("jenjang_prestasi") or low_map.get("jenjang") or "Saat Kuliah").strip()
+        if jenjang.lower() in ("sma", "saat sma"):
+            jenjang = "Saat SMA"
+        else:
+            jenjang = "Saat Kuliah"
+
+        jenis = (low_map.get("jenis_prestasi") or low_map.get("jenis") or "Akademik").strip()
+        jenis = "Non Akademik" if "non" in jenis.lower() else "Akademik"
+        t_raw = (low_map.get("tingkat") or "Nasional").strip()
+        tingkat = tingkat_map.get(t_raw.lower(), t_raw)
+        tempat = (low_map.get("tempat_pelaksanaan") or low_map.get("tempat") or low_map.get("penyelenggara") or "—").strip()
+        waktu = (low_map.get("waktu_kegiatan") or low_map.get("waktu") or "2026").strip()
+        pembimbing = (low_map.get("nama_pembimbing") or low_map.get("pembimbing") or "").strip()
+        bukti = (
+            low_map.get("bukti_keikutsertaan")
+            or low_map.get("link_bukti_keikutsertaan")
+            or low_map.get("link_bukti")
+            or ""
+        ).strip()
+        if bukti and not bukti.startswith(("https://", "http://")):
+            bukti = ""
+        tahun_raw = str(low_map.get("tahun") or "").strip()
+        tahun = int(tahun_raw) if tahun_raw.isdigit() else _extract_year(waktu)
+
+        sem_raw = str(low_map.get("semester") or "").strip()
+        if jenjang == "Saat SMA":
+            sem = 0
+        elif sem_raw.isdigit() and 1 <= int(sem_raw) <= 20:
+            sem = int(sem_raw)
+        else:
+            sem = max(1, min(14, (tahun - ang_val) * 2 + 1))
+
+        status = (low_map.get("status_verifikasi") or "Menunggu Verifikasi Kajur").strip()
+        if status not in valid_status:
+            status = "Menunggu Verifikasi Kajur"
+        if status == "Terverifikasi Kajur" and actor_role != "kajur":
+            status = "Terverifikasi Admin Prodi"
+
+        dup = c.execute(
+            "SELECT id FROM topic3_prestasi WHERE upper(nim)=? AND lower(nama_kegiatan)=lower(?) AND lower(prestasi_diraih)=lower(?) AND waktu_kegiatan=?",
+            (nim, kegiatan, capaian, waktu),
+        ).fetchone()
+        if dup:
+            skipped += 1
+            continue
+
+        c.execute(
+            """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (nim, nama_mhs, hp, ang_val, tahun, jenis, tingkat, kegiatan, tempat, waktu, capaian, pembimbing, jenjang, "", bukti, "", status, "Impor CSV", now),
+        )
+        pid = c.execute("SELECT MAX(id) FROM topic3_prestasi WHERE nim=?", (nim,)).fetchone()[0]
+        c.execute("INSERT INTO integrated_reports(id,semester) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET semester=excluded.semester", (pid, sem))
+        if status.startswith("Terverifikasi") and sync_fn:
+            row_db = c.execute("SELECT * FROM topic3_prestasi WHERE id=?", (pid,)).fetchone()
+            if row_db:
+                sync_fn(c, dict(row_db))
+        created += 1
+    return created, skipped
+
+
+def build_topic3_kajur_context(c, query_params) -> dict:
+    ensure_topic_tables(c)
+    q = (query_params.get("q") or "").strip().lower()
+    tag_filter = (query_params.get("tag") or "").strip().lower()
+    rec_filter = (query_params.get("rec") or query_params.get("kategori") or "").strip()
+    year_filter = (query_params.get("year") or "").strip()
+    status_filter = (query_params.get("status") or "").strip()
+    sumber_filter = (query_params.get("sumber") or "").strip()
+    sort_by = (query_params.get("sort") or "angkatan_desc").strip()
+
+    rows = c.execute(
+        """SELECT s.nim, s.cohort, s.advisor, s.data,
+                  m.no_hp, m.keyword_minat, m.pengalaman_kuliah, m.minat_sma, m.prestasi_sma,
+                  m.kategori_utama, m.skor_kecocokan, m.distribusi_json, m.top_keywords_json, m.sumber_input, m.updated_at
+           FROM students s
+           LEFT JOIN topic3_minat m ON s.nim = m.nim
+           ORDER BY s.cohort DESC, s.nim"""
+    ).fetchall()
+
+    extra_minat = c.execute(
+        """SELECT m.nim, m.nama_mahasiswa, m.angkatan, m.no_hp, m.keyword_minat, m.prestasi_sma,
+                  m.kategori_utama, m.skor_kecocokan, m.distribusi_json, m.top_keywords_json, m.sumber_input
+           FROM topic3_minat m
+           LEFT JOIN students s ON m.nim = s.nim
+           WHERE s.nim IS NULL
+           ORDER BY m.updated_at DESC, m.nim"""
+    ).fetchall()
+
+    combined_items = [
+        {
+            "nim": r["nim"],
+            "nama": json.loads(r["data"]).get("nama_mahasiswa", r["nim"]),
+            "angkatan": r["cohort"],
+            "advisor": r["advisor"] or "—",
+            "ipk": json.loads(r["data"]).get("ipk_sem4"),
+            "no_hp": r["no_hp"] or "",
+            "keyword_minat": r["keyword_minat"] or "",
+            "prestasi_sma": r["prestasi_sma"] or "",
+            "kategori_utama": r["kategori_utama"] or "",
+            "skor_kecocokan": r["skor_kecocokan"],
+            "distribusi_json": r["distribusi_json"],
+            "top_keywords_json": r["top_keywords_json"],
+            "sumber_input": r["sumber_input"] or "—",
+        }
+        for r in rows
+    ] + [
+        {
+            "nim": r["nim"],
+            "nama": r["nama_mahasiswa"] or r["nim"],
+            "angkatan": r["angkatan"] or 2026,
+            "advisor": "—",
+            "ipk": None,
+            "no_hp": r["no_hp"] or "",
+            "keyword_minat": r["keyword_minat"] or "",
+            "prestasi_sma": r["prestasi_sma"] or "",
+            "kategori_utama": r["kategori_utama"] or "",
+            "skor_kecocokan": r["skor_kecocokan"],
+            "distribusi_json": r["distribusi_json"],
+            "top_keywords_json": r["top_keywords_json"],
+            "sumber_input": r["sumber_input"] or "—",
+        }
+        for r in extra_minat
+    ]
+
+    records = []
+    pop_kw_counter: Counter[str] = Counter()
+    pop_rec_counter: Counter[tuple[str, str]] = Counter()
+    sources_set: set[str] = set()
+    filled_count = 0
+    talents = []
+    for r in combined_items:
+        has_minat = bool(r["keyword_minat"])
+        top_kw = json.loads(r["top_keywords_json"]) if (has_minat and r["top_keywords_json"]) else []
+        raw_dist = json.loads(r["distribusi_json"]) if (has_minat and r["distribusi_json"]) else []
+        recs_list = raw_dist if isinstance(raw_dist, list) else []
+        if has_minat:
+            filled_count += 1
+            pop_kw_counter.update(set(top_kw))
+            for rec_it in recs_list[:2]:
+                pop_rec_counter[(rec_it.get("name", ""), rec_it.get("kind", "Rekomendasi"))] += 1
+            if r["sumber_input"]:
+                sources_set.add(r["sumber_input"])
+        hp = r["no_hp"] or ""
+        kat = r["kategori_utama"] or ""
+        rec = {
+            "nim": r["nim"],
+            "nama": r["nama"],
+            "angkatan": r["angkatan"],
+            "advisor": r["advisor"],
+            "ipk": r["ipk"],
+            "no_hp": hp,
+            "wa_url": format_wa_url(hp),
+            "minat": r["keyword_minat"] or "",
+            "keyword_minat": r["keyword_minat"] or "",
+            "prestasi_sma": r["prestasi_sma"] or "",
+            "kategori_utama": kat or "Belum Mengisi Minat",
+            "skor_kecocokan": r["skor_kecocokan"],
+            "top_keywords": top_kw,
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw],
+            "recommendations": recs_list,
+            "rekomendasi": build_recommendations(kat, raw_dist) if has_minat else None,
+            "sumber_input": r["sumber_input"] or "—",
+            "lomba_top": (recs_list[0]["name"] if recs_list else (kat if has_minat else "")),
+        }
+        if len(talents) < 6 and has_minat and hp:
+            talents.append(rec)
+        if status_filter == "sudah" and not has_minat:
+            continue
+        if status_filter == "belum" and has_minat:
+            continue
+        if year_filter and str(rec["angkatan"]) != year_filter:
+            continue
+        if sumber_filter and rec["sumber_input"] != sumber_filter:
+            continue
+        if tag_filter and tag_filter not in [t.lower() for t in top_kw]:
+            continue
+        if rec_filter and rec_filter not in [x.get("name", "") for x in recs_list] and rec["kategori_utama"] != rec_filter:
+            continue
+        if q:
+            hay = " ".join(
+                [
+                    rec["nim"],
+                    rec["nama"],
+                    rec["no_hp"],
+                    rec["minat"],
+                    rec["prestasi_sma"],
+                    " ".join(top_kw),
+                    " ".join(format_term_label(t) for t in top_kw),
+                    " ".join(x.get("name", "") for x in recs_list),
+                ]
+            ).lower()
+            if q not in hay:
+                continue
+        records.append(rec)
+
+    if sort_by == "skor_desc":
+        records.sort(key=lambda x: (x["skor_kecocokan"] is None, -(x["skor_kecocokan"] or 0), -x["angkatan"], x["nim"]))
+    elif sort_by == "nama_asc":
+        records.sort(key=lambda x: x["nama"].casefold())
+
+    invites = [
+        dict(x)
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'minat' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
+    ]
+    prestasi_pending = c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
+    prestasi_total = c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0]
+
+    popular_interests = [
+        {"term": term, "label": format_term_label(term), "count": cnt}
+        for term, cnt in pop_kw_counter.most_common(12)
+        if cnt > 0
+    ]
+    popular_recs = [
+        {"name": name, "kind": kind, "count": cnt}
+        for (name, kind), cnt in pop_rec_counter.most_common(8)
+        if cnt > 0 and name
+    ]
+
+    return {
+        "total_mhs": len(combined_items),
+        "filled_count": filled_count,
+        "unfilled_count": len(combined_items) - filled_count,
+        "prestasi_pending": prestasi_pending,
+        "prestasi_total": prestasi_total,
+        "popular_interests": popular_interests,
+        "popular_recs": popular_recs,
+        "categories": [r["name"] for r in popular_recs],
+        "cat_counts": popular_recs,
+        "sources": sorted(sources_set) or ["Data Angkatan 2022", "Simulasi", "Portal Mahasiswa", "Tautan Undangan Minat", "Import CSV Kajur"],
+        "talents": talents,
+        "records": records,
+        "invites": invites,
+        "years": sorted({r["angkatan"] for r in combined_items}, reverse=True),
+        "suggest_students": [
+            {
+                "nim": x["nim"],
+                "nama": x["nama"],
+                "angkatan": x["angkatan"],
+                "has_minat": bool(x["keyword_minat"]),
+                "minat": (x["keyword_minat"] or "")[:70],
+            }
+            for x in combined_items
+        ],
+    }
+
+
+def build_topic3_prestasi_kajur(c, query_params) -> dict:
+    ensure_topic_tables(c)
+    q = (query_params.get("q") or "").strip().lower()
+    status_f = (query_params.get("status") or "").strip()
+    tingkat_f = (query_params.get("tingkat") or "").strip()
+    jenjang_f = (query_params.get("jenjang") or "").strip()
+    tahun_f = (query_params.get("tahun") or "").strip()
+
+    all_rows = [
+        dict(r)
+        for r in c.execute(
+            """SELECT p.*, ir.semester AS semester
+               FROM topic3_prestasi p
+               LEFT JOIN integrated_reports ir ON ir.id = p.id
+               ORDER BY p.id DESC"""
+        ).fetchall()
+    ]
+    for r in all_rows:
+        r["wa_url"] = format_wa_url(r.get("no_hp", ""))
+    filtered = []
+    for r in all_rows:
+        if status_f:
+            if status_f == "Terverifikasi":
+                if not r["status_verifikasi"].startswith("Terverifikasi"):
+                    continue
+            elif r["status_verifikasi"] != status_f:
+                continue
+        if tingkat_f and r["tingkat"] != tingkat_f:
+            continue
+        if jenjang_f and r["jenjang_prestasi"] != jenjang_f:
+            continue
+        if tahun_f and str(r.get("tahun", "")) != tahun_f:
+            continue
+        if q and q not in f"{r['nim']} {r['nama_mahasiswa']} {r['nama_kegiatan']} {r['prestasi_diraih']} {r['nama_pembimbing']}".lower():
+            continue
+        filtered.append(r)
+
+    invites = [
+        dict(x)
+        for x in c.execute(
+            "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'prestasi' ORDER BY is_active DESC, created_at DESC LIMIT 8"
+        ).fetchall()
+    ]
+
+    stu_pool: dict[str, dict] = {}
+    for st in c.execute("SELECT nim, cohort, data FROM students ORDER BY cohort DESC, nim").fetchall():
+        nm = json.loads(st["data"]).get("nama_mahasiswa", st["nim"])
+        stu_pool[st["nim"]] = {"nim": st["nim"], "nama": nm, "angkatan": st["cohort"], "count": 0}
+    act_counts: Counter[tuple[str, str, str]] = Counter()
+    adv_counts: Counter[str] = Counter()
+    for r in all_rows:
+        nim_k = r["nim"]
+        if nim_k not in stu_pool:
+            stu_pool[nim_k] = {"nim": nim_k, "nama": r["nama_mahasiswa"] or nim_k, "angkatan": r.get("angkatan") or 2026, "count": 0}
+        stu_pool[nim_k]["count"] += 1
+        if r.get("nama_kegiatan"):
+            act_counts[(r["nama_kegiatan"], str(r.get("tahun") or ""), r.get("tingkat") or "")] += 1
+        adv = (r.get("nama_pembimbing") or "").strip()
+        if adv and adv not in ("—", "-", "Tanpa pembimbing"):
+            adv_counts[adv] += 1
+
+    return {
+        "total": len(all_rows),
+        "menunggu": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Menunggu")),
+        "terverifikasi": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Terverifikasi")),
+        "ditolak": sum(1 for r in all_rows if r["status_verifikasi"] == "Ditolak"),
+        "years": sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True),
+        "rows": filtered,
+        "invites": invites,
+        "suggest_students": sorted(stu_pool.values(), key=lambda x: (-int(x.get("count") or 0), -int(x.get("angkatan") or 0), x["nim"])),
+        "suggest_activities": [
+            {"nama_kegiatan": nm, "tahun": th, "tingkat": tg, "count": cnt}
+            for (nm, th, tg), cnt in act_counts.most_common(40)
+        ],
+        "suggest_advisors": [{"nama": nm, "count": cnt} for nm, cnt in adv_counts.most_common(25)],
+    }
+
+
+def build_topic3_student_context(c, nim: str) -> dict:
+    ensure_topic_tables(c)
+    row = c.execute("SELECT nim, cohort, advisor, data FROM students WHERE nim=?", (nim,)).fetchone()
+    sd = json.loads(row["data"]) if row else {}
+    m = c.execute("SELECT * FROM topic3_minat WHERE nim=?", (nim,)).fetchone()
+    minat = None
+    if m:
+        kat = m["kategori_utama"]
+        raw_dist = json.loads(m["distribusi_json"] or "[]")
+        top_kw = json.loads(m["top_keywords_json"] or "[]")
+        recs_list = raw_dist if isinstance(raw_dist, list) else []
+        minat = {
+            "no_hp": m["no_hp"] or "",
+            "minat": m["keyword_minat"],
+            "keyword_minat": m["keyword_minat"],
+            "prestasi_sma": m["prestasi_sma"],
+            "kategori_utama": kat,
+            "skor_kecocokan": m["skor_kecocokan"],
+            "recommendations": recs_list,
+            "distribusi": raw_dist,
+            "top_keywords": top_kw,
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw],
+            "sumber_input": m["sumber_input"],
+            "updated_at": m["updated_at"],
+            "rekomendasi": build_recommendations(kat, raw_dist),
+        }
+    prestasi = [
+        dict(r)
+        for r in c.execute(
+            """SELECT p.*, ir.semester AS semester
+               FROM topic3_prestasi p
+               LEFT JOIN integrated_reports ir ON ir.id = p.id
+               WHERE p.nim=?
+               ORDER BY p.id DESC""",
+            (nim,),
+        ).fetchall()
+    ]
+    return {
+        "nim": nim,
+        "nama": sd.get("nama_mahasiswa", nim),
+        "angkatan": row["cohort"] if row else 2026,
+        "advisor": row["advisor"] if row else "—",
+        "minat": minat,
+        "prestasi": prestasi,
+    }

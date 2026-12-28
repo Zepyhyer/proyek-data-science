@@ -1,0 +1,22 @@
+{
+  "model": "paraphrase-multilingual-MiniLM-L12-v2",
+  "metode_utama": "TF-IDF judul utuh (utama)",
+  "jumlah_TA": 284,
+  "sumber_tahun": "tanggal_ujian",
+  "label_tahun": "Tahun ujian",
+  "abstrak_dipakai_ta": false,
+  "abstrak_dipakai_pub": true,
+  "bobot_hibrida": {
+    "objek": 0.35,
+    "metode": 0.25,
+    "inti": 0.2,
+    "tfidf": 0.2
+  },
+  "ambang_utama": 0.3443482733352509,
+  "ambang_tervalidasi": true,
+  "K": 14,
+  "ambang_selaras": 0.5,
+  "ambang_selaras_tervalidasi": false,
+  "roadmap_dummy": false,
+  "seed": 42
+}

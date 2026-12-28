@@ -1,0 +1,1717 @@
+{
+  "generated_at": "2026-12-27T03:34:41+00:00",
+  "solver": "SciPy HiGHS MILP",
+  "metode_terpilih": "MILP Jumat Ketat (Maks 1/slot)",
+  "aturan": {
+    "hari": "Jumat",
+    "slots": [
+      {
+        "label": "Pagi",
+        "jam": "08:00 - 10:00"
+      },
+      {
+        "label": "Siang",
+        "jam": "13:00 - 15:00"
+      },
+      {
+        "label": "Sore",
+        "jam": "15:30 - 17:30"
+      }
+    ],
+    "ruangan": [
+      "Ruang Jurusan",
+      "LAB CSAI",
+      "LAB KBJ",
+      "LAB RPL"
+    ],
+    "maks_sesi_per_jam": 2,
+    "n_jumat_horizon": 15,
+    "mulai_jumat": "2027-01-08"
+  },
+  "meta": {
+    "status": "FEASIBLE_TL",
+    "gap_pct": 36.89,
+    "runtime_s": 15.149,
+    "W_max": 10,
+    "D_max": 3,
+    "n_vars": 3076,
+    "n_constraints": 1882
+  },
+  "audit": {
+    "valid": true,
+    "errors": [],
+    "total_terjadwal": 68,
+    "jumlah_hari_terpakai": 10,
+    "bentrok_slot_paralel": 0,
+    "maks_ujian_dosen_per_hari": 3
+  },
+  "benchmark": [
+    {
+      "Metode": "Greedy Jumat (Maks 1/slot)",
+      "Status": "Heuristik",
+      "Detik": "0.009",
+      "Gap_Pct": "",
+      "Terjadwal": "68",
+      "Hari": "10",
+      "Bentrok_Slot": "0",
+      "Maks_Per_Hari": "3",
+      "Valid": "True"
+    },
+    {
+      "Metode": "MILP Jumat Ketat (Maks 1/slot)",
+      "Status": "FEASIBLE_TL",
+      "Detik": "15.149",
+      "Gap_Pct": "36.89",
+      "Terjadwal": "68",
+      "Hari": "10",
+      "Bentrok_Slot": "0",
+      "Maks_Per_Hari": "3",
+      "Valid": "True"
+    },
+    {
+      "Metode": "MILP Jumat Toleransi (Maks 2/slot)",
+      "Status": "FAIL_1",
+      "Detik": "15.136",
+      "Gap_Pct": "",
+      "Terjadwal": "0",
+      "Hari": "0",
+      "Bentrok_Slot": "0",
+      "Maks_Per_Hari": "0",
+      "Valid": "False"
+    }
+  ],
+  "schedule": [
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E121057",
+      "Mahasiswa": "FELLONNISA SURIA",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "L.M. Fid Aksara, S.Kom., M.Kom. / Ir. Subardin, S.T., M.T.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ir. Hasmina Tari Mokui, S.T., M.Eng., Ph.D. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "l m fid aksara",
+        "subardin"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "hasmina tari mokui",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "1"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122059",
+      "Mahasiswa": "JABIR MUKTABIR",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Isnawaty, S.Si., M.T.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Sutardi, S.Kom., M.T. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "sutardi",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "2"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121049",
+      "Mahasiswa": "ANISA NUR FADILLA",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Adha Mashur Sajiah, S.T., M.Eng. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "muhammad ihsan sarita",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "asrul sani",
+        "adha mashur sajiah",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "3"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E121094",
+      "Mahasiswa": "TAUFIK HIDAYAT",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Rizal Adi Saputra, S.T., M.Kom. / Masykur Kimsan, S.T., M.T.",
+      "Penguji": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Ilham Julian Efendi, S.T., M.T. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "rizal adi saputra",
+        "masykur kimsan"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad golok jaya",
+        "ilham julian efendi",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "4"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122026",
+      "Mahasiswa": "NURDIAN KASIM",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "l m fid aksara"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "muhammad ihsan sarita",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "5"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121047",
+      "Mahasiswa": "ANAWULA MENGGAA TINGGOA",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Prof. Drs. Asrul Sani, M.Sc., Ph.D.",
+      "Penguji": "Bambang Pramono, S.Si., M.T. / Sutardi, S.Kom., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "asrul sani"
+      ],
+      "Penguji_Keys": [
+        "bambang pramono",
+        "sutardi",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "6"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122114",
+      "Mahasiswa": "MUH AKRAM ABBAS",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ir. Hasmina Tari Mokui, S.T., M.Eng., Ph.D.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Isnawaty, S.Si., M.T. / Adha Mashur Sajiah, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "hasmina tari mokui"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "isnawaty",
+        "adha mashur sajiah"
+      ],
+      "Konflik": "Aman",
+      "No": "7"
+    },
+    {
+      "Tanggal": "2027-01-08",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121022",
+      "Mahasiswa": "ANYA SALSABILA",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Jumadil Nangi, S.Kom., M.Kom. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "asrul sani",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad golok jaya",
+        "jumadil nangi",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "8"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122036",
+      "Mahasiswa": "AL MUHAIMIN ZAIN",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / La Surimi, S.Si., M.Cs.",
+      "Penguji": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Statiswaty, S.T., MMSI.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "la surimi"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad golok jaya",
+        "muhammad ihsan sarita",
+        "statiswaty"
+      ],
+      "Konflik": "Aman",
+      "No": "9"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122053",
+      "Mahasiswa": "FIQRAH IDUL DWI ANUGRAH",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Ilham Julian Efendi, S.T., M.T. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Jumadil Nangi, S.Kom., M.Kom. / Dr. Natalis Ransi, S.Si., M.Cs.",
+      "Pembimbing_Keys": [
+        "ilham julian efendi",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "jumadil nangi",
+        "natalis ransi"
+      ],
+      "Konflik": "Aman",
+      "No": "10"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122008",
+      "Mahasiswa": "DEVY NATALIA NURTIANI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Isnawaty, S.Si., M.T. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Asa Hari Wibowo, S.T., M.Eng. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "isnawaty",
+        "l m fid aksara"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "asa hari wibowo",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "11"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122087",
+      "Mahasiswa": "AGUSRIYATI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Ilham Julian Efendi, S.T., M.T.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Statiswaty, S.T., MMSI. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "ilham julian efendi"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "statiswaty",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "12"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122134",
+      "Mahasiswa": "NURUL AULIA APRILIYANTI",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Isnawaty, S.Si., M.T. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / L.M. Fid Aksara, S.Kom., M.Kom. / Ir. Subardin, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "isnawaty",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad golok jaya",
+        "l m fid aksara",
+        "subardin"
+      ],
+      "Konflik": "Aman",
+      "No": "13"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122073",
+      "Mahasiswa": "NUZUL GUSTI TIARA FITRI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Sutardi, S.Kom., M.T.",
+      "Penguji": "Adha Mashur Sajiah, S.T., M.Eng. / Jumadil Nangi, S.Kom., M.Kom. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "asrul sani",
+        "sutardi"
+      ],
+      "Penguji_Keys": [
+        "adha mashur sajiah",
+        "jumadil nangi",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "14"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122096",
+      "Mahasiswa": "FABELINA AGSARIA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Isnawaty, S.Si., M.T. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "la ode muhammad golok jaya"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "isnawaty",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "15"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122126",
+      "Mahasiswa": "NADYA ELFARETA AZARIN",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Ir. Subardin, S.T., M.T.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Adha Mashur Sajiah, S.T., M.Eng. / Masykur Kimsan, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "subardin"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "adha mashur sajiah",
+        "masykur kimsan"
+      ],
+      "Konflik": "Aman",
+      "No": "16"
+    },
+    {
+      "Tanggal": "2027-01-15",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122033",
+      "Mahasiswa": "USRIANTO",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Statiswaty, S.T., MMSI. / Rahmad Prajono, S.Pd., M.Sc.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Prof. Ir. Mustarum Musaruddin, S.T., MIT., Ph.D. / La Ode Muhammad Bahtiar Aksara, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "statiswaty",
+        "rahmad prajono"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "mustarum musaruddin",
+        "la ode muhammad bahtiar aksara"
+      ],
+      "Konflik": "Aman",
+      "No": "17"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122038",
+      "Mahasiswa": "ALFI ZAHRAH MUHARRAMAH",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Rizal Adi Saputra, S.T., M.Kom.",
+      "Penguji": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Bambang Pramono, S.Si., M.T. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "rizal adi saputra"
+      ],
+      "Penguji_Keys": [
+        "asrul sani",
+        "bambang pramono",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "18"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122129",
+      "Mahasiswa": "NGAWAL MUHAMAD",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Adha Mashur Sajiah, S.T., M.Eng. / La Ode Muhammad Bahtiar Aksara, S.T., M.T. / La Surimi, S.Si., M.Cs.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "adha mashur sajiah",
+        "la ode muhammad bahtiar aksara",
+        "la surimi"
+      ],
+      "Konflik": "Aman",
+      "No": "19"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E120088",
+      "Mahasiswa": "NURJALNI",
+      "Angkatan": "2020",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Ilham Julian Efendi, S.T., M.T. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "muh yamin"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "ilham julian efendi",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "20"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122137",
+      "Mahasiswa": "REKSA LEO SAPUTRA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Isnawaty, S.Si., M.T.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Jumadil Nangi, S.Kom., M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "jumadil nangi",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "21"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121086",
+      "Mahasiswa": "RAFLI BALANI",
+      "Angkatan": "2021",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Nani Restati Siregar, S.Psi., M.Si. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "nani restati siregar",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "muhammad ihsan sarita",
+        "muh yamin",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "22"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122093",
+      "Mahasiswa": "DIKI ARDIKA WIRATAMA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Adha Mashur Sajiah, S.T., M.Eng. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "adha mashur sajiah",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "23"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122100",
+      "Mahasiswa": "INDRI",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / La Ode Muhammad Bahtiar Aksara, S.T., M.T.",
+      "Penguji": "Statiswaty, S.T., MMSI. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "la ode muhammad bahtiar aksara"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "muhammad ihsan sarita",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "24"
+    },
+    {
+      "Tanggal": "2027-01-22",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122092",
+      "Mahasiswa": "DIKHSAN DWIRANGGA TIBONG",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "L.M. Fid Aksara, S.Kom., M.Kom. / Isnawaty, S.Si., M.T.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / La Surimi, S.Si., M.Cs. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "l m fid aksara",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "la surimi",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "25"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122023",
+      "Mahasiswa": "NELTI JULIANA SAHERA",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Prof. Ir. Mustarum Musaruddin, S.T., MIT., Ph.D. / Rizal Adi Saputra, S.T., M.Kom.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Dr. Gusti Ngurah Adhi Wibowo, S.Si., M.Si. / Adha Mashur Sajiah, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "mustarum musaruddin",
+        "rizal adi saputra"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "gusti ngurah adhi wibowo",
+        "adha mashur sajiah"
+      ],
+      "Konflik": "Aman",
+      "No": "26"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122065",
+      "Mahasiswa": "MUH. AFDAL ZIQRI RAMADHAN",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Isnawaty, S.Si., M.T.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "la ode muhammad bahtiar aksara",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "27"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121017",
+      "Mahasiswa": "YULINDA RIZKY ANGELIA MURSALIM",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Dr. Nani Restati Siregar, S.Psi., M.Si.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ir. Hasmina Tari Mokui, S.T., M.Eng., Ph.D.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "nani restati siregar"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "muhammad ihsan sarita",
+        "hasmina tari mokui"
+      ],
+      "Konflik": "Aman",
+      "No": "28"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122128",
+      "Mahasiswa": "NAWIR",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ir. Subardin, S.T., M.T.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Achmad Nur Aliansyah, S.T., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "subardin"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "achmad nur aliansyah",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "29"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122074",
+      "Mahasiswa": "PUTRI ANGRAINI AZIZ",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Adha Mashur Sajiah, S.T., M.Eng.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "adha mashur sajiah"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "muhammad ihsan sarita",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "30"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122144",
+      "Mahasiswa": "UMAR FARUQ MANEK",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Dr. Natalis Ransi, S.Si., M.Cs. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "natalis ransi",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "31"
+    },
+    {
+      "Tanggal": "2027-01-29",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122051",
+      "Mahasiswa": "FAJAR PANAUGI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "muhammad ihsan sarita",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "32"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122052",
+      "Mahasiswa": "FARRAS SIDA TORUNTJU",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Statiswaty, S.T., MMSI. / Sutardi, S.Kom., M.T. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "sutardi",
+        "muhammad ihsan sarita"
+      ],
+      "Konflik": "Aman",
+      "No": "33"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122146",
+      "Mahasiswa": "WAHYU AL HIDAYAT",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Prof. Ir. Mustarum Musaruddin, S.T., MIT., Ph.D. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Kobajashi Togo Isamu, S.Pi., M.P. / Achmad Nur Aliansyah, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "mustarum musaruddin",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "kobajashi togo isamu",
+        "achmad nur aliansyah"
+      ],
+      "Konflik": "Aman",
+      "No": "34"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122011",
+      "Mahasiswa": "ELFIANI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Isnawaty, S.Si., M.T. / La Surimi, S.Si., M.Cs.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "ryan rinaldi hadistio"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "isnawaty",
+        "la surimi"
+      ],
+      "Konflik": "Aman",
+      "No": "35"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122002",
+      "Mahasiswa": "ANDI ANUGRAH MA'ARIF",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom.",
+      "Penguji": "Statiswaty, S.T., MMSI. / Dr. Natalis Ransi, S.Si., M.Cs. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "muhammad ihsan sarita"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "natalis ransi",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "36"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122030",
+      "Mahasiswa": "SITI NURAFIAH",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / Dr. Nani Restati Siregar, S.Psi., M.Si.",
+      "Penguji": "Adha Mashur Sajiah, S.T., M.Eng. / Rizal Adi Saputra, S.T., M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "nani restati siregar"
+      ],
+      "Penguji_Keys": [
+        "adha mashur sajiah",
+        "rizal adi saputra",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "37"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121060",
+      "Mahasiswa": "HAUDZAN ZAKY SYAHRANDI LASAIMA",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "L.M. Fid Aksara, S.Kom., M.Kom. / Isnawaty, S.Si., M.T.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Bambang Pramono, S.Si., M.T. / Dr. Ir. Asminar, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "l m fid aksara",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "bambang pramono",
+        "asminar"
+      ],
+      "Konflik": "Aman",
+      "No": "38"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122141",
+      "Mahasiswa": "SITI RAHMAYANI OSE",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "L.M. Fid Aksara, S.Kom., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Muhammad Irwan Syahib, S.T., M.Kom. / Achmad Nur Aliansyah, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "l m fid aksara",
+        "muhammad ihsan sarita"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "muhammad irwan syahib",
+        "achmad nur aliansyah"
+      ],
+      "Konflik": "Aman",
+      "No": "39"
+    },
+    {
+      "Tanggal": "2027-02-05",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122062",
+      "Mahasiswa": "KHAERUNNI SALSA BILLAH",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Rizal Adi Saputra, S.T., M.Kom. / Sutardi, S.Kom., M.T.",
+      "Penguji": "Isnawaty, S.Si., M.T. / Ilham Julian Efendi, S.T., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "rizal adi saputra",
+        "sutardi"
+      ],
+      "Penguji_Keys": [
+        "isnawaty",
+        "ilham julian efendi",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "40"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122136",
+      "Mahasiswa": "RAMA QUBRA PUTRA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Adha Mashur Sajiah, S.T., M.Eng. / Sutardi, S.Kom., M.T.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "muh yamin",
+        "adha mashur sajiah",
+        "sutardi"
+      ],
+      "Konflik": "Aman",
+      "No": "41"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121029",
+      "Mahasiswa": "IKSAN",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Dr. Natalis Ransi, S.Si., M.Cs.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Statiswaty, S.T., MMSI. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "natalis ransi"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "statiswaty",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "42"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122077",
+      "Mahasiswa": "REYVAN REVOLUSIONER AR",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / Sutardi, S.Kom., M.T.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "sutardi"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "muh yamin",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "43"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122091",
+      "Mahasiswa": "ASHABUL",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Achmad Nur Aliansyah, S.T., M.T.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ir. Subardin, S.T., M.T. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "achmad nur aliansyah"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "subardin",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "44"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122040",
+      "Mahasiswa": "ALVIANTO RAMADANA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / La Surimi, S.Si., M.Cs.",
+      "Penguji": "Statiswaty, S.T., MMSI. / L.M. Fid Aksara, S.Kom., M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "la surimi"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "l m fid aksara",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "45"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122083",
+      "Mahasiswa": "ADE SYIFA BADARUDIN",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Penguji": "Adha Mashur Sajiah, S.T., M.Eng. / Ir. Hasmina Tari Mokui, S.T., M.Eng., Ph.D. / Rizal Adi Saputra, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "la ode muhammad golok jaya",
+        "l m fid aksara"
+      ],
+      "Penguji_Keys": [
+        "adha mashur sajiah",
+        "hasmina tari mokui",
+        "rizal adi saputra"
+      ],
+      "Konflik": "Aman",
+      "No": "46"
+    },
+    {
+      "Tanggal": "2027-02-12",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122049",
+      "Mahasiswa": "ERMILA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Nani Restati Siregar, S.Psi., M.Si. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Ilham Julian Efendi, S.T., M.T. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "nani restati siregar",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "ilham julian efendi",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "47"
+    },
+    {
+      "Tanggal": "2027-02-19",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122111",
+      "Mahasiswa": "MUH. GIAN AMANAH MUSTAKIM",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Ilham Julian Efendi, S.T., M.T. / Bambang Pramono, S.Si., M.T.",
+      "Penguji": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "ilham julian efendi",
+        "bambang pramono"
+      ],
+      "Penguji_Keys": [
+        "asrul sani",
+        "muhammad ihsan sarita",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "48"
+    },
+    {
+      "Tanggal": "2027-02-19",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122101",
+      "Mahasiswa": "ISRA NUR RAHAYU",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Jumadil Nangi, S.Kom., M.Kom. / Dr. Ridwan Syah Nuhun, S.T., M.T. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "jumadil nangi",
+        "ridwan syah nuhun",
+        "l m fid aksara"
+      ],
+      "Konflik": "Aman",
+      "No": "49"
+    },
+    {
+      "Tanggal": "2027-02-19",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122035",
+      "Mahasiswa": "WILDA RAHMA RISKIKA",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Bambang Pramono, S.Si., M.T. / Rizal Adi Saputra, S.T., M.Kom.",
+      "Penguji": "Prof. Drs. Asrul Sani, M.Sc., Ph.D. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "bambang pramono",
+        "rizal adi saputra"
+      ],
+      "Penguji_Keys": [
+        "asrul sani",
+        "muhammad ihsan sarita",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "50"
+    },
+    {
+      "Tanggal": "2027-02-19",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122130",
+      "Mahasiswa": "NI LUH ICA ARDINI",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Dr. Natalis Ransi, S.Si., M.Cs. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "natalis ransi",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "51"
+    },
+    {
+      "Tanggal": "2027-02-19",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122045",
+      "Mahasiswa": "ARIEL DJIFEBRIAN ARIEF",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Dr. Ir. Asminar, S.T., M.T.",
+      "Penguji": "Isnawaty, S.Si., M.T. / Bambang Pramono, S.Si., M.T. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "asminar"
+      ],
+      "Penguji_Keys": [
+        "isnawaty",
+        "bambang pramono",
+        "l m fid aksara"
+      ],
+      "Konflik": "Aman",
+      "No": "52"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122078",
+      "Mahasiswa": "SHERLY DWI PUSPITA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Dr. Andi Tenriawaru, S.Si., M.Si. / Isnawaty, S.Si., M.T.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "la ode muhammad golok jaya"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "andi tenriawaru",
+        "isnawaty"
+      ],
+      "Konflik": "Aman",
+      "No": "53"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121019",
+      "Mahasiswa": "Ahmad Fadli Ramadhan",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Rizal Adi Saputra, S.T., M.Kom. / Jumadil Nangi, S.Kom., M.Kom.",
+      "Penguji": "Bambang Pramono, S.Si., M.T. / Adha Mashur Sajiah, S.T., M.Eng. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "rizal adi saputra",
+        "jumadil nangi"
+      ],
+      "Penguji_Keys": [
+        "bambang pramono",
+        "adha mashur sajiah",
+        "l m fid aksara"
+      ],
+      "Konflik": "Aman",
+      "No": "54"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122132",
+      "Mahasiswa": "NINIS PUTRI ARAFA",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / Statiswaty, S.T., MMSI.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "statiswaty"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "muhammad ihsan sarita",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "55"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122019",
+      "Mahasiswa": "MEUTYA NATHANIA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Jumadil Nangi, S.Kom., M.Kom. / Isnawaty, S.Si., M.T.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Asa Hari Wibowo, S.T., M.Eng. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "jumadil nangi",
+        "isnawaty"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "asa hari wibowo",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "56"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122098",
+      "Mahasiswa": "FEBRI NUSA BAKTI",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Ilham Julian Efendi, S.T., M.T.",
+      "Penguji": "Statiswaty, S.T., MMSI. / Bambang Pramono, S.Si., M.T. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "ilham julian efendi"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "bambang pramono",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "57"
+    },
+    {
+      "Tanggal": "2027-02-26",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122014",
+      "Mahasiswa": "HIKMA",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Sutardi, S.Kom., M.T. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom.",
+      "Penguji": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Dr. Natalis Ransi, S.Si., M.Cs. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "sutardi",
+        "muhammad ihsan sarita"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad golok jaya",
+        "natalis ransi",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "58"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122104",
+      "Mahasiswa": "JALALUDDIN MUFLIH",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "Ilham Julian Efendi, S.T., M.T. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Rizal Adi Saputra, S.T., M.Kom. / Jumadil Nangi, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "ilham julian efendi",
+        "l m fid aksara"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "rizal adi saputra",
+        "jumadil nangi"
+      ],
+      "Konflik": "Aman",
+      "No": "59"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122119",
+      "Mahasiswa": "MUHAMMAD NAUVAL NESYA RAMADHAN",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Sutardi, S.Kom., M.T.",
+      "Penguji": "Bambang Pramono, S.Si., M.T. / Prof. Dr. Ir. La Ode Muhammad Golok Jaya, S.T., M.T. / Ir. Hasmina Tari Mokui, S.T., M.Eng., Ph.D.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "sutardi"
+      ],
+      "Penguji_Keys": [
+        "bambang pramono",
+        "la ode muhammad golok jaya",
+        "hasmina tari mokui"
+      ],
+      "Konflik": "Aman",
+      "No": "60"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB KBJ",
+      "NIM": "E1E122124",
+      "Mahasiswa": "MURSAWAL",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / L.M. Fid Aksara, S.Kom., M.Kom.",
+      "Penguji": "Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Dr. Arman, S.Si., M.Si. / Jumadil Nangi, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "muh yamin",
+        "l m fid aksara"
+      ],
+      "Penguji_Keys": [
+        "muhammad ihsan sarita",
+        "arman",
+        "jumadil nangi"
+      ],
+      "Konflik": "Aman",
+      "No": "61"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121082",
+      "Mahasiswa": "NUR HIKMAH WULANDARI",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Statiswaty, S.T., MMSI. / Ilham Julian Efendi, S.T., M.T. / Rahmad Prajono, S.Pd., M.Sc.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "statiswaty",
+        "ilham julian efendi",
+        "rahmad prajono"
+      ],
+      "Konflik": "Aman",
+      "No": "62"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122118",
+      "Mahasiswa": "MUHAMMAD LUTFI FAUSAN",
+      "Angkatan": "2022",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Isnawaty, S.Si., M.T. / Achmad Nur Aliansyah, S.T., M.T.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Dr. Ir. Asminar, S.T., M.T. / Muhammad Irwan Syahib, S.T., M.Kom.",
+      "Pembimbing_Keys": [
+        "isnawaty",
+        "achmad nur aliansyah"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "asminar",
+        "muhammad irwan syahib"
+      ],
+      "Konflik": "Aman",
+      "No": "63"
+    },
+    {
+      "Tanggal": "2027-03-05",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E120046",
+      "Mahasiswa": "RAYA SRIKANDI",
+      "Angkatan": "2020",
+      "Jenis": "Skripsi",
+      "Pembimbing": "Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "Bambang Pramono, S.Si., M.T. / Statiswaty, S.T., MMSI. / Ilham Julian Efendi, S.T., M.T.",
+      "Pembimbing_Keys": [
+        "muhammad ihsan sarita",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "bambang pramono",
+        "statiswaty",
+        "ilham julian efendi"
+      ],
+      "Konflik": "Aman",
+      "No": "64"
+    },
+    {
+      "Tanggal": "2027-03-12",
+      "Hari": "Jumat",
+      "Slot": "Pagi",
+      "Jam": "08:00 - 10:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121006",
+      "Mahasiswa": "NASIR AZIS JAELANI",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Dr. Andi Tenriawaru, S.Si., M.Si. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Penguji": "L.M. Fid Aksara, S.Kom., M.Kom. / Dr. Ir. Muh. Yamin, S.T., M.Eng., MTA. / Sutardi, S.Kom., M.T.",
+      "Pembimbing_Keys": [
+        "andi tenriawaru",
+        "asa hari wibowo"
+      ],
+      "Penguji_Keys": [
+        "l m fid aksara",
+        "muh yamin",
+        "sutardi"
+      ],
+      "Konflik": "Aman",
+      "No": "65"
+    },
+    {
+      "Tanggal": "2027-03-12",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "LAB CSAI",
+      "NIM": "E1E122110",
+      "Mahasiswa": "MUH. FIKRY HAYKHAL",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "L.M. Fid Aksara, S.Kom., M.Kom. / Ilham Julian Efendi, S.T., M.T.",
+      "Penguji": "Rizal Adi Saputra, S.T., M.Kom. / Sutardi, S.Kom., M.T. / Asa Hari Wibowo, S.T., M.Eng.",
+      "Pembimbing_Keys": [
+        "l m fid aksara",
+        "ilham julian efendi"
+      ],
+      "Penguji_Keys": [
+        "rizal adi saputra",
+        "sutardi",
+        "asa hari wibowo"
+      ],
+      "Konflik": "Aman",
+      "No": "66"
+    },
+    {
+      "Tanggal": "2027-03-12",
+      "Hari": "Jumat",
+      "Slot": "Siang",
+      "Jam": "13:00 - 15:00",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E121007",
+      "Mahasiswa": "NI MADE SRI ULANDARI",
+      "Angkatan": "2021",
+      "Jenis": "Proposal",
+      "Pembimbing": "Adha Mashur Sajiah, S.T., M.Eng. / Dr. Nani Restati Siregar, S.Psi., M.Si.",
+      "Penguji": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Dr. Ir. Muhammad Ihsan Sarita, M.Kom. / Ryan Rinaldi Hadistio, S.Kom., M.Kom.",
+      "Pembimbing_Keys": [
+        "adha mashur sajiah",
+        "nani restati siregar"
+      ],
+      "Penguji_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "muhammad ihsan sarita",
+        "ryan rinaldi hadistio"
+      ],
+      "Konflik": "Aman",
+      "No": "67"
+    },
+    {
+      "Tanggal": "2027-03-12",
+      "Hari": "Jumat",
+      "Slot": "Sore",
+      "Jam": "15:30 - 17:30",
+      "Ruang": "Ruang Jurusan",
+      "NIM": "E1E122148",
+      "Mahasiswa": "WIFNA NAISYARAH",
+      "Angkatan": "2022",
+      "Jenis": "Proposal",
+      "Pembimbing": "La Ode Muhammad Bahtiar Aksara, S.T., M.T. / Statiswaty, S.T., MMSI.",
+      "Penguji": "Sutardi, S.Kom., M.T. / Adha Mashur Sajiah, S.T., M.Eng. / Dr. Natalis Ransi, S.Si., M.Cs.",
+      "Pembimbing_Keys": [
+        "la ode muhammad bahtiar aksara",
+        "statiswaty"
+      ],
+      "Penguji_Keys": [
+        "sutardi",
+        "adha mashur sajiah",
+        "natalis ransi"
+      ],
+      "Konflik": "Aman",
+      "No": "68"
+    }
+  ]
+}

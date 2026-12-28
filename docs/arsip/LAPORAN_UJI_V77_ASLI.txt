@@ -1,0 +1,56 @@
+LAPORAN UJI V7.7 — 23 Desember 2026
+PASS 79 pemeriksaan integrasi
+PASS 101 pemeriksaan PA/Kajur
+PASS 173 pemeriksaan API React
+PASS 89 pemeriksaan akun V6
+PASS 41 pemeriksaan regresi V7.5
+PASS 32 pemeriksaan revisi V7.6
+PASS 20 pemeriksaan akun V7.6.1
+PASS 29 pemeriksaan revisi V7.7
+Total 564 pemeriksaan logika/API. PASS 186 payload/tampilan React render statis.
+PASS build production React/Vite.
+PASS perbandingan 874 prediksi dan 214 ID prestasi unik dengan V7.6.1.
+PASS 41 akun pada instalasi bersih, sebaran 0–4 sesi di 2022–2026,
+     empat sesi dapat diuji dengan login lama E1E123006, E1E123061, E1E123066,
+     E1E124020, E1E124058; tidak ada persetujuan Kajur otomatis.
+PASS migrasi dari database V7.6.1: 874 mahasiswa, 41 akun, sesi 2025/2026,
+     hasil/capaian dan status prestasi lama dipertahankan; restart idempoten.
+PASS kedua workbook, nilai seluruh sel lama identik; 215 baris sumber dan
+     tiga kolom baru. Pemeriksaan formula lulus. Model joblib identik.
+PASS kartu kontrol satu halaman A4, logo referensi, serif tertanam, empat sesi,
+     QR internal, ruang paraf basah; preview diperiksa.
+BATAS UJI:
+- Linux, SQLite. Jinja2 sistem digunakan. itsdangerous tidak dapat diinstal
+  akibat pembatasan jaringan lingkungan; pengujian API di atas menggunakan
+  adaptor cookie bertanda tangan sementara khusus test, TIDAK disertakan
+  dalam ZIP. Jalankan UJI_WINDOWS.bat untuk verifikasi dengan itsdangerous asli.
+- Belum diuji browser fisik/Windows/HP/tablet atau PostgreSQL aktual.
+- Data akademik/riwayat dan nama lomba yang dilengkapi adalah simulasi.
+  QR hanya verifikasi internal, bukan tanda tangan elektronik tersertifikasi.
+
+--- Riwayat laporan versi sebelumnya (bukan hasil uji V7.7) ---
+PENGUJIAN TAMBAHAN V7.6.1
+PASS 20/20 pemeriksaan akun baru, cakupan dashboard, pembatasan lokal, migrasi dan restart.
+PASS 89/89 akun lama dan Kajur.
+Pengujian SQLite/Linux melalui API; antarmuka React tidak dimodifikasi.
+
+LAPORAN UJI V7.6 — 22 Desember 2026
+Lingkungan: Linux / Python 3.12 / SQLite; browser nyata tidak tersedia.
+PASS 83 pemeriksaan integrasi
+PASS 101 pemeriksaan PA dan Kajur
+PASS 173 pemeriksaan API React
+PASS 89 pemeriksaan akun V6 dan Kajur
+PASS 38 pemeriksaan regresi V7.5
+PASS 32 pemeriksaan revisi V7.6
+PASS 186 payload/tampilan React render statis (semua role, termasuk login dan tab detail)
+PASS migrasi akun Kajur awal, preservasi password pribadi
+PASS build produksi frontend React/Vite (Node tidak dibutuhkan saat menjalankan)
+PASS preview PDF satu halaman A4 untuk materi normal, QR terikat isi dan menolak kode palsu
+PASS hak akses simulasi berdasarkan mahasiswa dan proteksi status bimbingan
+Responsive CSS: drawer <=1024, grid dan kontrol sentuh <=700, tabel scroll; diuji render statis,
+bukan screenshot browser fisik. Uji langsung dengan HP/tablet/PC tetap diperlukan.
+Model Ridge, dataset/seed, gambar dan animasi asli diperiksa dengan perbandingan hash
+pada proses pengemasan, tidak dilatih ulang.
+Tidak diuji: PostgreSQL server, instalasi Windows aktual, perangkat fisik.
+Akun awal hanya lokal. QR adalah bukti persetujuan internal simulasi, bukan TTE tersertifikasi.
+Nama lomba yang belum didukung bukti merupakan ilustrasi data penelitian.

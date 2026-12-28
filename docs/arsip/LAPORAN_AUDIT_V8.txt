@@ -1,0 +1,35 @@
+SISTEM CERDAS AKADEMIK TEKNIK INFORMATIKA UHO
+LAPORAN AUDIT INTEGRASI V8 — 23 Desember 2026
+
+A. HASIL REVISI
+- Sidebar bernomor Topik 1–5; layanan bersama tidak dipisah menurut topik; dashboard dan profil menghubungkan layanan dengan hak akses.
+- Audit UI: perbaikan grid, filter, formulir, tombol yang terpotong, tipografi dan keseimbangan kartu; informasi panjang dilipat di balik ikon; teks berulang dikurangi. Animasi asli dipertahankan. CSS responsif dan frontend React sudah dibangun.
+- TI Assistant dan peringatan dini membaca kelima topik dengan pembatasan berdasarkan peran dan relasi mahasiswa/dosen; notifikasi permintaan jadwal baru diprioritaskan. Pengingat hilang setelah kondisi terselesaikan.
+- Status operasional TA dan mahasiswa tersinkron. Seed V8 menambah 12 lulusan 2021 dan 5 lulusan 2022 berdasarkan data tahap aktif yang cocok; hasil simulasi, bukan data wisuda resmi. Tahap TA menjadi sumber status untuk NIM yang cocok kecuali DO. Label penelitian/pelatihan tetap utuh.
+- Hak akses akun umum dan Kajur dipertahankan; 101 akun awal termasuk 82/82 mahasiswa angkatan 2024. Daftar sandi lokal bersifat privat, bukan kredensial produksi.
+- Revisi lama dipertahankan: pengajuan PA dari mahasiswa, jadwal dengan satu waktu, konfirmasi oleh dosen, penyelesaian cepat untuk simulasi, siklus empat sesi ke Kajur, kartu PDF, prestasi profil dan prediksi pribadi, verifikasi prestasi.
+- 2 workbook terintegrasi: Akademik (23 sheet) dan Penelitian/EDOM (25 sheet), memiliki PETUNJUK, data sumber dan snapshot operasional. Sumber Topik 2 diuji kesetaraan nilai dengan data asal. NIM sebagai kunci, EDOM terpisah dari identitas responden. Sumber/artefak asli masih diperlukan untuk reproduksi model. Workbook dibaca untuk data utama yang ditetapkan pemetaan; transaksi live disimpan di SQLite, bukan mengubah isi workbook.
+- Model integration: model_integration.py dan notebook Model_Integrasi_5_Topik.ipynb menghubungkan model yang sudah dilatih, bukan melatih ulang sebuah estimator tunggal.
+
+B. PENGUJIAN YANG DILAKUKAN
+- Topik 1: rekomendasi TF-IDF + BM25 + RRF, monitoring, pengajuan, pemeriksaan judul, penjadwalan. MILP untuk 32 kandidat aktif menghasilkan 32 jadwal valid, 8 Jumat, maks. 2 ujian/dosen/hari, 12 irisan paralel yang diizinkan, tanpa kesalahan audit. Solver feasible pada batas waktu; gap 8,84%, bukan optimum global terbukti.
+- Topik 2: 874 mahasiswa dan 160 estimasi tersedia. Data historis dipertahankan. Uji bimbingan, notifikasi, simulasi dan prediksi memakai model aktual.
+- Topik 3: katalog minat, rekomendasi, penyimpanan minat, verifikasi prestasi, penghubung ke prestasi/prediksi dan PA.
+- Topik 4: TF-IDF dari artefak asli diuji; pemeriksaan judul mengembalikan lima pembanding dan peringatan kemiripan yang disimpan secara terbatas. Hasil bukan putusan plagiarisme.
+- Topik 5: dashboard historis, 312 embedding dengan 4 cluster KMeans yang sudah ada, penugasan EDOM, pencegahan pengisian ganda, privasi responden dan agregat minimal lima tanggapan pada periode tertutup. Pengingat EDOM otomatis terselesaikan setelah pengisian.
+- Regresi API: 261 pemeriksaan test_react_portal; 79 test_integration; 101 test_pa_superadmin; 42 test_revisi_v75 (diuji ulang setelah prioritas notifikasi diperbaiki); 32 test_revisi_v76; 29 test_revisi_v77; 20 test_student_accounts_v761. Penyesuaian tes V7.5 membedakan hitungan 35 indikasi model sumber dari status operasional yang dinamis.
+- Integrasi: 102 representasi halaman menu lintas empat peran dan autentikasi 82 mahasiswa 2024. test_portal_v8 menguji status operasional vs sumber, jumlah 101 akun, asisten dan kartu 5 topik, hak akses, peringatan kemiripan milik pengguna, pengingat EDOM dan penanda dibaca. Render awal / SSR: 274 pemeriksaan pada pengujian versi V8. 
+- Hasil demo model aktual disimpan dalam HASIL_DEMO_MODEL.json. Notebook menyediakan alur run yang dapat direproduksi; script Python dijalankan, kernel notebook tidak dieksekusi pada lingkungan ini.
+- Build frontend selesai; sumber JavaScript dan hasil dist disertakan. Program uji tersedia di tests/ dan UJI_WINDOWS.bat.
+
+C. BATASAN DAN KEPUTUSAN
+- Pengujian otomatis dilakukan pada Linux/Python dan SQLite, bukan Windows perangkat nyata. Lingkungan tidak memiliki paket sesi resmi ItsDangerous, sehingga shim HMAC terisolasi hanya dipakai dalam pengujian; tidak disertakan pada ZIP. Jinja2 sistem dipakai untuk pengujian. Instalasi pengguna memakai paket resmi requirements.txt. Browser Chromium di lingkungan ini tidak tersedia, sehingga tata letak HP/tablet/PC telah disesuaikan dan diperiksa lewat kode/render awal, belum diuji dengan klik pada perangkat nyata. PostgreSQL opsional dan deployment publik belum diuji.
+- Artefak TF-IDF Topik 4 berasal dari scikit-learn 1.6.1, inferensi pada 1.8.0 berhasil dengan peringatan kompatibilitas; belum dilakukan pelatihan atau validasi metrik ulang.
+- Status tambahan 2021/2022, histori PA awal dan penugasan EDOM tanpa KRS resmi adalah data simulasi. Tidak ada tanda tangan atau persetujuan Kajur asli yang diklaim. Data identitas, prestasi atau nilai yang tidak terverifikasi tidak boleh digunakan sebagai data resmi.
+- Model historis dipertahankan, bukan diasumsikan satu metode ML; kode orchestration dan metode masing-masing ada di aplikasi. Workbook hanya snapshot utama; aset biner, sumber historis, arsip asli dan konfigurasi tetap disertakan untuk audit/reproduksi.
+- ZIP tidak berisi database uji, node_modules, virtual environment, atau cache Python. Saat startup database baru dibuat. Jangan menimpa direktori lama atau memakai database lama untuk uji awal.
+- Gunakan lokal saja. Jangan unggah arsip yang memuat nama/NIM dan akun lokal ke internet. Ganti sandi bila diterapkan di luar pengujian.
+
+D. INSTALASI
+Ekstrak ZIP lengkap; jika gagal unduh, ekstrak semua 4 ZIP bagian dengan Extract Here di folder induk yang sama. Bagian-bagian bukan proyek terpisah dan saling melengkapi.
+Buka folder monitoring-ti-uho, jalankan JALANKAN_WINDOWS.bat (Python 3.12 64-bit), kemudian http://127.0.0.1:8000. Portal Kajur: http://127.0.0.1:8000/kajur/login. Baca README_V8.md. Untuk uji antarakun gunakan profil browser yang berbeda.

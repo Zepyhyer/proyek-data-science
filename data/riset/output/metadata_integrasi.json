@@ -1,0 +1,13 @@
+{
+  "label_tahun": "Tahun ujian",
+  "kolom_sumber_tahun": "tanggal_ujian",
+  "kolom_nim": "nim",
+  "kolom_nama_mahasiswa": "nama",
+  "jumlah_ta": 284,
+  "jumlah_riwayat_penguji": 750,
+  "metode_deteksi_utama": "TF-IDF judul utuh (utama)",
+  "ambang_kemiripan": 0.3443482733352509,
+  "ambang_kemiripan_tervalidasi": true,
+  "roadmap_dummy": false,
+  "ambang_roadmap_tervalidasi": false
+}

@@ -1,0 +1,170 @@
+[
+  {
+    "role": "dosen",
+    "login": "197902152005012001",
+    "ref": "Wa Ode Fatmawati, S.Pd., MA.",
+    "nama_csv": "Wa Ode Fatmawati, S.Pd., MA.",
+    "password": "ebec9709a1bb9f8d9066f6c4c1cd055b$a92fc88daa1faee103552df5ec044421664153c55d4f5431e247e1ad4249832a"
+  },
+  {
+    "role": "dosen",
+    "login": "197811212005012003",
+    "ref": "Nerlin, S.Sos., M.Pd.",
+    "nama_csv": "Nerlin, S.Sos., M.Pd.",
+    "password": "4605cae1b4c4eacb264859c10d8d8c24$9b399cbc7a6648512d878c0b6d3330b575412856298126ecce2949172ea637bf"
+  },
+  {
+    "role": "dosen",
+    "login": "197306231999031002",
+    "ref": "Dr. Arman, S.Si., M.Si.",
+    "nama_csv": "Dr. Arman, S.Si., M.Si.",
+    "password": "3271dd8d2255b462d04eebef07dfa9fd$35097d865a800e05a662c8383285eefefae656a5ebd2252ac27a7a250d0e5710"
+  },
+  {
+    "role": "dosen",
+    "login": "198412252015041002",
+    "ref": "Dr. Natalis Ransi, S.Si., M.Cs.",
+    "nama_csv": "Dr. Natalis Ransi, S.Si., M.Cs.",
+    "password": "a01c67bf30596eacd56e333706e53b08$d5b8de65f70a60eb9a6e7dee5d56b4cbb7803fae2d60e1a298de084d400ce098"
+  },
+  {
+    "role": "dosen",
+    "login": "199201172025061001",
+    "ref": "RYAN RINALDI HADISTIO, S.Kom., M.Kom.",
+    "nama_csv": "RYAN RINALDI HADISTIO, S.Kom., M.Kom.",
+    "password": "a6474b56e5bb13264255cdce6997e556$b48d3b00c8a8034c5db6bb635b21d6b8b90f7e4c7be9a2ebd627c74a3a9a966f"
+  },
+  {
+    "role": "dosen",
+    "login": "197602222010121001",
+    "ref": "Sutardi, S.Kom., M.T",
+    "nama_csv": "Sutardi, S.Kom., M.T",
+    "password": "d02adaf8fd9ea11d56343fdba344da98$6a387f4c34c41a0aa36fbdac93b55b7f334e6dcc1addcf1ac5ffafb2a6939cb4"
+  },
+  {
+    "role": "dosen",
+    "login": "197812172005012002",
+    "ref": "Ir. Hasmina Tari Mokui, ST., M.Eng,. Ph.D",
+    "nama_csv": "Ir. Hasmina Tari Mokui, ST., M.Eng,. Ph.D",
+    "password": "fabda387bd33eb6558735b2efccd86a5$720fc61be2379570698346bcb8fc75d956bc16b617e7fa2b13c4f3505f97c2b9"
+  },
+  {
+    "role": "dosen",
+    "login": "197507222001122001",
+    "ref": "Ir. Yuni Aryani Koedoes, ST., MT.",
+    "nama_csv": "Ir. Yuni Aryani Koedoes, ST., MT.",
+    "password": "3445bdef5fb395393c61ed578307406e$619baea9b16d3a7e17e01ede02834d1c44ed63eafbf04fd3e8aa987cc254914c"
+  },
+  {
+    "role": "dosen",
+    "login": "199306122025061002",
+    "ref": "Muhammad Irwan Syahib, S.T., M.Kom.",
+    "nama_csv": "Muhammad Irwan Syahib, S.T., M.Kom.",
+    "password": "9ac0003fb24cf03a6c048928b82ebe07$b51b65a016237d0c32250dea9c3063f5d3daeaec27dd79e843d101319a58b0a2"
+  },
+  {
+    "role": "dosen",
+    "login": "197104252008011010",
+    "ref": "Bambang Pramono, S.Si., M.T",
+    "nama_csv": "Bambang Pramono, S.Si., MT.",
+    "password": "a7f6a365de832d80d8afa5ec6cd4d388$9e9c539ed22123256987db030550a8b8da8da863d7a82ea4e18fc891cd73a0a1"
+  },
+  {
+    "role": "dosen",
+    "login": "198609292019031011",
+    "ref": "La Ode Muhammad Bahtiar Aksara, S.T., M.T.",
+    "nama_csv": "La Ode Muhammad Bahtiar Aksara, S.T., M.T.",
+    "password": "40cfc0d33630308e62d91dc1818255e5$bc2664aec36b6faaa3ec357f5069b31faf2cffcddde544e0f8be6fa7c209aa20"
+  },
+  {
+    "role": "dosen",
+    "login": "196910102001121001",
+    "ref": "Dr. Mansur, ST., MT.",
+    "nama_csv": "Dr. Mansur, ST., MT.",
+    "password": "209640a304f7426f6c7c87523c263cd8$61c141c63b5e60f0fa27e166fd608ee7fa021d8b64901e01d6205a45d5c1454e"
+  },
+  {
+    "role": "dosen",
+    "login": "198306142010011017",
+    "ref": "Muh. Yamin, ST., M.Eng.",
+    "nama_csv": "Muh. Yamin, ST., M.Eng.",
+    "password": "6e241ea04da6e6c1648d228274e2f8b3$d40084079eae265f5e2995e361f634cc789de2e6d86d01e78b68f5ad5296da60"
+  },
+  {
+    "role": "dosen",
+    "login": "198907112024061002",
+    "ref": "Ilham Julian Efendi, S.T., M.T.",
+    "nama_csv": "Ilham Julian Efendi, S.T., M.T.",
+    "password": "b04d52f8a2013b458a75599bd56e2d55$0975403273767a7a490642615b29431521e57a7097d3ea518ac5b8a6d62d38e6"
+  },
+  {
+    "role": "dosen",
+    "login": "198702062015041003",
+    "ref": "Jumadil Nangi, S.Kom., M.Kom.",
+    "nama_csv": "Jumadil Nangi, S.Kom., M.Kom.",
+    "password": "dbdb6608f73e13450a24992802d7646f$4733a03a942282e2d50f2c7d3476c2db94689a20c09b402bd1ddb04bcf53109c"
+  },
+  {
+    "role": "dosen",
+    "login": "198607052019031013",
+    "ref": "La Surimi, S.Si., M.CS",
+    "nama_csv": "La Surimi, S.Si., M.CS",
+    "password": "020fdcbbcb5989a0801ab2ef264fdad8$2049633254fe49c576df09615ef77910991d40f4d398c336d81768e809e97cda"
+  },
+  {
+    "role": "dosen",
+    "login": "197905202023211008",
+    "ref": "Ir. Subardin. S.T, M.T",
+    "nama_csv": "Ir. Subardin. S.T, M.T",
+    "password": "d475dc1309ad86250cae76489b65977a$e623168bb66b174f377e88f92f66be815a45d4832330c32a07008a88e05d194f"
+  },
+  {
+    "role": "dosen",
+    "login": "197301222001121002",
+    "ref": "Prof. Mustarum Musaruddin, ST., MIT.,Ph.D.",
+    "nama_csv": "Prof. Mustarum Musaruddin, ST., MIT.,Ph.D.",
+    "password": "e14ecb6cf8c1311ae0f704711c872f38$9ccbbaa02c948e0e094b00ef7a7b8f02f3ca06eee8f03f37b9aa49bb2e2c2252"
+  },
+  {
+    "role": "dosen",
+    "login": "197610202005011002",
+    "ref": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, ST., MT.",
+    "nama_csv": "Prof. Dr. Ir. La Ode Muhammad Golok Jaya, ST., MT.",
+    "password": "cdddde66e13f358c10c87694b522c4b6$8cdb446f9e3656c15b90cb764662616cdd7cdf36a5770a30fba1a71e9b98b867"
+  },
+  {
+    "role": "dosen",
+    "login": "199407182020121013",
+    "ref": "Achmad Nur Aliansyah, S.T., M. T",
+    "nama_csv": "Achmad Nur Aliansyah, S.T., M. T",
+    "password": "837bbac9697a96fc244698e4149d74c4$2a2076c029c9c0b9a8d96bf4f5dd607a7240c28fff88d3f5423a2d7afc641a23"
+  },
+  {
+    "role": "dosen",
+    "login": "199711112005011001",
+    "ref": "Prof. Dr. Ir. Adris Ade Putra, ST., MT. IPM ASEAN ENG",
+    "nama_csv": "Prof. Dr. Ir. Adris Ade Putra, ST., MT. IPM ASEAN ENG",
+    "password": "0ae821ac1d0ad363de1642c0f8a9ed9a$c7f99eaf4f26a6bfd072a4ed94338a10a24fbe3eb38e7e81e385595fad4c5c15"
+  },
+  {
+    "role": "dosen",
+    "login": "197007012002121002",
+    "ref": "Dr. H. Abdul Halim Momo, S.Pd., M.Si.",
+    "nama_csv": "Dr. H. Abdul Halim Momo, S.Pd., M.Si.",
+    "password": "d0bc71833a5f149c315d5d8570cf55a6$21400a6cdd9f33dbb4c6fbc9a97153077e0a6effbf62d9fc17ac045df7d85a31"
+  },
+  {
+    "role": "dosen",
+    "login": "197206161999031003",
+    "ref": "Dr. Gusti Ngurah Adhi Wibawa, S.Si., M.Si.",
+    "nama_csv": "Dr. Gusti Ngurah Adhi Wibawa, S.Si., M.Si.",
+    "password": "95240533bb4a121074b988da8a87a2df$9921d71ce55a7415f7635c1f91d5adc319b773602c31970c44ace881b75c5eea"
+  },
+  {
+    "role": "dosen",
+    "login": "198304022008121002",
+    "ref": "Kobajashi Togo Isamu, S.Pi.,M.P",
+    "nama_csv": "Kobajashi Togo Isamu, S.Pi.,M.P",
+    "password": "0c81769c0cf00408075419565ceec9ab$fcec833656a7463d0b87815a3205f12ac65ed9bfd79b7a0d8bec5a738844d319"
+  }
+]

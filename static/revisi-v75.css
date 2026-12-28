@@ -1,0 +1,29 @@
+/* Local refinements only; original theme and motion assets remain intact. */
+.v71-ring>div,.risk-gauge>div{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px}
+.v71-ring small,.risk-gauge small{margin:0;line-height:1.2;text-align:center}
+.v71-metric{justify-content:flex-start;gap:10px;min-height:165px}
+.v71-metric strong{white-space:normal}
+.v71-metric b{line-height:1.45}
+.v71-chart-readout:empty{visibility:hidden;background:none;border-color:transparent}
+.v71-person-avatar{width:90px;height:120px;aspect-ratio:3/4;border-radius:13px;overflow:hidden}
+.v75-risk{display:grid;grid-template-columns:minmax(125px,205px) minmax(0,1fr);align-items:center;gap:24px}
+.v75-no-estimate{grid-template-columns:1fr}
+.v75-risk-content{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.v75-estimate{display:flex;flex-direction:column;gap:3px}
+.v75-estimate strong{font-size:clamp(20px,2.1vw,29px);line-height:1.25;color:#173455}
+.v75-risk-grid,.v75-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;width:100%}
+.v75-risk-grid>div{display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px 12px;background:#f1f5fb;border-radius:11px}
+.v75-risk-grid small{white-space:normal}
+.v75-details{width:100%;padding:10px 0;font-size:13px}
+.v75-details summary{cursor:pointer;color:#235cc7;font-weight:600}
+.v75-details[open] summary{margin-bottom:10px}
+.v75-reason{padding:11px 14px;border-radius:10px;background:#fff4f5;color:#903340;width:100%;font-size:13px}
+.v75-reason ul{margin:5px 0;padding-left:20px}
+.v75-manual-result{margin-top:18px;border-radius:13px;border:1px solid #dce6f3;padding:18px;display:grid;gap:12px}
+.v75-manual-result>.pill{justify-self:start}
+.v75-role-field{display:flex!important;flex-direction:column;align-items:flex-start;gap:8px}
+.v75-role-field select{min-width:190px;width:auto;max-width:100%}
+.v75-audit-values{margin:0;padding:0;list-style:none}
+.v75-audit-values li+li{margin-top:5px}
+#jadwal-bimbingan{scroll-margin-top:100px}
+@media(max-width:700px){.v71-person-avatar{width:66px;height:88px}.v75-risk{grid-template-columns:1fr;gap:12px}.v75-form-grid,.v75-risk-grid{grid-template-columns:1fr}.v71-metric{min-height:unset}}

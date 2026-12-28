@@ -1,4 +1,6 @@
 instance/
+session.key
+**/session.key
 __pycache__/
 *.pyc
 .venv/
@@ -6,7 +8,7 @@ model/*.joblib
 !model/kmeans_topik.joblib
 model/original_model.json
 
-# Data dan kredensial lokal (jangan unggah)
+# Kredensial, akun uji, dan database lokal (jangan unggah ke publik)
 /data/*
 !/data/README.md
 !/data/*.csv
@@ -22,6 +24,8 @@ model/original_model.json
 *.sqlite3
 *.sqlite3-*
 AKUN_*.txt
+PETUNJUK_AKUN*.txt
+docs/PETUNJUK_AKUN*.txt
 *.pem
 *.key
 *.p12
@@ -42,4 +46,3 @@ Thumbs.db
 *.local.json
 frontend/node_modules/
 frontend/dist/
-instance/

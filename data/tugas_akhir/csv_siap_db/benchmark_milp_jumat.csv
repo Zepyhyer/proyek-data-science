@@ -1,0 +1,4 @@
+Metode,Status,Detik,Gap_Pct,Terjadwal,Hari,Bentrok_Slot,Maks_Per_Hari,Valid
+Greedy Jumat (Maks 1/slot),Heuristik,0.009,,68,10,0,3,True
+MILP Jumat Ketat (Maks 1/slot),FEASIBLE_TL,15.149,36.89,68,10,0,3,True
+MILP Jumat Toleransi (Maks 2/slot),FAIL_1,15.136,,0,0,0,0,False

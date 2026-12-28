@@ -109,7 +109,20 @@ def run():
             assert r_imp.status_code == 303
             assert len(c_adm.get("/api/minat-bakat?q=MABA-2026-001").json()["topic3"]["records"]) == 1
             assert len(c_adm.get("/api/minat-bakat?q=E1E127009").json()["topic3"]["records"]) == 1
-            print("PASS Import CSV Minat menerima NIM di luar dataset students (2026/2027)")
+            mb_sug = c_adm.get("/api/minat-bakat").json()["topic3"]["suggest_students"]
+            assert any(s["nim"] == "E1E127009" and s["has_minat"] for s in mb_sug)
+
+            # Bulk delete Minat by filtered/selected NIMs
+            cs_k = c_kj.get("/api/minat-bakat").json()["csrf"]
+            r_bd_m = c_kj.post(
+                "/api/minat/admin/bulk-delete",
+                data={"csrf": cs_k, "nims": "MABA-2026-001, E1E127009"},
+                follow_redirects=False,
+            )
+            assert r_bd_m.status_code == 303
+            assert c_kj.get("/api/minat-bakat?q=MABA-2026-001").json()["topic3"]["records"] == []
+            assert c_kj.get("/api/minat-bakat?q=E1E127009").json()["topic3"]["records"] == []
+            print("PASS Import CSV Minat & Bulk Delete")
 
             # 3. Prestasi Admin/Kajur CRUD + sync + Import CSV + Delete cleanup
             with db.connect() as conn:
@@ -197,8 +210,26 @@ def run():
                 follow_redirects=False,
             )
             assert r_pi.status_code == 303
-            assert len(c_kj.get("/api/prestasi-detail?q=PKM+Uji+Impor").json()["topic3_prestasi"]["rows"]) == 1
-            assert len(c_kj.get("/api/prestasi-detail?q=Catur+Uji+27").json()["topic3_prestasi"]["rows"]) == 1
+            pkm_rows = c_kj.get("/api/prestasi-detail?q=PKM+Uji+Impor").json()["topic3_prestasi"]["rows"]
+            catur_rows = c_kj.get("/api/prestasi-detail?q=Catur+Uji+27").json()["topic3_prestasi"]["rows"]
+            assert len(pkm_rows) == 1 and len(catur_rows) == 1
+
+            # Suggestion pool + Bulk delete Prestasi (also cleans synced achievement)
+            tp_meta = c_kj.get("/api/prestasi-detail").json()["topic3_prestasi"]
+            assert any(s["nim"] == st_nim for s in tp_meta["suggest_students"])
+            assert any(a["nama_kegiatan"] == "PKM Uji Impor" for a in tp_meta["suggest_activities"])
+            del_ids = f"{pkm_rows[0]['id']},{catur_rows[0]['id']}"
+            cs_k = c_kj.get("/api/prestasi-detail").json()["csrf"]
+            r_bd_p = c_kj.post(
+                "/api/prestasi-bukti/admin-bulk-delete",
+                data={"csrf": cs_k, "ids": del_ids},
+                follow_redirects=False,
+            )
+            assert r_bd_p.status_code == 303
+            assert c_kj.get("/api/prestasi-detail?q=PKM+Uji+Impor").json()["topic3_prestasi"]["rows"] == []
+            assert c_kj.get("/api/prestasi-detail?q=Catur+Uji+27").json()["topic3_prestasi"]["rows"] == []
+            with db.connect() as conn:
+                assert conn.execute("SELECT 1 FROM achievements WHERE id=?", (f"t3-{pkm_rows[0]['id']}",)).fetchone() is None
 
             # Verify full real processed CSVs if present on machine
             real_minat = Path(r"C:\Users\LENOVO\Downloads\hasil_olah_minba_2022_2026\minat_bakat_2022_2026_siap_import.csv")

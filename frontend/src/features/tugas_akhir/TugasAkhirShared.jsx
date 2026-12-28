@@ -142,7 +142,18 @@ export const kategoriKind = (k, lewat) =>
       ? 'success'
       : 'pending';
 
-export const stepIndex = t => (t === 'Belum Proposal' ? 0 : t === 'Proposal' ? 1 : t === 'Wisuda' ? 3 : t ? 2 : 0);
+export const stepIndex = t =>
+  t === 'Belum Proposal'
+    ? 0
+    : t === 'Proposal'
+      ? 1
+      : t === 'Sidang Komisi'
+        ? 2
+        : t === 'Wisuda' || t === 'Wisuda / Lulus'
+          ? 4
+          : t
+            ? 3
+            : 0;
 
 export function downloadCsv(rows, name, columns) {
   if (!rows.length) return;
@@ -552,15 +563,25 @@ export function Meter({used, cap}) {
   );
 }
 
-export const TAHAP_PENGAJUAN_STEPS = ['Pengajuan Judul', 'Pengajuan Proposal', 'Sidang Komisi', 'Ujian Skripsi'];
+export const TAHAP_PENGAJUAN_STEPS = [
+  'Pengajuan Judul',
+  'Pengajuan Proposal',
+  'Sidang Komisi',
+  'Ujian Skripsi',
+  'Yudisium / Wisuda',
+];
 
-export function TahapPengajuanStrip({stage = 'Pengajuan Judul'}) {
-  const idx = Math.max(0, TAHAP_PENGAJUAN_STEPS.indexOf(stage));
+export function TahapPengajuanStrip({stage = 'Pengajuan Judul', completed = false}) {
+  const allDone = completed || stage === 'Wisuda / Lulus' || stage === 'Wisuda';
+  const normalizedIdx =
+    stage === 'Yudisium / Kelulusan'
+      ? 4
+      : Math.max(0, TAHAP_PENGAJUAN_STEPS.indexOf(stage));
   return (
-    <div className="t1-stage-bar" aria-label="Tahap pengajuan TA">
+    <div className={'t1-stage-bar' + (allDone ? ' is-all-done' : '')} aria-label="Tahap pengajuan TA">
       {TAHAP_PENGAJUAN_STEPS.map((step, i) => {
-        const done = i < idx;
-        const now = i === idx;
+        const done = allDone || i < normalizedIdx;
+        const now = !allDone && i === normalizedIdx;
         return (
           <React.Fragment key={step}>
             <span className={'t1-stage-step' + (done ? ' done' : now ? ' now' : '')}>
@@ -955,6 +976,34 @@ const STAGE_DOC_CONFIG = {
     hintOptional:
       'Format diterima: PDF, DOCX, JPG, PNG, atau WebP (maks. 10 MB/berkas). Dalam mode demo saat ini, unggah berkas bersifat opsional sehingga Anda dapat mengunggah sebagian/seluruhnya atau langsung melanjutkan ke Ujian Skripsi.',
   },
+  yudisium: {
+    docsKey: 'berkas_yudisium',
+    totalKey: 'berkas_yudisium_total',
+    countKey: 'berkas_yudisium_count',
+    requiredKey: 'berkas_yudisium_required',
+    defaultTotal: 5,
+    isVisible: (item, count) =>
+      item?.tahap_pengajuan === 'Yudisium / Kelulusan' || Boolean(item?.sudah_lulus) || count > 0,
+    title: 'Berkas Yudisium / Kelulusan (Dummy)',
+    eyebrow: 'KELENGKAPAN YUDISIUM & KELULUSAN',
+    modalTitleAdvance: 'Kumpulkan Berkas Yudisium / Kelulusan',
+    modalTitleUpdate: 'Lengkapi / Perbarui Berkas Yudisium',
+    submitAdvance: 'Kirim & Masuk Tahap Yudisium',
+    submitUpdate: n => `Simpan Berkas Yudisium (${n})`,
+    updateEndpoint: id => '/api/topik1/pengajuan/' + id + '/berkas-yudisium',
+    allowedExt: ['pdf', 'docx', 'jpg', 'jpeg', 'png', 'webp'],
+    accept:
+      '.pdf,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp',
+    fmtText: 'PDF, DOCX, JPG, PNG, atau WebP',
+    maxMb: 10,
+    errSave: 'Gagal menyimpan berkas yudisium.',
+    errReq: (total, ready) =>
+      `Lengkapi seluruh ${total} berkas Yudisium terlebih dahulu (${ready}/${total} terisi).`,
+    hintRequired:
+      'Seluruh 5 berkas Yudisium wajib diunggah (PDF, DOCX, JPG, PNG, atau WebP, maks. 10 MB per berkas) agar Ketua Jurusan dapat mengesahkan status Lulus / Wisuda.',
+    hintOptional:
+      'Daftar 5 berkas Yudisium ini bersifat sementara (dummy). Format diterima: PDF, DOCX, JPG, PNG, atau WebP (maks. 10 MB/berkas). Tombol Tandai Lulus pada akun Ketua Jurusan otomatis aktif setelah seluruh 5/5 berkas lengkap.',
+  },
 };
 
 function StageDocsChecklist({kind = 'proposal', item, ui, onEdit, defaultOpen = false}) {
@@ -1306,6 +1355,14 @@ export function SkripsiDocsChecklist(props) {
 
 export function SkripsiDocsModal(props) {
   return <StageDocsModal kind="skripsi" {...props} />;
+}
+
+export function YudisiumDocsChecklist(props) {
+  return <StageDocsChecklist kind="yudisium" {...props} />;
+}
+
+export function YudisiumDocsModal(props) {
+  return <StageDocsModal kind="yudisium" {...props} />;
 }
 
 function DosenListEyeButton({

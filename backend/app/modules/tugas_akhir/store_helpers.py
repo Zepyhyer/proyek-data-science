@@ -1,7 +1,7 @@
 """Konstanta, skema SQL, dan fungsi pembantu Topik 1 (Tugas Akhir)."""
 import os
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from backend.app.core.config import ROOT
@@ -12,10 +12,23 @@ DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 # Ambang monitoring: Proposal 90 hari, Proposal->Skripsi/TA 180 hari.
 # Default 0 untuk mode demo agar alur Proposal -> Skripsi -> Lulus bisa diuji di hari yang sama;
 # set TA_MIN_SELESAI_HARI=30 (atau ubah default ke 30) untuk mengaktifkan kembali batas minimal 30 hari.
-BATAS_HARI = {"Proposal": 90, "Skripsi": 180, "Tugas Akhir": 180, "Sidang Komisi": 180, "Ujian Skripsi": 180}
+BATAS_HARI = {
+    "Proposal": 90,
+    "Skripsi": 180,
+    "Tugas Akhir": 180,
+    "Sidang Komisi": 180,
+    "Ujian Skripsi": 180,
+    "Yudisium / Kelulusan": 180,
+}
 MIN_SELESAI_HARI = max(0, int(os.environ.get("TA_MIN_SELESAI_HARI", "0") or 0))
-ALUR = ["Belum Proposal", "Proposal", "Skripsi / Tugas Akhir", "Wisuda"]
-TAHAP_PENGAJUAN = ("Pengajuan Judul", "Pengajuan Proposal", "Sidang Komisi", "Ujian Skripsi")
+ALUR = ["Belum Proposal", "Proposal", "Sidang Komisi", "Ujian Skripsi", "Wisuda"]
+TAHAP_PENGAJUAN = (
+    "Pengajuan Judul",
+    "Pengajuan Proposal",
+    "Sidang Komisi",
+    "Ujian Skripsi",
+    "Yudisium / Kelulusan",
+)
 
 # 12 berkas pendaftaran ujian proposal sesuai SOP Jurusan Teknik Informatika UHO.
 # Set TA_REQUIRE_PROPOSAL_DOCS=1 untuk mewajibkan seluruh 12 berkas saat maju ke Pengajuan Proposal
@@ -131,6 +144,70 @@ SKRIPSI_DOC_BY_KEY = {
     key: {"key": key, "no": no, "label": label, "dasar": dasar}
     for key, no, label, dasar in SKRIPSI_DOCS
 }
+
+# 5 berkas dummy kelengkapan Yudisium / Penyelesaian Skripsi (sementara hingga daftar SOP final ditetapkan).
+# Masuk ke tahap Yudisium bisa parsial, namun tombol Tandai Lulus oleh Kajur/Admin baru aktif
+# setelah jadwal Ujian Skripsi terlewati dan seluruh 5 berkas Yudisium ini lengkap.
+REQUIRE_YUDISIUM_DOCS = os.environ.get("TA_REQUIRE_YUDISIUM_DOCS", "0").strip() == "1"
+YUDISIUM_DOCS = (
+    (
+        "lembar_pengesahan_skripsi",
+        1,
+        "Lembar Pengesahan Skripsi yang ditandatangani Pembimbing, Penguji, dan Ketua Jurusan",
+        "SOP Jurusan (Dummy)",
+    ),
+    (
+        "naskah_skripsi_final",
+        2,
+        "Naskah Skripsi Final Hasil Revisi (PDF)",
+        "SOP Jurusan (Dummy)",
+    ),
+    (
+        "surat_bebas_pustaka",
+        3,
+        "Surat Keterangan Bebas Pustaka / Perpustakaan",
+        "SOP Jurusan (Dummy)",
+    ),
+    (
+        "bukti_penyerahan_skripsi",
+        4,
+        "Bukti Penyerahan Skripsi & Artikel Jurnal ke Jurusan",
+        "SOP Jurusan (Dummy)",
+    ),
+    (
+        "formulir_yudisium",
+        5,
+        "Formulir Pendaftaran Yudisium / Wisuda",
+        "SOP Jurusan (Dummy)",
+    ),
+)
+YUDISIUM_DOC_BY_KEY = {
+    key: {"key": key, "no": no, "label": label, "dasar": dasar}
+    for key, no, label, dasar in YUDISIUM_DOCS
+}
+
+
+def exam_schedule_passed(jadwal_row, now_dt=None):
+    """Kembalikan True jika jadwal ujian sudah ada dan tanggal+jam selesainya telah terlewati."""
+    if not jadwal_row:
+        return False
+    tgl = str(jadwal_row.get("Tanggal") or jadwal_row.get("tanggal") or "").strip()[:10]
+    jam = str(jadwal_row.get("Jam") or jadwal_row.get("jam") or "").strip()
+    if not tgl:
+        return False
+    try:
+        d = date.fromisoformat(tgl)
+    except ValueError:
+        return False
+    end_h, end_m = 23, 59
+    if "-" in jam:
+        end_part = jam.split("-")[-1].strip()
+        m = re.match(r"^(\d{1,2}):(\d{2})$", end_part)
+        if m:
+            end_h, end_m = min(23, int(m.group(1))), min(59, int(m.group(2)))
+    end_dt = datetime(d.year, d.month, d.day, end_h, end_m)
+    cur = now_dt or datetime.now()
+    return cur >= end_dt
 
 # Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
 UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 8}
@@ -364,6 +441,16 @@ def ensure_pengajuan_table(c):
     )
     c.execute(
         """CREATE TABLE IF NOT EXISTS topik1_skripsi_berkas (
+            pengajuan_id INTEGER NOT NULL,
+            doc_key TEXT NOT NULL,
+            file_name TEXT NOT NULL,
+            orig_name TEXT NOT NULL DEFAULT '',
+            uploaded_at TEXT NOT NULL,
+            PRIMARY KEY (pengajuan_id, doc_key)
+        )"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_yudisium_berkas (
             pengajuan_id INTEGER NOT NULL,
             doc_key TEXT NOT NULL,
             file_name TEXT NOT NULL,

@@ -26,6 +26,8 @@ import {
   SuratBadges,
   TahapPengajuanStrip,
   TimDosenGrid,
+  YudisiumDocsChecklist,
+  YudisiumDocsModal,
   dash,
   dateTimeId,
   downloadCsv,
@@ -554,6 +556,7 @@ export function StatusSaya({app, d, ui}) {
   const [proposalModal, setProposalModal] = React.useState(null);
   const [komisiModal, setKomisiModal] = React.useState(null);
   const [skripsiModal, setSkripsiModal] = React.useState(null);
+  const [yudisiumModal, setYudisiumModal] = React.useState(null);
   const [stageMsg, setStageMsg] = React.useState('');
   const [stageErr, setStageErr] = React.useState('');
 
@@ -579,6 +582,12 @@ export function StatusSaya({app, d, ui}) {
       setStageMsg('');
       setStageErr('');
       setSkripsiModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
+    if (item.tahap_berikutnya === 'Yudisium / Kelulusan') {
+      setStageMsg('');
+      setStageErr('');
+      setYudisiumModal({itemId: item.id, mode: 'advance'});
       return;
     }
     setStageBusy(item.id);
@@ -674,6 +683,7 @@ export function StatusSaya({app, d, ui}) {
         const proposalItem = proposalModal ? pengajuanList.find(x => x.id === proposalModal.itemId) || null : null;
         const komisiItem = komisiModal ? pengajuanList.find(x => x.id === komisiModal.itemId) || null : null;
         const skripsiItem = skripsiModal ? pengajuanList.find(x => x.id === skripsiModal.itemId) || null : null;
+        const yudisiumItem = yudisiumModal ? pengajuanList.find(x => x.id === yudisiumModal.itemId) || null : null;
 
         const riwayatCard = (
           <>
@@ -714,10 +724,12 @@ export function StatusSaya({app, d, ui}) {
                     return (
                       <article className="t1-sub-item" key={item.id}>
                         <div className="t1-sub-head">
-                          <Pill kind={item.status === 'Ditetapkan' ? 'success' : 'pending'}>
-                            {item.status === 'Ditetapkan'
-                              ? 'Pembimbing Ditetapkan'
-                              : 'Menunggu Penetapan Kajur'}
+                          <Pill kind={item.sudah_lulus || item.status === 'Ditetapkan' ? 'success' : 'pending'}>
+                            {item.sudah_lulus
+                              ? 'Lulus / Wisuda ✓'
+                              : item.status === 'Ditetapkan'
+                                ? 'Pembimbing Ditetapkan'
+                                : 'Menunggu Penetapan Kajur'}
                           </Pill>
                           {item.direvisi && (
                             <Pill kind="pending">Revisi ke-{item.jumlah_revisi}</Pill>
@@ -735,9 +747,9 @@ export function StatusSaya({app, d, ui}) {
                         <b className="t1-sub-title">{item.judul}</b>
                         {item.abstrak && <p className="muted t1-sub-abs">{item.abstrak}</p>}
                         <div className="t1-stage-hero-inline">
-                          <TahapPengajuanStrip stage={item.tahap_pengajuan || 'Pengajuan Judul'} />
+                          <TahapPengajuanStrip stage={item.tahap_pengajuan || 'Pengajuan Judul'} completed={Boolean(item.sudah_lulus)} />
                           <div className="t1-stage-cta-group">
-                            {item.bisa_ajukan_jadwal && (
+                            {!item.sudah_lulus && item.bisa_ajukan_jadwal && (
                               <button
                                 type="button"
                                 className="btn t1-btn-fix t1-stage-cta"
@@ -748,28 +760,52 @@ export function StatusSaya({app, d, ui}) {
                                 {jadwalBusy === item.id ? 'Menjadwalkan…' : item.label_ajukan_jadwal || 'Ajukan Jadwal Ujian'}
                               </button>
                             )}
-                            {item.tahap_berikutnya ? (
+                            {item.sudah_lulus ? (
+                              <span className="t1-stage-done-badge is-lulus">
+                                <ui.Icon name="check" /> Lulus / Wisuda ✓
+                              </span>
+                            ) : item.tahap_berikutnya ? (
                               <button
                                 type="button"
                                 className="btn primary t1-stage-cta"
-                                disabled={stageBusy === item.id || jadwalBusy === item.id || item.status !== 'Ditetapkan'}
+                                disabled={
+                                  stageBusy === item.id ||
+                                  jadwalBusy === item.id ||
+                                  item.status !== 'Ditetapkan' ||
+                                  item.bisa_lanjut_tahap === false
+                                }
                                 title={
-                                  item.status !== 'Ditetapkan'
+                                  item.alasan_tunggu_tahap ||
+                                  (item.status !== 'Ditetapkan'
                                     ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
-                                    : 'Lanjutkan ke tahap ' + item.tahap_berikutnya
+                                    : 'Lanjutkan ke tahap ' + item.tahap_berikutnya)
                                 }
                                 onClick={() => advanceStageStatus(item)}
                               >
                                 <ui.Icon name="arrow" />{' '}
                                 {stageBusy === item.id ? 'Memproses…' : 'Lanjut ke ' + item.tahap_berikutnya}
                               </button>
-                            ) : (
+                            ) : item.bisa_tandai_lulus ? (
                               <span className="t1-stage-done-badge">
-                                <ui.Icon name="check" /> Tahap Ujian Skripsi
+                                <ui.Icon name="check" /> Berkas Yudisium Lengkap · Menunggu Pengesahan Lulus
+                              </span>
+                            ) : (
+                              <span className="t1-stage-wait-badge">
+                                <ui.Icon name="file" /> Lengkapi Berkas Yudisium ({item.berkas_yudisium_count || 0}/{item.berkas_yudisium_total || 5})
                               </span>
                             )}
                           </div>
                         </div>
+                        {!item.sudah_lulus && item.status === 'Ditetapkan' && item.tahap_berikutnya && item.bisa_lanjut_tahap === false && item.alasan_tunggu_tahap && (
+                          <div className="t1-stage-lock-hint" role="status">
+                            <ui.Icon name="clock" /> <span>{item.alasan_tunggu_tahap}</span>
+                          </div>
+                        )}
+                        {!item.sudah_lulus && item.tahap_pengajuan === 'Yudisium / Kelulusan' && !item.bisa_tandai_lulus && item.alasan_belum_lulus && (
+                          <div className="t1-stage-lock-hint" role="status">
+                            <ui.Icon name="info" /> <span>{item.alasan_belum_lulus}</span>
+                          </div>
+                        )}
                         {item.status === 'Ditetapkan' && (item.p1_nama || item.p2_nama) && (
                           <TimDosenGrid p1={item.p1_nama} p2={item.p2_nama} pengujiList={item.penguji_list} />
                         )}
@@ -779,29 +815,55 @@ export function StatusSaya({app, d, ui}) {
                             <ProposalDocsChecklist
                               item={item}
                               ui={ui}
-                              onEdit={it => {
-                                setStageMsg('');
-                                setStageErr('');
-                                setProposalModal({itemId: it.id, mode: 'update'});
-                              }}
+                              onEdit={
+                                item.sudah_lulus
+                                  ? undefined
+                                  : it => {
+                                      setStageMsg('');
+                                      setStageErr('');
+                                      setProposalModal({itemId: it.id, mode: 'update'});
+                                    }
+                              }
                             />
                             <KomisiDocsChecklist
                               item={item}
                               ui={ui}
-                              onEdit={it => {
-                                setStageMsg('');
-                                setStageErr('');
-                                setKomisiModal({itemId: it.id, mode: 'update'});
-                              }}
+                              onEdit={
+                                item.sudah_lulus
+                                  ? undefined
+                                  : it => {
+                                      setStageMsg('');
+                                      setStageErr('');
+                                      setKomisiModal({itemId: it.id, mode: 'update'});
+                                    }
+                              }
                             />
                             <SkripsiDocsChecklist
                               item={item}
                               ui={ui}
-                              onEdit={it => {
-                                setStageMsg('');
-                                setStageErr('');
-                                setSkripsiModal({itemId: it.id, mode: 'update'});
-                              }}
+                              onEdit={
+                                item.sudah_lulus
+                                  ? undefined
+                                  : it => {
+                                      setStageMsg('');
+                                      setStageErr('');
+                                      setSkripsiModal({itemId: it.id, mode: 'update'});
+                                    }
+                              }
+                            />
+                            <YudisiumDocsChecklist
+                              item={item}
+                              ui={ui}
+                              defaultOpen={!item.sudah_lulus && item.tahap_pengajuan === 'Yudisium / Kelulusan'}
+                              onEdit={
+                                item.sudah_lulus
+                                  ? undefined
+                                  : it => {
+                                      setStageMsg('');
+                                      setStageErr('');
+                                      setYudisiumModal({itemId: it.id, mode: 'update'});
+                                    }
+                              }
                             />
                           </>
                         )}
@@ -947,6 +1009,31 @@ export function StatusSaya({app, d, ui}) {
                 }}
               />
             )}
+
+            {yudisiumItem && (
+              <YudisiumDocsModal
+                item={yudisiumItem}
+                mode={yudisiumModal.mode}
+                csrf={d?.csrf || ''}
+                ui={ui}
+                onCancel={() => setYudisiumModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  if (out.items) setLivePengajuan(out.items);
+                  if (out.row) setLiveRow(out.row);
+                  const wasAdvance = yudisiumModal.mode === 'advance';
+                  setYudisiumModal(null);
+                  setStageErr('');
+                  const totalUp = out.item?.berkas_yudisium_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_yudisium_total ?? 5;
+                  const ready = totalUp >= totalAll;
+                  const msg = ready
+                    ? `Berkas Yudisium lengkap (${totalUp}/${totalAll}). Ketua Jurusan kini dapat mengesahkan status Lulus / Wisuda Anda.`
+                    : `Berkas Yudisium tersimpan (${totalUp}/${totalAll}). Lengkapi seluruh ${totalAll} berkas agar dapat ditandai Lulus oleh Ketua Jurusan.`;
+                  setStageMsg(msg);
+                  notifySuccess(wasAdvance ? 'Masuk Tahap Yudisium / Kelulusan' : 'Berkas Yudisium Tersimpan', msg);
+                }}
+              />
+            )}
           </>
         );
 
@@ -966,6 +1053,7 @@ export function StatusSaya({app, d, ui}) {
         }
         const r = liveRow ?? data.row;
         const now = stepIndex(r.tahap);
+        const allStepsDone = r.tahap === 'Wisuda' || r.kategori === 'Lulus';
         const sisa = r.sisa_hari;
         const latestApprovedSub = pengajuanList.find(x => x.status === 'Ditetapkan');
         const p1Display = latestApprovedSub?.p1_nama || (dash(r.P1) !== '—' ? r.P1 : '');
@@ -1003,8 +1091,12 @@ export function StatusSaya({app, d, ui}) {
                   name="Tahap saat ini"
                   v={r.tahap}
                   icon="book"
-                  color={r.tahap === 'Wisuda' ? 'green' : 'blue'}
-                  sub={'Langkah ' + (now + 1) + ' dari ' + data.alur.length}
+                  color={allStepsDone ? 'green' : 'blue'}
+                  sub={
+                    allStepsDone
+                      ? 'Selesai (' + data.alur.length + ' dari ' + data.alur.length + ' tahap)'
+                      : 'Langkah ' + (now + 1) + ' dari ' + data.alur.length
+                  }
                 />
                 <ui.Stat
                   name="Lama di tahap ini"
@@ -1035,14 +1127,18 @@ export function StatusSaya({app, d, ui}) {
               title={<><ui.Icon name="chart" /> Tahapan Tugas Akhir</>}
               sub="Posisi tahapan Anda saat ini dari persiapan proposal hingga wisuda."
             >
-              <ol className="t1-steps">
-                {data.alur.map((s, i) => (
-                  <li key={s} className={i < now ? 'done' : i === now ? 'now' : ''}>
-                    <span className="t1-dot">{i < now ? '✓' : i + 1}</span>
-                    <b>{s}</b>
-                    <small>{i < now ? 'Selesai' : i === now ? 'Sedang berjalan' : 'Tahap berikutnya'}</small>
-                  </li>
-                ))}
+              <ol className={'t1-steps' + (allStepsDone ? ' is-all-done' : '')}>
+                {data.alur.map((s, i) => {
+                  const done = allStepsDone || i < now;
+                  const current = !allStepsDone && i === now;
+                  return (
+                    <li key={s} className={done ? 'done' : current ? 'now' : ''}>
+                      <span className="t1-dot">{done ? '✓' : i + 1}</span>
+                      <b>{s}</b>
+                      <small>{done ? 'Selesai' : current ? 'Sedang berjalan' : 'Tahap berikutnya'}</small>
+                    </li>
+                  );
+                })}
               </ol>
             </ui.Card>
 
@@ -1129,6 +1225,7 @@ export function PengajuanJudul({app, d, ui}) {
   const [proposalModal, setProposalModal] = React.useState(null);
   const [komisiModal, setKomisiModal] = React.useState(null);
   const [skripsiModal, setSkripsiModal] = React.useState(null);
+  const [yudisiumModal, setYudisiumModal] = React.useState(null);
   const [stageNotice, setStageNotice] = React.useState('');
   const [stageError, setStageError] = React.useState('');
   const [error, setError] = React.useState('');
@@ -1236,6 +1333,12 @@ export function PengajuanJudul({app, d, ui}) {
       setSkripsiModal({itemId: item.id, mode: 'advance'});
       return;
     }
+    if (item.tahap_berikutnya === 'Yudisium / Kelulusan') {
+      setStageError('');
+      setStageNotice('');
+      setYudisiumModal({itemId: item.id, mode: 'advance'});
+      return;
+    }
     setStageBusyId(item.id);
     setStageError('');
     setStageNotice('');
@@ -1294,6 +1397,7 @@ export function PengajuanJudul({app, d, ui}) {
         const proposalItem = proposalModal ? list.find(x => x.id === proposalModal.itemId) || null : null;
         const komisiItem = komisiModal ? list.find(x => x.id === komisiModal.itemId) || null : null;
         const skripsiItem = skripsiModal ? list.find(x => x.id === skripsiModal.itemId) || null : null;
+        const yudisiumItem = yudisiumModal ? list.find(x => x.id === yudisiumModal.itemId) || null : null;
         return (
           <>
             {proposalItem && (
@@ -1354,16 +1458,38 @@ export function PengajuanJudul({app, d, ui}) {
                 }}
               />
             )}
+            {yudisiumItem && (
+              <YudisiumDocsModal
+                item={yudisiumItem}
+                mode={yudisiumModal.mode}
+                csrf={d.csrf}
+                ui={ui}
+                onCancel={() => setYudisiumModal(null)}
+                onSuccess={(out, uploadedNow) => {
+                  setItems(out.items || []);
+                  setYudisiumModal(null);
+                  setStageError('');
+                  const totalUp = out.item?.berkas_yudisium_count ?? uploadedNow;
+                  const totalAll = out.item?.berkas_yudisium_total ?? 5;
+                  const ready = totalUp >= totalAll;
+                  const msg = ready
+                    ? `Berkas Yudisium lengkap (${totalUp}/${totalAll}). Ketua Jurusan kini dapat mengesahkan status Lulus / Wisuda Anda.`
+                    : `Berkas Yudisium tersimpan (${totalUp}/${totalAll}). Lengkapi seluruh ${totalAll} berkas pada Status Tugas Akhir agar dapat ditandai Lulus oleh Ketua Jurusan.`;
+                  setStageNotice(msg);
+                  notifySuccess('Masuk Tahap Yudisium / Kelulusan', msg);
+                }}
+              />
+            )}
             {activeSub && (
               <section className="card v6-card t1-stage-hero" aria-label="Progres tahap pengajuan TA">
                 <div className="t1-stage-hero-main">
                   <div className="t1-stage-hero-copy">
                     <span className="t1-stage-eyebrow">PROGRES TAHAP TUGAS AKHIR</span>
                     <h3>{activeSub.judul}</h3>
-                    <TahapPengajuanStrip stage={activeSub.tahap_pengajuan || 'Pengajuan Judul'} />
+                    <TahapPengajuanStrip stage={activeSub.tahap_pengajuan || 'Pengajuan Judul'} completed={Boolean(activeSub.sudah_lulus)} />
                   </div>
                   <div className="t1-stage-hero-action t1-actions">
-                    {activeSub.bisa_ajukan_jadwal && (
+                    {!activeSub.sudah_lulus && activeSub.bisa_ajukan_jadwal && (
                       <button
                         type="button"
                         className="btn t1-btn-fix t1-stage-cta"
@@ -1374,31 +1500,54 @@ export function PengajuanJudul({app, d, ui}) {
                         {jadwalBusyId === activeSub.id ? 'Menjadwalkan…' : activeSub.label_ajukan_jadwal || 'Ajukan Jadwal Ujian'}
                       </button>
                     )}
-                    {activeSub.tahap_berikutnya ? (
+                    {activeSub.sudah_lulus ? (
+                      <span className="t1-stage-done-badge is-lulus">
+                        <ui.Icon name="check" /> Lulus / Wisuda ✓
+                      </span>
+                    ) : activeSub.tahap_berikutnya ? (
                       <button
                         type="button"
                         className="btn primary t1-stage-cta"
-                        disabled={stageBusyId === activeSub.id || jadwalBusyId === activeSub.id || activeSub.status !== 'Ditetapkan'}
+                        disabled={
+                          stageBusyId === activeSub.id ||
+                          jadwalBusyId === activeSub.id ||
+                          activeSub.status !== 'Ditetapkan' ||
+                          activeSub.bisa_lanjut_tahap === false
+                        }
                         title={
-                          activeSub.status !== 'Ditetapkan'
+                          activeSub.alasan_tunggu_tahap ||
+                          (activeSub.status !== 'Ditetapkan'
                             ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
-                            : 'Lanjutkan ke tahap ' + activeSub.tahap_berikutnya
+                            : 'Lanjutkan ke tahap ' + activeSub.tahap_berikutnya)
                         }
                         onClick={() => advanceStage(activeSub)}
                       >
                         <ui.Icon name="arrow" />{' '}
                         {stageBusyId === activeSub.id ? 'Memproses…' : 'Lanjut ke ' + activeSub.tahap_berikutnya}
                       </button>
-                    ) : (
+                    ) : activeSub.bisa_tandai_lulus ? (
                       <span className="t1-stage-done-badge">
-                        <ui.Icon name="check" /> Tahap Ujian Skripsi
+                        <ui.Icon name="check" /> Berkas Yudisium Lengkap · Menunggu Pengesahan Lulus
                       </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn primary t1-stage-cta"
+                        onClick={() => setYudisiumModal({itemId: activeSub.id, mode: 'update'})}
+                      >
+                        <ui.Icon name="file" /> Lengkapi Berkas Yudisium ({activeSub.berkas_yudisium_count || 0}/{activeSub.berkas_yudisium_total || 5})
+                      </button>
                     )}
                     <a className="btn soft" href="/ta-status">
                       <ui.Icon name="book" /> Cek Status TA
                     </a>
                   </div>
                 </div>
+                {!activeSub.sudah_lulus && activeSub.status === 'Ditetapkan' && activeSub.tahap_berikutnya && activeSub.bisa_lanjut_tahap === false && activeSub.alasan_tunggu_tahap && (
+                  <div className="t1-stage-lock-hint t1-mt-sm" role="status">
+                    <ui.Icon name="clock" /> <span>{activeSub.alasan_tunggu_tahap}</span>
+                  </div>
+                )}
                 {stageNotice && <div className="flash t1-mt-sm" role="status">{stageNotice}</div>}
                 {stageError && <div className="error t1-mt-sm" role="alert">{stageError}</div>}
               </section>
@@ -1829,6 +1978,7 @@ export function TugasAkhirDosen({d, ui}) {
                         <ProposalDocsChecklist item={item} ui={ui} />
                         <KomisiDocsChecklist item={item} ui={ui} />
                         <SkripsiDocsChecklist item={item} ui={ui} />
+                        <YudisiumDocsChecklist item={item} ui={ui} />
                         {item.catatan && <small>Catatan Prodi: {item.catatan}</small>}
                         {item.status === 'Ditetapkan' && (item.peran_saya.includes('Pembimbing 1') || item.peran_saya.includes('Pembimbing 2')) && !item.acc_pembimbing && (
                           <div className="t1-actions t1-mt-sm">

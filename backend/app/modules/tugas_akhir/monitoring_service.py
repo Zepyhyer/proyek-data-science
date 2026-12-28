@@ -414,7 +414,20 @@ class MonitoringMixin:
         return row
 
     def _validate_can_finish(self, nim_std):
-        """Pastikan mahasiswa sudah melewati tahap Proposal/Skripsi dan durasi minimal 30 hari sebelum Lulus/Wisuda."""
+        """Pastikan mahasiswa memenuhi syarat kelulusan sebelum ditandai Lulus / Wisuda."""
+        sub = next(
+            (
+                s
+                for s in self.list_pengajuan("admin", "")
+                if norm_nim(s.get("nim")) == nim_std and s.get("status") == "Ditetapkan"
+            ),
+            None,
+        )
+        if sub and not sub.get("sudah_lulus") and not sub.get("bisa_tandai_lulus"):
+            raise ValueError(
+                sub.get("alasan_belum_lulus")
+                or "Mahasiswa belum memenuhi syarat kelulusan (jadwal Ujian Skripsi selesai & seluruh berkas Yudisium lengkap)."
+            )
         cur = next((r for r in self.scoped_monitor("admin", "") if norm_nim(r.get("nim")) == nim_std), None)
         if not cur:
             return
@@ -461,6 +474,30 @@ class MonitoringMixin:
                 "INSERT INTO topik1_kelulusan (nim, status_lulus, oleh, updated_at) VALUES (?,?,?,?)",
                 (nim_std, "Lulus", actor, ts),
             )
+            sub_row = c.execute(
+                "SELECT * FROM topik1_pengajuan WHERE UPPER(TRIM(nim))=? AND status='Ditetapkan' ORDER BY id DESC LIMIT 1",
+                (nim_std,),
+            ).fetchone()
+            if sub_row:
+                c.execute("UPDATE topik1_pengajuan SET updated_at=? WHERE id=?", (ts, sub_row["id"]))
+                c.execute(
+                    """INSERT INTO topik1_riwayat
+                    (pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        sub_row["id"],
+                        "Lulus / Wisuda",
+                        sub_row["p1_nama"] or "",
+                        sub_row["p2_nama"] or "",
+                        sub_row["penguji_nama"] or "",
+                        sub_row["p1_nama"] or "",
+                        sub_row["p2_nama"] or "",
+                        sub_row["penguji_nama"] or "",
+                        "Seluruh tahapan Tugas Akhir selesai dan disahkan Lulus / Wisuda.",
+                        actor,
+                        ts,
+                    ),
+                )
         affected = []
         p1k = self.dosen_key(row.get("P1"))
         p2k = self.dosen_key(row.get("P2"))
@@ -691,6 +728,30 @@ class MonitoringMixin:
                     "ON CONFLICT(nim) DO UPDATE SET status_lulus=excluded.status_lulus, oleh=excluded.oleh, updated_at=excluded.updated_at",
                     (nim_std, "Lulus", actor, ts),
                 )
+                sub_row = c.execute(
+                    "SELECT * FROM topik1_pengajuan WHERE UPPER(TRIM(nim))=? AND status='Ditetapkan' ORDER BY id DESC LIMIT 1",
+                    (nim_std,),
+                ).fetchone()
+                if sub_row:
+                    c.execute("UPDATE topik1_pengajuan SET updated_at=? WHERE id=?", (ts, sub_row["id"]))
+                    c.execute(
+                        """INSERT INTO topik1_riwayat
+                        (pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                        (
+                            sub_row["id"],
+                            "Lulus / Wisuda",
+                            sub_row["p1_nama"] or "",
+                            sub_row["p2_nama"] or "",
+                            sub_row["penguji_nama"] or "",
+                            sub_row["p1_nama"] or "",
+                            sub_row["p2_nama"] or "",
+                            sub_row["penguji_nama"] or "",
+                            "Seluruh tahapan Tugas Akhir selesai dan disahkan Lulus / Wisuda.",
+                            actor,
+                            ts,
+                        ),
+                    )
                 p1k = self.dosen_key(row.get("P1"))
                 p2k = self.dosen_key(row.get("P2"))
                 if p1k and p1k in self.profile_by_key:
@@ -794,6 +855,13 @@ class MonitoringMixin:
                 m_row = re.search(r"(20\d{2})", str(out.get("tahun_lulus") or out.get("tgl_ujian") or ""))
                 tahun_lulus = m_row.group(1) if m_row else self._grad_year_map().get(nim_std, "")
         out["tahun_lulus"] = tahun_lulus
+        has_portal = bool(out.get("has_portal_pengajuan"))
+        out["has_portal_pengajuan"] = has_portal
+        if not has_portal:
+            out["bisa_tandai_lulus"] = out.get("tahap") not in ("Wisuda", "DO", "Belum Proposal") and out.get("kategori") != "Lulus"
+            out["alasan_belum_lulus"] = (
+                "Mahasiswa masih tahap Belum Proposal." if out.get("tahap") == "Belum Proposal" else ""
+            )
         return out
 
     def scoped_monitor(self, role, ref):
@@ -859,9 +927,20 @@ class MonitoringMixin:
                     existing["pengajuan_id"] = s.get("id")
                     existing["pengajuan_status"] = s.get("status") or ""
                     existing["pengajuan_updated_at"] = s.get("updated_at") or ""
+                    existing["has_portal_pengajuan"] = True
+                    existing["tahap_pengajuan"] = s.get("tahap_pengajuan") or ""
+                    existing["berkas_yudisium_count"] = s.get("berkas_yudisium_count", 0)
+                    existing["berkas_yudisium_total"] = s.get("berkas_yudisium_total", 5)
+                    existing["ujian_skripsi_selesai"] = bool(s.get("ujian_skripsi_selesai"))
+                    existing["bisa_tandai_lulus"] = bool(s.get("bisa_tandai_lulus"))
+                    existing["alasan_belum_lulus"] = s.get("alasan_belum_lulus") or ""
                     if not is_edited:
                         tp = s.get("tahap_pengajuan")
-                        tahap_sub = "Skripsi" if tp == "Ujian Skripsi" else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+                        tahap_sub = (
+                            "Skripsi"
+                            if tp in ("Ujian Skripsi", "Yudisium / Kelulusan")
+                            else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+                        )
                         if tahap_sub in ("Sidang Komisi", "Skripsi") or existing.get("tahap") == "Belum Proposal":
                             existing["tahap"] = tahap_sub
                             if existing.get("hari") in ("", None):
@@ -889,7 +968,11 @@ class MonitoringMixin:
             except Exception:
                 hari_val = 0
             tp = s.get("tahap_pengajuan")
-            tahap_sub = "Skripsi" if tp == "Ujian Skripsi" else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+            tahap_sub = (
+                "Skripsi"
+                if tp in ("Ujian Skripsi", "Yudisium / Kelulusan")
+                else ("Sidang Komisi" if tp == "Sidang Komisi" else "Proposal")
+            )
             batas_sub = BATAS_HARI.get(tahap_sub, 90)
             kat_val = "DO" if st_mhs == "do" else ("Melewati Batas" if hari_val > batas_sub else "Dalam batas")
             new_row = dict(
@@ -908,6 +991,13 @@ class MonitoringMixin:
                 pengajuan_id=s.get("id"),
                 pengajuan_status=s.get("status") or "",
                 pengajuan_updated_at=s.get("updated_at") or "",
+                has_portal_pengajuan=True,
+                tahap_pengajuan=tp or "",
+                berkas_yudisium_count=s.get("berkas_yudisium_count", 0),
+                berkas_yudisium_total=s.get("berkas_yudisium_total", 5),
+                ujian_skripsi_selesai=bool(s.get("ujian_skripsi_selesai")),
+                bisa_tandai_lulus=bool(s.get("bisa_tandai_lulus")),
+                alasan_belum_lulus=s.get("alasan_belum_lulus") or "",
             )
             row_by_nim[nim_std] = new_row
             rows.append(new_row)

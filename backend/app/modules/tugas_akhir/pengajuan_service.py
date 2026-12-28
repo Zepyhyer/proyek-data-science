@@ -13,11 +13,15 @@ from .store_helpers import (
     REQUIRE_KOMISI_DOCS,
     REQUIRE_PROPOSAL_DOCS,
     REQUIRE_SKRIPSI_DOCS,
+    REQUIRE_YUDISIUM_DOCS,
     SKRIPSI_DOCS,
     SKRIPSI_DOC_BY_KEY,
     TAHAP_PENGAJUAN,
     UNIFORM_CAPACITY,
+    YUDISIUM_DOCS,
+    YUDISIUM_DOC_BY_KEY,
     ensure_pengajuan_table,
+    exam_schedule_passed,
     norm_nim,
     now_iso,
     tokens,
@@ -161,6 +165,13 @@ class PengajuanMixin:
         skripsi_docs = {}
         for r in c.execute("SELECT * FROM topik1_skripsi_berkas").fetchall():
             skripsi_docs.setdefault(r["pengajuan_id"], {})[r["doc_key"]] = dict(r)
+        yudisium_docs = {}
+        for r in c.execute("SELECT * FROM topik1_yudisium_berkas").fetchall():
+            yudisium_docs.setdefault(r["pengajuan_id"], {})[r["doc_key"]] = dict(r)
+        kelulusan_map = {
+            norm_nim(r["nim"]): dict(r)
+            for r in c.execute("SELECT * FROM topik1_kelulusan").fetchall()
+        }
         jadwal_list_by_nim = {}
         for jr in c.execute("SELECT * FROM topik1_jadwal ORDER BY id DESC").fetchall():
             jn = norm_nim(jr["nim"])
@@ -185,8 +196,19 @@ class PengajuanMixin:
             cur_stage = str(m.get("tahap_pengajuan") or "").strip()
             if cur_stage not in TAHAP_PENGAJUAN:
                 cur_stage = TAHAP_PENGAJUAN[0]
+            nim_k = norm_nim(item.get("nim"))
+            grad_rec = kelulusan_map.get(nim_k)
+            base_mon = getattr(self, "monitor_by_nim", {}).get(nim_k)
+            base_grad = bool(base_mon and (base_mon.get("tahap") == "Wisuda" or base_mon.get("kategori") == "Lulus"))
+            sudah_lulus = bool(grad_rec or base_grad)
+            lulus_oleh = (grad_rec.get("oleh") or "Ketua Jurusan") if grad_rec else ("Data Awal" if base_grad else "")
+            lulus_at = (grad_rec.get("updated_at") or "") if grad_rec else ""
             stage_idx = TAHAP_PENGAJUAN.index(cur_stage)
-            next_stage = TAHAP_PENGAJUAN[stage_idx + 1] if stage_idx + 1 < len(TAHAP_PENGAJUAN) else ""
+            next_stage = (
+                ""
+                if sudah_lulus
+                else (TAHAP_PENGAJUAN[stage_idx + 1] if stage_idx + 1 < len(TAHAP_PENGAJUAN) else "")
+            )
             uploaded_map = prop_docs.get(item["id"], {})
             berkas_list = []
             uploaded_cnt = 0
@@ -247,24 +269,122 @@ class PengajuanMixin:
                         url=f"/api/topik1/pengajuan/{item['id']}/berkas-skripsi/{key}" if has_file else "",
                     )
                 )
-            j_list = jadwal_list_by_nim.get(norm_nim(item.get("nim")), [])
-            stage_info = STAGE_TO_JENIS.get(cur_stage)
+            yudisium_map = yudisium_docs.get(item["id"], {})
+            yudisium_list = []
+            yudisium_cnt = 0
+            for key, no, label, dasar in YUDISIUM_DOCS:
+                rec = yudisium_map.get(key)
+                has_file = bool(rec and str(rec.get("file_name") or "").strip())
+                if has_file:
+                    yudisium_cnt += 1
+                yudisium_list.append(
+                    dict(
+                        no=no,
+                        key=key,
+                        label=label,
+                        dasar=dasar,
+                        uploaded=has_file,
+                        orig_name=(rec.get("orig_name") or "") if has_file else "",
+                        uploaded_at=(rec.get("uploaded_at") or "") if has_file else "",
+                        url=f"/api/topik1/pengajuan/{item['id']}/berkas-yudisium/{key}" if has_file else "",
+                    )
+                )
+            j_list = jadwal_list_by_nim.get(nim_k, [])
+            jadwal_proposal = next((j for j in j_list if j["Jenis"] == "Proposal"), None)
+            jadwal_skripsi = next((j for j in j_list if j["Jenis"] == "Skripsi"), None)
+            ujian_proposal_selesai = exam_schedule_passed(jadwal_proposal)
+            ujian_skripsi_selesai = exam_schedule_passed(jadwal_skripsi)
+
+            stage_info = None if sudah_lulus else STAGE_TO_JENIS.get(cur_stage)
             jenis_tahap_ini = stage_info[0] if stage_info else ""
             label_ajukan = stage_info[1] if stage_info else ""
             jadwal_tahap_ini = (
                 next((j for j in j_list if j["Jenis"] == jenis_tahap_ini), None) if jenis_tahap_ini else None
             )
             bisa_ajukan_jadwal = bool(
-                item.get("status") == "Ditetapkan" and jenis_tahap_ini and jadwal_tahap_ini is None
+                not sudah_lulus
+                and item.get("status") == "Ditetapkan"
+                and jenis_tahap_ini
+                and jadwal_tahap_ini is None
             )
+
+            bisa_lanjut_tahap = False
+            alasan_tunggu_tahap = ""
+            if sudah_lulus:
+                bisa_lanjut_tahap = False
+            elif item.get("status") != "Ditetapkan":
+                bisa_lanjut_tahap = False
+                alasan_tunggu_tahap = "Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi."
+            elif cur_stage == "Pengajuan Judul":
+                bisa_lanjut_tahap = True
+            elif cur_stage == "Pengajuan Proposal":
+                if not jadwal_proposal:
+                    alasan_tunggu_tahap = (
+                        "Ajukan jadwal Ujian Proposal terlebih dahulu. Tahap Sidang Komisi baru aktif setelah jadwal Ujian Proposal selesai dilaksanakan."
+                    )
+                elif not ujian_proposal_selesai:
+                    alasan_tunggu_tahap = (
+                        f"Menunggu pelaksanaan Ujian Proposal ({jadwal_proposal['Hari']}, {jadwal_proposal['Tanggal']} pukul {jadwal_proposal['Jam']}). "
+                        "Tombol lanjut tahap otomatis aktif setelah jadwal ujian terlewati."
+                    )
+                else:
+                    bisa_lanjut_tahap = True
+            elif cur_stage == "Sidang Komisi":
+                bisa_lanjut_tahap = True
+            elif cur_stage == "Ujian Skripsi":
+                if not jadwal_skripsi:
+                    alasan_tunggu_tahap = (
+                        "Ajukan jadwal Ujian Skripsi terlebih dahulu. Tahap Yudisium / Kelulusan baru aktif setelah jadwal Ujian Skripsi selesai dilaksanakan."
+                    )
+                elif not ujian_skripsi_selesai:
+                    alasan_tunggu_tahap = (
+                        f"Menunggu pelaksanaan Ujian Skripsi ({jadwal_skripsi['Hari']}, {jadwal_skripsi['Tanggal']} pukul {jadwal_skripsi['Jam']}). "
+                        "Tombol lanjut tahap otomatis aktif setelah jadwal ujian terlewati."
+                    )
+                else:
+                    bisa_lanjut_tahap = True
+
+            bisa_tandai_lulus = False
+            alasan_belum_lulus = ""
+            if sudah_lulus:
+                alasan_belum_lulus = "Mahasiswa sudah berstatus Lulus / Wisuda."
+            elif item.get("status") != "Ditetapkan":
+                alasan_belum_lulus = "Pembimbing 1 & 2 belum ditetapkan."
+            elif cur_stage != "Yudisium / Kelulusan":
+                if cur_stage == "Ujian Skripsi" and jadwal_skripsi and not ujian_skripsi_selesai:
+                    alasan_belum_lulus = (
+                        f"Menunggu pelaksanaan Ujian Skripsi ({jadwal_skripsi['Hari']}, {jadwal_skripsi['Tanggal']} pukul {jadwal_skripsi['Jam']}) "
+                        f"serta kelengkapan berkas Yudisium ({yudisium_cnt}/{len(YUDISIUM_DOCS)})."
+                    )
+                else:
+                    alasan_belum_lulus = (
+                        f"Mahasiswa masih di tahap {cur_stage}. Harus menyelesaikan Ujian Skripsi dan melengkapi seluruh berkas Yudisium ({yudisium_cnt}/{len(YUDISIUM_DOCS)}) terlebih dahulu."
+                    )
+            elif not ujian_skripsi_selesai:
+                alasan_belum_lulus = (
+                    f"Jadwal Ujian Skripsi ({jadwal_skripsi['Hari']}, {jadwal_skripsi['Tanggal']} pukul {jadwal_skripsi['Jam']}) belum terlewati."
+                    if jadwal_skripsi
+                    else "Mahasiswa belum memiliki jadwal Ujian Skripsi yang telah terlaksana."
+                )
+            elif yudisium_cnt < len(YUDISIUM_DOCS):
+                alasan_belum_lulus = (
+                    f"Berkas Yudisium belum lengkap ({yudisium_cnt}/{len(YUDISIUM_DOCS)}). "
+                    "Tandai Lulus baru aktif setelah seluruh berkas Yudisium lengkap."
+                )
+            else:
+                bisa_tandai_lulus = True
+
             item.update({
                 "kemiripan_skor": m.get("kemiripan_skor"),
                 "kemiripan_status": m.get("kemiripan_status") or "",
                 "acc_pembimbing": bool(m.get("acc_pembimbing")),
                 "acc_oleh": m.get("acc_oleh") or "",
                 "acc_at": m.get("acc_at") or "",
-                "tahap_pengajuan": cur_stage,
+                "tahap_pengajuan": "Wisuda / Lulus" if sudah_lulus else cur_stage,
                 "tahap_berikutnya": next_stage,
+                "sudah_lulus": sudah_lulus,
+                "lulus_oleh": lulus_oleh,
+                "lulus_at": lulus_at,
                 "berkas_proposal": berkas_list,
                 "berkas_proposal_count": uploaded_cnt,
                 "berkas_proposal_total": len(PROPOSAL_DOCS),
@@ -277,12 +397,22 @@ class PengajuanMixin:
                 "berkas_skripsi_count": skripsi_cnt,
                 "berkas_skripsi_total": len(SKRIPSI_DOCS),
                 "berkas_skripsi_required": REQUIRE_SKRIPSI_DOCS,
+                "berkas_yudisium": yudisium_list,
+                "berkas_yudisium_count": yudisium_cnt,
+                "berkas_yudisium_total": len(YUDISIUM_DOCS),
+                "berkas_yudisium_required": REQUIRE_YUDISIUM_DOCS,
                 "jadwal_ujian": j_list[0] if j_list else None,
                 "jadwal_ujian_list": j_list,
                 "jadwal_tahap_ini": jadwal_tahap_ini,
                 "jenis_ujian_tahap_ini": jenis_tahap_ini,
                 "bisa_ajukan_jadwal": bisa_ajukan_jadwal,
                 "label_ajukan_jadwal": label_ajukan,
+                "ujian_proposal_selesai": ujian_proposal_selesai,
+                "ujian_skripsi_selesai": ujian_skripsi_selesai,
+                "bisa_lanjut_tahap": bisa_lanjut_tahap,
+                "alasan_tunggu_tahap": alasan_tunggu_tahap,
+                "bisa_tandai_lulus": bisa_tandai_lulus,
+                "alasan_belum_lulus": alasan_belum_lulus,
             })
             self._format_item(item, by_pid.get(item["id"], []))
         return items
@@ -886,7 +1016,130 @@ class PengajuanMixin:
             (up / fn).unlink(missing_ok=True)
         return updated
 
-    def advance_tahap_pengajuan(self, nim, pid, proposal_files=None, komisi_files=None, skripsi_files=None):
+    def get_yudisium_berkas_file(self, pid, doc_key, role, ref):
+        """Kembalikan (bytes, media_type, download_name) untuk salah satu berkas yudisium / kelulusan."""
+        if doc_key not in YUDISIUM_DOC_BY_KEY:
+            raise ValueError("Jenis berkas yudisium tidak dikenali.")
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            r = c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone()
+            if not r:
+                raise ValueError("Pengajuan judul tidak ditemukan.")
+            row = dict(r)
+            doc_rec = c.execute(
+                "SELECT * FROM topik1_yudisium_berkas WHERE pengajuan_id=? AND doc_key=?",
+                (pid, doc_key),
+            ).fetchone()
+        if role == "mahasiswa":
+            if norm_nim(row["nim"]) != norm_nim(ref):
+                raise PermissionError("Anda tidak memiliki akses ke berkas pengajuan ini.")
+        elif role == "dosen":
+            key, t = self.dosen_key(ref), tokens(ref)
+            try:
+                u_keys = json.loads(row.get("penguji_keys") or "[]")
+            except Exception:
+                u_keys = []
+            allowed = (
+                self.is_person(row.get("pa"), key, t)
+                or (key and row.get("p1_key") == key)
+                or (key and row.get("p2_key") == key)
+                or (key and key in u_keys)
+                or self.is_person(row.get("p1_nama"), key, t)
+                or self.is_person(row.get("p2_nama"), key, t)
+                or self.is_person(row.get("penguji_nama"), key, t)
+            )
+            if not allowed:
+                raise PermissionError("Anda tidak memiliki akses ke berkas pengajuan ini.")
+        elif role != "admin":
+            raise PermissionError("Akses berkas tidak diizinkan.")
+        fname = str((doc_rec["file_name"] if doc_rec else "") or "").strip()
+        if not fname or Path(fname).name != fname:
+            raise ValueError("Berkas yudisium belum diunggah.")
+        fpath = upload_dir() / fname
+        if not fpath.is_file():
+            raise ValueError("Berkas yudisium tidak ditemukan di penyimpanan.")
+        ext = fpath.suffix.lower()
+        media_map = {
+            ".pdf": "application/pdf",
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+        }
+        media = media_map.get(ext, "application/octet-stream")
+        dl_name = f"yudisium-{doc_key}-{norm_nim(row['nim'])}{ext}"
+        return fpath.read_bytes(), media, dl_name
+
+    def _upsert_yudisium_berkas(self, c, pid, yudisium_files, ts):
+        replaced = []
+        if not yudisium_files:
+            return replaced
+        existing = {
+            r["doc_key"]: r["file_name"]
+            for r in c.execute("SELECT doc_key, file_name FROM topik1_yudisium_berkas WHERE pengajuan_id=?", (pid,)).fetchall()
+        }
+        for doc_key, info in yudisium_files.items():
+            if doc_key not in YUDISIUM_DOC_BY_KEY:
+                continue
+            fname, orig_name = info
+            old_fn = existing.get(doc_key, "")
+            if old_fn and old_fn != fname and Path(old_fn).name == old_fn:
+                replaced.append(old_fn)
+            c.execute(
+                "INSERT INTO topik1_yudisium_berkas(pengajuan_id, doc_key, file_name, orig_name, uploaded_at) "
+                "VALUES (?,?,?,?,?) "
+                "ON CONFLICT(pengajuan_id, doc_key) DO UPDATE SET "
+                "file_name=excluded.file_name, orig_name=excluded.orig_name, uploaded_at=excluded.uploaded_at",
+                (pid, doc_key, fname, orig_name[:180], ts),
+            )
+        return replaced
+
+    def save_yudisium_berkas(self, nim, pid, yudisium_files):
+        """Unggah atau perbarui sebagian/seluruh berkas kelengkapan Yudisium / Kelulusan."""
+        if not yudisium_files:
+            raise ValueError("Pilih minimal satu berkas yudisium untuk diunggah.")
+        ts = now_iso()
+        replaced = []
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            row = c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone()
+            if not row or norm_nim(row["nim"]) != norm_nim(nim):
+                raise ValueError("Pengajuan tidak ditemukan.")
+            if row["status"] != "Ditetapkan":
+                raise ValueError("Berkas yudisium baru dapat diunggah setelah Pembimbing 1 & 2 ditetapkan.")
+            replaced = self._upsert_yudisium_berkas(c, pid, yudisium_files, ts)
+            total_uploaded = c.execute(
+                "SELECT COUNT(*) AS n FROM topik1_yudisium_berkas WHERE pengajuan_id=?",
+                (pid,),
+            ).fetchone()["n"]
+            c.execute("UPDATE topik1_pengajuan SET updated_at=? WHERE id=?", (ts, pid))
+            c.execute(
+                """INSERT INTO topik1_riwayat
+                (pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    pid,
+                    "Berkas Yudisium",
+                    row["p1_nama"] or "",
+                    row["p2_nama"] or "",
+                    row["penguji_nama"] or "",
+                    row["p1_nama"] or "",
+                    row["p2_nama"] or "",
+                    row["penguji_nama"] or "",
+                    f"Mahasiswa mengunggah {len(yudisium_files)} berkas yudisium (total {total_uploaded}/{len(YUDISIUM_DOCS)} berkas terunggah).",
+                    "Mahasiswa",
+                    ts,
+                ),
+            )
+            updated = dict(c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone())
+            self._attach_history(c, [updated])
+        up = upload_dir()
+        for fn in replaced:
+            (up / fn).unlink(missing_ok=True)
+        return updated
+
+    def advance_tahap_pengajuan(self, nim, pid, proposal_files=None, komisi_files=None, skripsi_files=None, yudisium_files=None):
         ts = now_iso()
         replaced = []
         with connect() as c:
@@ -900,6 +1153,9 @@ class PengajuanMixin:
                 raise ValueError(
                     "Tahap pengajuan baru dapat dilanjutkan setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi."
                 )
+            nim_std = norm_nim(row["nim"])
+            if c.execute("SELECT 1 FROM topik1_kelulusan WHERE nim=?", (nim_std,)).fetchone():
+                raise ValueError("Tugas Akhir Anda sudah berstatus Lulus / Wisuda.")
             meta = c.execute(
                 "SELECT tahap_pengajuan FROM topik1_pengajuan_meta WHERE pengajuan_id=?",
                 (pid,),
@@ -909,8 +1165,36 @@ class PengajuanMixin:
                 cur_stage = TAHAP_PENGAJUAN[0]
             idx = TAHAP_PENGAJUAN.index(cur_stage)
             if idx + 1 >= len(TAHAP_PENGAJUAN):
-                raise ValueError("Pengajuan sudah berada pada tahap akhir (Ujian Skripsi).")
+                raise ValueError("Pengajuan sudah berada pada tahap Yudisium / Kelulusan dan menunggu pengesahan Lulus oleh Ketua Jurusan.")
             next_stage = TAHAP_PENGAJUAN[idx + 1]
+
+            # Validasi ketat: tahap setelah Proposal/Skripsi baru terbuka bila jadwal ujian sebelumnya sudah lewat
+            if cur_stage == "Pengajuan Proposal":
+                j_prop = c.execute(
+                    "SELECT * FROM topik1_jadwal WHERE UPPER(TRIM(nim))=? AND jenis='Proposal' ORDER BY id DESC LIMIT 1",
+                    (nim_std,),
+                ).fetchone()
+                if not j_prop:
+                    raise ValueError(
+                        "Anda belum mengajukan jadwal Ujian Proposal. Ajukan jadwal dan selesaikan Ujian Proposal terlebih dahulu sebelum melanjutkan ke Sidang Komisi."
+                    )
+                if not exam_schedule_passed(dict(j_prop)):
+                    raise ValueError(
+                        f"Tahap Sidang Komisi belum terbuka karena jadwal Ujian Proposal ({j_prop['hari']}, {j_prop['tanggal']} pukul {j_prop['jam']}) belum selesai dilaksanakan."
+                    )
+            elif cur_stage == "Ujian Skripsi":
+                j_skrip = c.execute(
+                    "SELECT * FROM topik1_jadwal WHERE UPPER(TRIM(nim))=? AND jenis='Skripsi' ORDER BY id DESC LIMIT 1",
+                    (nim_std,),
+                ).fetchone()
+                if not j_skrip:
+                    raise ValueError(
+                        "Anda belum mengajukan jadwal Ujian Skripsi. Ajukan jadwal dan selesaikan Ujian Skripsi terlebih dahulu sebelum melanjutkan ke Yudisium / Kelulusan."
+                    )
+                if not exam_schedule_passed(dict(j_skrip)):
+                    raise ValueError(
+                        f"Tahap Yudisium / Kelulusan belum terbuka karena jadwal Ujian Skripsi ({j_skrip['hari']}, {j_skrip['tanggal']} pukul {j_skrip['jam']}) belum selesai dilaksanakan."
+                    )
 
             auto_jadwal = None
             auto_penguji_added = False
@@ -1026,6 +1310,30 @@ class PengajuanMixin:
                 note = (
                     f"Tahap pengajuan dilanjutkan dari {cur_stage} ke {next_stage} "
                     f"({total_skripsi}/{len(SKRIPSI_DOCS)} berkas ujian skripsi terunggah)."
+                )
+            elif next_stage == "Yudisium / Kelulusan":
+                existing_yud = {
+                    r["doc_key"]
+                    for r in c.execute(
+                        "SELECT doc_key FROM topik1_yudisium_berkas WHERE pengajuan_id=?",
+                        (pid,),
+                    ).fetchall()
+                }
+                combined_yud = existing_yud | set((yudisium_files or {}).keys())
+                if REQUIRE_YUDISIUM_DOCS:
+                    missing = [label for key, _, label, _ in YUDISIUM_DOCS if key not in combined_yud]
+                    if missing:
+                        raise ValueError(
+                            f"Lengkapi seluruh {len(YUDISIUM_DOCS)} berkas Yudisium terlebih dahulu "
+                            f"(masih kurang {len(missing)} berkas: {missing[0]})."
+                        )
+                replaced = self._upsert_yudisium_berkas(c, pid, yudisium_files, ts)
+                total_yud = len(combined_yud)
+                auto_u_keys = self._parse_json_list(row["penguji_keys"])
+                auto_u_nama = row["penguji_nama"] or " / ".join(self._pretty_doc(k) for k in auto_u_keys)
+                note = (
+                    f"Tahap pengajuan dilanjutkan dari {cur_stage} ke {next_stage} "
+                    f"({total_yud}/{len(YUDISIUM_DOCS)} berkas yudisium terunggah)."
                 )
             else:
                 note = f"Tahap pengajuan dilanjutkan dari {cur_stage} ke {next_stage}."
@@ -1208,14 +1516,19 @@ class PengajuanMixin:
                 str(r["file_name"] or "").strip()
                 for r in c.execute("SELECT file_name FROM topik1_skripsi_berkas WHERE pengajuan_id=?", (pid,)).fetchall()
             ]
+            yudisium_files_del = [
+                str(r["file_name"] or "").strip()
+                for r in c.execute("SELECT file_name FROM topik1_yudisium_berkas WHERE pengajuan_id=?", (pid,)).fetchall()
+            ]
             c.execute("DELETE FROM topik1_proposal_berkas WHERE pengajuan_id=?", (pid,))
             c.execute("DELETE FROM topik1_komisi_berkas WHERE pengajuan_id=?", (pid,))
             c.execute("DELETE FROM topik1_skripsi_berkas WHERE pengajuan_id=?", (pid,))
+            c.execute("DELETE FROM topik1_yudisium_berkas WHERE pengajuan_id=?", (pid,))
             c.execute("DELETE FROM topik1_pengajuan_meta WHERE pengajuan_id=?", (pid,))
             c.execute("DELETE FROM topik1_riwayat WHERE pengajuan_id=?", (pid,))
             c.execute("DELETE FROM topik1_pengajuan WHERE id=?", (pid,))
         up = upload_dir()
-        for fn in (pa_f, kbk_f, plag_f, *prop_files, *komisi_files_del, *skripsi_files_del):
+        for fn in (pa_f, kbk_f, plag_f, *prop_files, *komisi_files_del, *skripsi_files_del, *yudisium_files_del):
             if fn and Path(fn).name == fn:
                 (up / fn).unlink(missing_ok=True)
         return True

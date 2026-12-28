@@ -20,6 +20,7 @@ import {
   StyledSelect,
   SuratBadges,
   TimDosenGrid,
+  YudisiumDocsChecklist,
   dash,
   dateTimeId,
   downloadCsv,
@@ -318,6 +319,41 @@ export function Rekomendasi({d, ui}) {
     }
   }
 
+  async function quickMarkLulus(item) {
+    if (!item || !item.bisa_tandai_lulus) return;
+    setQuickBusyId(item.id);
+    setSaveErr('');
+    setSaveMsg('');
+    setTableMsg('');
+    try {
+      const r = await fetch('/api/topik1/monitoring/' + encodeURIComponent(item.nim) + '/lulus', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': d.csrf},
+        body: '{}',
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menandai mahasiswa lulus.');
+      const rOpsi = await fetch('/api/topik1/opsi', {credentials: 'same-origin', headers: {Accept: 'application/json'}});
+      const oData = await rOpsi.json().catch(() => ({}));
+      if (oData.pengajuan) {
+        setLiveSubs(oData.pengajuan);
+        if (editing?.id === item.id) {
+          const fresh = oData.pengajuan.find(x => x.id === item.id);
+          if (fresh) setEditing(fresh);
+        }
+      }
+      if (oData.dosen) setLiveDosen(oData.dosen);
+      const msg = item.nama + ' (' + item.nim + ') telah disahkan Lulus / Wisuda. Seluruh progres tahapan kini 100% selesai.';
+      setTableMsg(msg);
+      notifySuccess('Mahasiswa Disahkan Lulus / Wisuda', msg);
+    } catch (err) {
+      setSaveErr(err.message);
+    } finally {
+      setQuickBusyId(null);
+    }
+  }
+
   const roleList = [
     ['P1', 'Pembimbing 1'],
     ['P2', 'Pembimbing 2'],
@@ -593,6 +629,33 @@ export function Rekomendasi({d, ui}) {
                     <ProposalDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_proposal_count || 0) > 0} />
                     <KomisiDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_komisi_count || 0) > 0} />
                     <SkripsiDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_skripsi_count || 0) > 0} />
+                    <YudisiumDocsChecklist item={editing} ui={ui} defaultOpen={(editing.berkas_yudisium_count || 0) > 0} />
+
+                    {editing.sudah_lulus ? (
+                      <div className="flash" role="status">
+                        <b>Mahasiswa sudah berstatus Lulus / Wisuda ✓</b>
+                        {editing.lulus_oleh ? ' (disahkan oleh ' + editing.lulus_oleh + ').' : '.'}
+                      </div>
+                    ) : editing.status === 'Ditetapkan' && editing.tahap_pengajuan === 'Yudisium / Kelulusan' ? (
+                      <div className={editing.bisa_tandai_lulus ? 'flash' : 't1-stage-lock-hint'} role="status">
+                        <span>
+                          {editing.bisa_tandai_lulus
+                            ? 'Ujian Skripsi sudah selesai & seluruh berkas Yudisium lengkap (5/5). Mahasiswa siap ditandai Lulus / Wisuda.'
+                            : editing.alasan_belum_lulus}
+                        </span>
+                        {editing.bisa_tandai_lulus && (
+                          <button
+                            type="button"
+                            className="btn t1-btn-fix small"
+                            style={{marginLeft: 'auto'}}
+                            disabled={quickBusyId === editing.id || saving}
+                            onClick={() => quickMarkLulus(editing)}
+                          >
+                            {quickBusyId === editing.id ? 'Menyimpan…' : 'Tandai Lulus / Wisuda'}
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
 
                     <label className="t1-field">
                       <span>
@@ -818,7 +881,18 @@ export function Rekomendasi({d, ui}) {
                             label: item.direvisi ? 'Revisi ke-' + item.jumlah_revisi : 'Menunggu Seleksi',
                           };
                         }
+                        if (item.sudah_lulus) {
+                          return {kind: 'success', label: 'Lulus / Wisuda ✓'};
+                        }
                         const tp = item.tahap_pengajuan || 'Pengajuan Judul';
+                        if (tp === 'Yudisium / Kelulusan') {
+                          return {
+                            kind: item.bisa_tandai_lulus ? 'success' : 'pending',
+                            label: item.bisa_tandai_lulus
+                              ? 'Siap Lulus (' + (item.berkas_yudisium_count || 0) + '/' + (item.berkas_yudisium_total || 5) + ')'
+                              : 'Yudisium (' + (item.berkas_yudisium_count || 0) + '/' + (item.berkas_yudisium_total || 5) + ')',
+                          };
+                        }
                         if (tp === 'Ujian Skripsi') return {kind: 'success', label: 'Ujian Skripsi'};
                         if (tp === 'Sidang Komisi') return {kind: 'success', label: 'Sidang Komisi'};
                         if (tp === 'Pengajuan Proposal') return {kind: 'success', label: 'Pengajuan Proposal'};
@@ -827,7 +901,9 @@ export function Rekomendasi({d, ui}) {
                       const statusTipParts = [];
                       if (!rejected && item.status === 'Ditetapkan') {
                         const tp = item.tahap_pengajuan || 'Pengajuan Judul';
-                        if (tp === 'Pengajuan Proposal') {
+                        if (item.sudah_lulus) {
+                          statusTipParts.push('Lulus / Wisuda' + (item.lulus_oleh ? ' (' + item.lulus_oleh + ')' : ''));
+                        } else if (tp === 'Pengajuan Proposal') {
                           statusTipParts.push(
                             'Berkas Proposal: ' + (item.berkas_proposal_count || 0) + '/' + (item.berkas_proposal_total || 12)
                           );
@@ -838,6 +914,10 @@ export function Rekomendasi({d, ui}) {
                         } else if (tp === 'Ujian Skripsi') {
                           statusTipParts.push(
                             'Berkas Ujian Skripsi: ' + (item.berkas_skripsi_count || 0) + '/' + (item.berkas_skripsi_total || 14)
+                          );
+                        } else if (tp === 'Yudisium / Kelulusan') {
+                          statusTipParts.push(
+                            'Berkas Yudisium: ' + (item.berkas_yudisium_count || 0) + '/' + (item.berkas_yudisium_total || 5)
                           );
                         }
                         if (item.jadwal_ujian) {
@@ -923,6 +1003,30 @@ export function Rekomendasi({d, ui}) {
                               <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                             </svg>
                           </button>
+                          {item.status === 'Ditetapkan' &&
+                            !item.sudah_lulus &&
+                            (item.tahap_pengajuan === 'Ujian Skripsi' || item.tahap_pengajuan === 'Yudisium / Kelulusan') && (
+                              <button
+                                type="button"
+                                className="t1-icon-btn is-success"
+                                disabled={!item.bisa_tandai_lulus || quickBusyId === item.id || saving || rejecting}
+                                title={
+                                  quickBusyId === item.id
+                                    ? 'Menyimpan…'
+                                    : item.bisa_tandai_lulus
+                                      ? 'Berkas Yudisium lengkap & Ujian Skripsi selesai — Klik untuk Tandai Lulus / Wisuda'
+                                      : item.alasan_belum_lulus || 'Belum memenuhi syarat kelulusan'
+                                }
+                                aria-label={'Tandai lulus ' + item.nama}
+                                onClick={() => quickMarkLulus(item)}
+                              >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="m2 9 10-5 10 5-10 5L2 9Z" />
+                                  <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
+                                  <path d="M22 9v6" />
+                                </svg>
+                              </button>
+                            )}
                           {item.status === 'Ditetapkan' && item.jadwal_ujian && (
                             <a
                               className={'t1-icon-btn ' + (item.jadwal_ujian.is_fix ? 'is-success' : 'is-warn')}
@@ -2069,28 +2173,41 @@ export function Monitoring({app, d, ui, role}) {
                                   </svg>
                                 </span>
                               ) : (
-                                <button
-                                  type="button"
-                                  className="t1-icon-btn is-success"
-                                  disabled={busyNim === r.nim}
-                                  title={
+                                (() => {
+                                  const lockedByPortal = Boolean(r.has_portal_pengajuan && !r.bisa_tandai_lulus);
+                                  const titleText =
                                     busyNim === r.nim
                                       ? 'Memproses…'
-                                      : r.tahap === 'Belum Proposal'
-                                        ? 'Mahasiswa masih tahap Belum Proposal'
-                                        : (data.min_selesai_hari ?? 0) > 0 && r.hari_n != null && r.hari_n < data.min_selesai_hari
-                                          ? 'Tandai Lulus (minimal ' + data.min_selesai_hari + ' hari setelah Proposal/Skripsi)'
-                                          : 'Tandai Lulus / Wisuda'
-                                  }
-                                  aria-label={'Tandai lulus ' + r.nim}
-                                  onClick={() => toggleLulus(r, false)}
-                                >
-                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <path d="m2 9 10-5 10 5-10 5L2 9Z" />
-                                    <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
-                                    <path d="M22 9v6" />
-                                  </svg>
-                                </button>
+                                      : lockedByPortal
+                                        ? r.alasan_belum_lulus || 'Belum memenuhi syarat kelulusan (Ujian Skripsi & Berkas Yudisium).'
+                                        : r.tahap === 'Belum Proposal'
+                                          ? 'Mahasiswa masih tahap Belum Proposal'
+                                          : (data.min_selesai_hari ?? 0) > 0 && r.hari_n != null && r.hari_n < data.min_selesai_hari
+                                            ? 'Tandai Lulus (minimal ' + data.min_selesai_hari + ' hari setelah Proposal/Skripsi)'
+                                            : r.has_portal_pengajuan
+                                              ? 'Berkas Yudisium lengkap (' +
+                                                (r.berkas_yudisium_count || 0) +
+                                                '/' +
+                                                (r.berkas_yudisium_total || 5) +
+                                                ') & Ujian Skripsi selesai — Klik untuk Tandai Lulus / Wisuda'
+                                              : 'Tandai Lulus / Wisuda';
+                                  return (
+                                    <button
+                                      type="button"
+                                      className="t1-icon-btn is-success"
+                                      disabled={busyNim === r.nim || lockedByPortal}
+                                      title={titleText}
+                                      aria-label={'Tandai lulus ' + r.nim}
+                                      onClick={() => toggleLulus(r, false)}
+                                    >
+                                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <path d="m2 9 10-5 10 5-10 5L2 9Z" />
+                                        <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
+                                        <path d="M22 9v6" />
+                                      </svg>
+                                    </button>
+                                  );
+                                })()
                               )}
                               <button
                                 type="button"

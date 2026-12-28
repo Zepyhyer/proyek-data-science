@@ -29,6 +29,8 @@ from .store_helpers import (
     PROPOSAL_DOC_BY_KEY,
     SKRIPSI_DOCS,
     SKRIPSI_DOC_BY_KEY,
+    YUDISIUM_DOCS,
+    YUDISIUM_DOC_BY_KEY,
 )
 
 # section -> role yang boleh mengakses
@@ -304,14 +306,34 @@ def create_topik1_router(user, csrf):
             raise
         return saved
 
+    async def _extract_yudisium_form(req: Request):
+        f = await req.form(max_files=10, max_fields=30, max_part_size=11 * 1024 * 1024)
+        tok = req.headers.get("x-csrf-token", "") or str(f.get("csrf", ""))
+        if not secrets.compare_digest(tok, csrf(req)):
+            raise HTTPException(403, "Token tidak valid. Muat ulang halaman.")
+        saved = {}
+        try:
+            for doc_key, _, label, _ in YUDISIUM_DOCS:
+                part = f.get(f"doc_{doc_key}") or f.get(doc_key)
+                res = await _save_stage_upload(part, "yudisium", doc_key, label, allow_slides=False, max_mb=10)
+                if res:
+                    saved[doc_key] = res
+        except Exception:
+            up = upload_dir()
+            for fn, _ in saved.values():
+                (up / fn).unlink(missing_ok=True)
+            raise
+        return saved
+
     async def _extract_stage_forms(req: Request):
-        f = await req.form(max_files=36, max_fields=60, max_part_size=11 * 1024 * 1024)
+        f = await req.form(max_files=42, max_fields=70, max_part_size=11 * 1024 * 1024)
         tok = req.headers.get("x-csrf-token", "") or str(f.get("csrf", ""))
         if not secrets.compare_digest(tok, csrf(req)):
             raise HTTPException(403, "Token tidak valid. Muat ulang halaman.")
         prop_saved = {}
         komisi_saved = {}
         skripsi_saved = {}
+        yudisium_saved = {}
         try:
             for doc_key, _, label, _ in PROPOSAL_DOCS:
                 part = f.get(f"doc_{doc_key}") or f.get(doc_key)
@@ -328,12 +350,17 @@ def create_topik1_router(user, csrf):
                 res = await _save_stage_upload(part, "skripsi", doc_key, label, allow_slides=False, max_mb=10)
                 if res:
                     skripsi_saved[doc_key] = res
+            for doc_key, _, label, _ in YUDISIUM_DOCS:
+                part = f.get(f"doc_{doc_key}") or f.get(doc_key)
+                res = await _save_stage_upload(part, "yudisium", doc_key, label, allow_slides=False, max_mb=10)
+                if res:
+                    yudisium_saved[doc_key] = res
         except Exception:
             up = upload_dir()
-            for fn, _ in (*prop_saved.values(), *komisi_saved.values(), *skripsi_saved.values()):
+            for fn, _ in (*prop_saved.values(), *komisi_saved.values(), *skripsi_saved.values(), *yudisium_saved.values()):
                 (up / fn).unlink(missing_ok=True)
             raise
-        return prop_saved, komisi_saved, skripsi_saved
+        return prop_saved, komisi_saved, skripsi_saved, yudisium_saved
 
     @router.post("/pengajuan/{pid}/tahap-berikutnya")
     async def post_pengajuan_tahap_berikutnya(req: Request, pid: int):
@@ -342,8 +369,9 @@ def create_topik1_router(user, csrf):
         proposal_files = {}
         komisi_files = {}
         skripsi_files = {}
+        yudisium_files = {}
         if "multipart/form-data" in ctype or "application/x-www-form-urlencoded" in ctype:
-            proposal_files, komisi_files, skripsi_files = await _extract_stage_forms(req)
+            proposal_files, komisi_files, skripsi_files, yudisium_files = await _extract_stage_forms(req)
         else:
             await read_json_csrf(req)
         try:
@@ -353,6 +381,7 @@ def create_topik1_router(user, csrf):
                 proposal_files=proposal_files,
                 komisi_files=komisi_files,
                 skripsi_files=skripsi_files,
+                yudisium_files=yudisium_files,
             )
             sched, real = st.scoped_schedule("mahasiswa", u["ref"])
             mon_rows = st.scoped_monitor("mahasiswa", u["ref"])
@@ -368,7 +397,7 @@ def create_topik1_router(user, csrf):
             )
         except ValueError as exc:
             up = upload_dir()
-            for fn, _ in (*proposal_files.values(), *komisi_files.values(), *skripsi_files.values()):
+            for fn, _ in (*proposal_files.values(), *komisi_files.values(), *skripsi_files.values(), *yudisium_files.values()):
                 (up / fn).unlink(missing_ok=True)
             raise HTTPException(400, str(exc))
 
@@ -473,6 +502,37 @@ def create_topik1_router(user, csrf):
         u, st = current(req, {"mahasiswa", "dosen", "admin"})
         try:
             data, media, dl_name = st.get_skripsi_berkas_file(pid, doc_key, u["role"], u["ref"])
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc))
+        except ValueError as exc:
+            raise HTTPException(404, str(exc))
+        disp = "attachment" if download == "1" else "inline"
+        return Response(
+            data,
+            media_type=media,
+            headers={"Content-Disposition": f'{disp}; filename="{dl_name}"'},
+        )
+
+    @router.post("/pengajuan/{pid}/berkas-yudisium")
+    async def post_pengajuan_berkas_yudisium(req: Request, pid: int):
+        u, st = current(req, {"mahasiswa"})
+        yudisium_files = await _extract_yudisium_form(req)
+        try:
+            updated = st.save_yudisium_berkas(u["ref"], pid, yudisium_files)
+            return JSONResponse(dict(item=st._mask_for_mahasiswa(updated), items=st.list_pengajuan("mahasiswa", u["ref"])))
+        except ValueError as exc:
+            up = upload_dir()
+            for fn, _ in yudisium_files.values():
+                (up / fn).unlink(missing_ok=True)
+            raise HTTPException(400, str(exc))
+
+    @router.get("/pengajuan/{pid}/berkas-yudisium/{doc_key}")
+    def get_pengajuan_berkas_yudisium(req: Request, pid: int, doc_key: str, download: str = ""):
+        if doc_key not in YUDISIUM_DOC_BY_KEY:
+            raise HTTPException(404, "Berkas tidak ditemukan.")
+        u, st = current(req, {"mahasiswa", "dosen", "admin"})
+        try:
+            data, media, dl_name = st.get_yudisium_berkas_file(pid, doc_key, u["role"], u["ref"])
         except PermissionError as exc:
             raise HTTPException(403, str(exc))
         except ValueError as exc:

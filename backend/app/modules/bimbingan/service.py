@@ -56,7 +56,7 @@ def completed_meetings(c, r):
         ).fetchone()
         for i in json.loads(r["session_ids"])
     ]
-    if len(meetings) != 4 or any(m is None for m in meetings):
+    if len(set(json.loads(r["session_ids"]))) != 4 or len(meetings) != 4 or any(m is None for m in meetings):
         raise HTTPException(409, "Riwayat sesi tidak lengkap.")
     return [dict(m) for m in meetings]
 
@@ -85,7 +85,7 @@ def pa_request_rows(c, u):
 
 
 def pa_context(c, u, req, owned_fn):
-    all_requests = pa_request_rows(c, u)
+    all_requests = []
     current = None
     available = []
     candidates = []

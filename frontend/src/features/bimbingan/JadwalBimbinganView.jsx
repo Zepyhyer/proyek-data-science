@@ -23,7 +23,7 @@ export function Reminder({ d }) {
       <p>
         {d.page !== 'bimbingan' && <a href="/bimbingan" className="btn soft">Buka bimbingan</a>}
         {done >= 4 && d.page !== 'bimbingan' && <a href="/konfirmasi" className="btn primary">Kartu Kontrol Kajur →</a>}
-        {d.s?.status_mahasiswa === 'aktif' && !d.s?.Dosen_PA && <a href="/pa" className="btn soft">Ajukan PA</a>}
+
       </p>
     </Card>
   );
@@ -116,7 +116,7 @@ export function Mentoring({ app, d, compact = false }) {
               {app.state.pendingAction === '/bimbingan/request' ? 'Mengirim…' : 'Kirim permintaan'}
             </button>
           </Form>
-          {s?.status_mahasiswa === 'aktif' && !s?.Dosen_PA && <p>Ajukan PA terlebih dahulu melalui <a href="/pa">Pengajuan PA</a>.</p>}
+          {s?.status_mahasiswa === 'aktif' && !s?.Dosen_PA && <p>Menunggu penetapan PA oleh Ketua Jurusan.</p>}
         </Card>
       )}
       {role === 'mahasiswa' && compact && (
@@ -142,19 +142,28 @@ export function Mentoring({ app, d, compact = false }) {
           </div>
           <Table
             head={['Mahasiswa', 'Dosen PA', 'Tanggal & waktu WITA', 'Status', ...(manage ? ['Tindakan'] : [])]}
-            rows={shownApps.map(m => {
+            rows={[...shownApps].sort((a,b)=>Number(b.id===d.query?.sesi)-Number(a.id===d.query?.sesi)).map(m => {
               const a = [];
               if (manage) {
                 if (m.state === 'Menunggu PA') a.push(['approve', 'Konfirmasi'], ['reject', 'Tolak']);
                 if (m.state === 'Disetujui') a.push(['complete', 'Tandai selesai']);
               }
-              if (role === 'dosen' && ['Menunggu PA', 'Disetujui'].includes(m.state)) a.push(['cancel', 'Batalkan']);
+              if (manage && ['Menunggu PA', 'Disetujui'].includes(m.state)) a.push(['cancel', 'Batalkan']);
               return [
                 <>{m.name}<small>{m.nim}</small></>,
-                m.advisor,
+                d.pa_names?.[m.advisor]||m.advisor,
                 <>{dateTime(m.start_at)}<small>{m.topic}</small></>,
                 <>
                   <Pill s={({ ['Menunggu PA']: 'Telah Diajukan', Disetujui: 'Dikonfirmasi' })[m.state] || m.state} />
+                  {m.messages&&<details className="t2-chat" key={m.id} open={d.query?.sesi===m.id || undefined}>
+                    <summary>Catatan sesi ({m.messages.length})</summary>
+                    {m.messages.map((msg,i)=><p key={i} className={msg.author===role?'mine':''}>
+                      <small>{msg.author===role?'Anda':({dosen:'Dosen PA',mahasiswa:'Mahasiswa',kajur:'Kajur'})[msg.author]} · {msg.created.slice(0,16).replace('T',' ')}</small>{msg.body}</p>)}
+                    <Form key={m.messages.length} app={app} d={d} action={'/bimbingan/'+m.id+'/catatan'} cls="form-stack">
+                      <textarea name="body" required maxLength={1200} placeholder="Tulis catatan atau balasan" aria-label="Catatan sesi"/>
+                      <button className="btn primary small">Kirim catatan</button>
+                    </Form>
+                  </details>}
                   {m.state === 'Ditolak' && m.response && <small>{m.response}</small>}
                 </>,
                 ...(manage ? [a.length ? <MentoringAction key={m.id + '-' + m.state} app={app} d={d} m={m} actions={a} /> : '—'] : []),

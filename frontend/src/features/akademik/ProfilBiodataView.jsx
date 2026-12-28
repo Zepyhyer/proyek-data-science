@@ -51,9 +51,6 @@ export function Profile({ s, d }) {
           <div>
             <small>Dosen penasihat akademik</small>
             <b>{s.Dosen_PA || 'Belum ditetapkan'}</b>
-            {d.page === 'profil' && d.u?.role === 'mahasiswa' && s.Dosen_PA && (
-              <a className="text-button" style={{ fontSize: 11, display: 'block', marginTop: 2 }} href="/pa">Ajukan pindah PA →</a>
-            )}
           </div>
         </div>
       </div>

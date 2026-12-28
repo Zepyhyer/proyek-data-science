@@ -42,7 +42,7 @@ export function Password({ app, d }) {
           </div>
           <div className="inline-form">
             {d.u.role === 'mahasiswa' && <a className="btn soft small" href="/profil">Profil Saya →</a>}
-            {d.u.role === 'mahasiswa' && d.s?.Dosen_PA && <a className="btn soft small" href="/pa">Kelola / Pindah PA →</a>}
+
             {d.u.role === 'dosen' && <a className="btn soft small" href="/ta-beban">Profil &amp; Kuota Dosen →</a>}
             <a className="btn soft small" href="/panduan">Informasi Sistem →</a>
           </div>
@@ -284,7 +284,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
     e.preventDefault();
     setErr('');
     if (!/^E1E1\d{2}[A-Z0-9]{2,8}$/.test(cleanNim)) {
-      setErr('Format NIM wajib diawali E1E1 + 2 digit angkatan + nomor urut (contoh: E1E126001).');
+      setErr('Format NIM wajib diawali E1E1 + 2 digit angkatan + nomor urut (contoh: E1E1XXXXX).');
       return;
     }
     if (nama.trim().length < 2) {
@@ -375,7 +375,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
                 maxLength={14}
                 value={nim}
                 onChange={e => setNim(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-                placeholder="Contoh: E1E126001"
+                placeholder="Contoh: E1E1XXXXX"
                 autoComplete="off"
               />
             </label>
@@ -404,7 +404,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
               />
             </label>
 
-            <div className="maba-field-wrap">
+            {d.u.role==='kajur' && <div className="maba-field-wrap">
               <span className="maba-field-label">Dosen PA (opsional)</span>
               <StyledSelect
                 value={advisor}
@@ -417,7 +417,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
                 searchPlaceholder="Cari nama dosen…"
                 ariaLabel="Dosen PA"
               />
-            </div>
+            </div>}
 
             <div className="maba-field-wrap">
               <span className="maba-field-label">Jenis Kelamin (opsional)</span>
@@ -463,7 +463,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
                 maxLength={25}
                 value={noHp}
                 onChange={e => setNoHp(e.target.value)}
-                placeholder="Contoh: 081234567890"
+                placeholder="Contoh: 08xxxxxxxxxx"
               />
             </label>
 
@@ -694,7 +694,7 @@ function CreateOtherAccountModal({ open, onClose, app, d }) {
                 required
                 value={refVal}
                 onChange={e => setRefVal(e.target.value.toUpperCase())}
-                placeholder="Contoh: E1E124001"
+                placeholder="Contoh: E1E1XXXXX"
                 autoComplete="off"
               />
             </label>
@@ -984,9 +984,9 @@ export function Guide({ d }) {
         <h3>Mulai menggunakan portal</h3>
         <p>Gunakan navigasi samping, filter pencarian, dan TI Academic Assistant untuk mengakses seluruh layanan akademik Program Studi Teknik Informatika UHO secara terpadu.</p>
         <h3>Pemantauan &amp; Estimasi Kelulusan</h3>
-        <p>Sistem menghitung perkiraan lama studi dan identifikasi dini kebutuhan pendampingan menggunakan capaian semester 4 (IPK, SKS kumulatif, mata kuliah mengulang, semester cuti, dan prestasi kuliah terverifikasi hingga semester 4) dengan ambang tepat waktu 48 bulan.</p>
+        <p>Mahasiswa mengisi IPS dan SKS semester 1–4 serta IPK sesuai KHS semester 4. Simpan draf untuk melanjutkan nanti. Estimasi sementara baru terbuka setelah data lengkap dikirim. Ambang tepat waktu adalah 48 bulan.</p>
         <h3>Penetapan PA &amp; Bimbingan Akademik</h3>
-        <p>Mahasiswa baru atau mahasiswa aktif tanpa Penasihat Akademik dapat mengisi minat bakat agar selaras dengan rekomendasi dosen PA. Pengajuan jadwal bimbingan disetujui Dosen PA, dan setelah 4 sesi selesai akan diteruskan ke Ketua Jurusan untuk pengesahan Kartu Kontrol PDF beserta QR verifikasi.</p>
+        <p>Ketua Jurusan menetapkan PA. Mahasiswa mengajukan jadwal kepada PA tersebut. Setelah konfirmasi, keduanya bisa bertukar catatan. Setiap empat sesi selesai, kartu kontrol masuk ke antrean Kajur untuk disahkan dan dicetak.</p>
         <h3>Tugas Akhir &amp; Evaluasi Perkuliahan</h3>
         <p>Mahasiswa dapat memeriksa kemiripan judul dan keselarasan roadmap sebelum mengajukan judul TA. Setelah pengajuan masuk, pembimbing dan penguji ditetapkan oleh Admin Prodi dan progres dipantau sesuai batas tahap. Pada akhir perkuliahan, EDOM diisi secara anonim dan hasil agregat hanya ditampilkan bila minimal 5 responden terpenuhi.</p>
       </div>

@@ -57,29 +57,10 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.post("/predict/manual")
     async def predict_manual(req: Request):
-        u = need(req)
-        f = await form(req)
-        mode = str(f.get("mode", "cohort"))
-        selected = None
-        if mode not in ("cohort", "student"):
-            raise HTTPException(400, "Mode simulasi tidak valid.")
-        if u["role"] == "mahasiswa" and mode != "student":
-            raise HTTPException(403, "Mahasiswa hanya dapat menyimulasikan prediksi dirinya sendiri.")
-        if mode == "student":
-            nim = text_field(f, "nim", 30)
-            with connect() as c:
-                selected = owned(c, u, nim)
-            if selected["status_mahasiswa"] != "aktif":
-                raise HTTPException(400, "Pilih mahasiswa aktif.")
-            if str(f.get("angkatan", "")) != str(selected["angkatan"]):
-                raise HTTPException(400, "Angkatan harus sesuai mahasiswa yang dipilih.")
-        try:
-            result = manual_prediction(f, MODEL, MANIFEST)
-            if selected:
-                result["student"] = {"nim": selected["nim"], "name": selected["nama_mahasiswa"]}
-            return JSONResponse(jsonable_encoder(result))
-        except ValueError as e:
-            raise HTTPException(400, str(e))
+        from .khs import infer, parse
+        need(req,"admin","kajur","dosen")
+        f=await form(req)
+        return {"prediction":infer(parse(f),now_fn().year-2)}
 
     @router.post("/predict")
     async def predict(req: Request):
@@ -92,7 +73,16 @@ def create_akademik_router(render, now_fn) -> APIRouter:
                 rows = [s for s in rows if str(s["angkatan"]) == f.get("year")]
             for s in sorted(rows, key=lambda a: a["nim"]):
                 lock_student(c, s["nim"])
-            result = recalculate(c, [s["nim"] for s in rows])
+            from .khs import infer
+            import json
+            legacy=[s["nim"] for s in rows if s["asal_hasil"]=="Arsip V9"]
+            result = recalculate(c,legacy) if legacy else []
+            for s in rows:
+                record=c.execute("SELECT body FROM t2_khs WHERE nim=? AND result IS NOT NULL",(s["nim"],)).fetchone()
+                if record and s["status_mahasiswa"]=="aktif":
+                    prediction=infer(json.loads(record["body"]),s["angkatan"])
+                    c.execute("UPDATE t2_khs SET result=? WHERE nim=?",(json.dumps(prediction),s["nim"]))
+                    result.append(prediction)
             audit(
                 c,
                 u,
@@ -213,7 +203,7 @@ def create_akademik_router(render, now_fn) -> APIRouter:
                 )
         except ValueError as e:
             raise HTTPException(400, str(e))
-        flash(req, f"Data akademik {updated_nim} diperbarui dan estimasi kelulusan dihitung ulang.")
+        flash(req, f"Data akademik {updated_nim} diperbarui. KHS pribadi tetap tersimpan.")
         return redirect("/detail/" + updated_nim)
 
     @router.post("/detail/{nim}/delete")
@@ -249,15 +239,9 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             "status_sem3", "ips_sem3", "status_sem4", "ips_sem4",
             "ipk_sem4", "sks_kumulatif_sem4", "jml_mk_mengulang",
         ]
-        sample = [
-            "E1E126901", "Contoh Mahasiswa Baru", "2026", "aktif", "",
-            "Laki-laki", "SNBT", "Kendari", "UKT 3",
-            "aktif", "3.45", "", "", "", "", "", "", "", "", "0",
-        ]
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(cols)
-        w.writerow(sample)
         return Response(
             "\ufeff" + buf.getvalue(),
             media_type="text/csv; charset=utf-8",
@@ -331,6 +315,8 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             else v
         )
         for s in rows:
+            from .khs import full_name
+            s["pembimbing_akademik"]=full_name(s["pembimbing_akademik"])
             p = s["prediction"]
             n_cuti = sum(str(s.get("status_sem" + str(i))).lower() == "cuti" for i in range(1, 5)) if s.get("status_sem4") is not None else None
             factors = delay_factors({**s, "n_cuti": n_cuti}, p, MODEL, MANIFEST) if display_status(s) == "Telat Lulus" else []

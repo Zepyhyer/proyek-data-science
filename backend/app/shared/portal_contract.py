@@ -24,14 +24,21 @@ def student_view(s,sem=4):
     p=s['prediction'];ips=next((s.get('ips_sem'+str(i)) for i in range(4,0,-1) if s.get('ips_sem'+str(i)) is not None),None)
     selected=s.get('ips_sem'+str(sem));prev=s.get('ips_sem'+str(sem-1)) if sem>1 else None
     view=dict(nim=s['nim'],NIM=s['nim'],Nama_Mahasiswa=s['nama_mahasiswa'],Angkatan=s['angkatan'],Dosen_PA=s['pembimbing_akademik'],pa_source=s.get('pa_source'),pa_original=s.get('pa_original'),Jenis_Kelamin=s.get('jenis_kelamin'),Asal_Daerah=s.get('asal_daerah'),Jalur_Masuk=s.get('jalur_masuk'),Golongan_UKT=s.get('golongan_ukt'),ipk=s.get('ipk_terakhir_tersedia'),ips=ips,sks=s.get('sks_kumulatif_sem4'),Jml_MK_Mengulang=s.get('jml_mk_mengulang'),jumlah_prestasi=s.get('jumlah_prestasi'),prestasi_tercakup=s.get('prestasi_tercakup'),status_mahasiswa=s['status_mahasiswa'],prediction=p,pred=legacy_status(s),priority=bool(p.get('perlu_tindak_lanjut_pa')),eligible_reason=p.get('alasan'),selected_ips=selected,selected_ipk=ipk_at(s,sem),selected_sks=s.get('sks_kumulatif_sem4') if sem==4 else None,delta=round(selected-prev,2) if selected is not None and prev is not None else None,ipk_sem4=s.get('ipk_sem4'),n_cuti=sum(str(s.get('status_sem'+str(i))).lower()=='cuti' for i in range(1,5)) if s.get('status_sem4') is not None else None)
+    view.update(asal_hasil=s.get('asal_hasil'),sks_per_semester=s.get('sks_per_semester'))
     view['status_label']=display_status(s)
-    view['delay_factors']=delay_factors({**s,'n_cuti':view['n_cuti']},p,MODEL,MANIFEST) if view['status_label']=='Telat Lulus' else []
+    view['delay_factors']=delay_factors({**s,'n_cuti':view['n_cuti']},p,MODEL,MANIFEST) if view['status_label']=='Telat Lulus' and s.get('asal_hasil')=='Arsip V9' else []
     view['delay_reason']='Masa studi telah melewati 48 bulan.' if p.get('melewati_batas_berjalan') else 'Estimasi masa studi melebihi 48 bulan.' if p.get('melewati_ambang') else None
     for i in range(1,5):
         view['Status_Semester_'+str(i)]=s.get('status_sem'+str(i))
         view['IPS_Semester_'+str(i)]=s.get('ips_sem'+str(i))
         view['IPK_Semester_'+str(i)]=ipk_at(s,i)
         view['SKS_Kumulatif_Semester_'+str(i)]=s.get('sks_kumulatif_sem4') if i==4 else None
+    credits=s.get('sks_per_semester')
+    if credits:
+        for i in range(1,5):
+            if None not in credits[:i]:
+                view['SKS_Kumulatif_Semester_'+str(i)]=sum(credits[:i])
+        view['selected_sks']=view['SKS_Kumulatif_Semester_'+str(sem)]
     return view
 def average(values):
     vals=[v for v in values if v is not None];return round(sum(vals)/len(vals),2) if vals else None
@@ -74,7 +81,7 @@ def base_alerts(c,u,rows,reminder_fn):
         candidates=[]
         if p.get('perlu_tindak_lanjut_pa'):
             candidates.append(('studi-'+str(p.get('lama_studi_perkiraan_bulan') or 'tenggat'),p.get('alasan_tindak_lanjut_pa') or 'Perlu tindak lanjut studi',p.get('lama_studi_perkiraan_bulan')))
-        if not s['pembimbing_akademik']:candidates.append(('pa-kosong','PA belum terdata; ajukan PA',None))
+        if not s['pembimbing_akademik']:candidates.append(('pa-kosong','Menunggu penetapan PA oleh Kajur',None))
         if r['overdue']:candidates.append(('bimbingan-'+str(r['deadline']),'Pengingat bimbingan 4 bulan: '+str(r['deadline']),None))
         elif not r.get('completed') and not r.get('has_upcoming') and s['pembimbing_akademik']:candidates.append(('bimbingan-awal','Jadwalkan bimbingan pertama',None))
         for key,reason,duration in candidates:
@@ -115,14 +122,13 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         d['advisors']=catalog if p in ('pengguna','dosen') else [['missing','PA belum terdata (NaN)']]+[[pa,pa] for pa in catalog]
         if p in ('mahasiswa','detail'):d['catalog']=catalog
     selected=filtered(req,raw);views=[student_view(s,sem) for s in selected]
-    if p in ('dashboard','mahasiswa','monitoring','prediksi','laporan'):
+    if p in ('dashboard','mahasiswa','monitoring','prediksi','laporan','ringkasan-prediksi','risiko'):
         try:pg=max(1,int(req.query_params.get('p',1)))
         except ValueError:pg=1
         pages=max(1,math.ceil(len(views)/18));pg=min(pg,pages)
         d.update(table_rows=views[(pg-1)*18:pg*18],pg=pg,pages=pages,total_filtered=len(views),chart=chart(views))
-    if p=='prediksi':
-        # Only scoped, active records and the model's inputs; never include private profile or notes.
-        d['prediction_candidates']=[{k:x.get(k) for k in ('NIM','Nama_Mahasiswa','Angkatan','ipk_sem4','sks','Jml_MK_Mengulang','n_cuti','jumlah_prestasi')}|{'lama_studi_bulan':x['prediction'].get('lama_studi_perkiraan_bulan')} for x in all_views if x['status_mahasiswa']=='aktif']
+    if p=='prediksi' and u['role']!='mahasiswa':
+        d['prediction_candidates']=[{k:x.get(k) for k in ('NIM','Nama_Mahasiswa','Angkatan','ipk_sem4','sks','sks_per_semester','asal_hasil',*(f'IPS_Semester_{i}' for i in range(1,5)))} for x in all_views if x['status_mahasiswa']=='aktif']
     if p in ('detail','profil') and (p=='detail' or raw):
         nim_d=ctx['s']['nim'] if p=='detail' else raw[0]['nim']
         if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
@@ -140,13 +146,13 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
         }
     if u['role']=='mahasiswa' and raw:
         d['s']=all_views[0];d['chart']=chart(all_views);d['reminder']=reminder_fn(c,raw)[raw[0]['nim']]
-    if p in ('detail','profil','prediksi') and d.get('s'):
+    if p in ('detail','profil','prediksi') and u['role']!='mahasiswa' and d.get('s'):
         target_cohort=d['s']['Angkatan']
         cohort_rows=[json.loads(r['data']) for r in c.execute('SELECT data FROM students WHERE cohort=?',(target_cohort,))]
         c_ipks=[x.get('ipk_terakhir_tersedia') for x in cohort_rows if x.get('ipk_terakhir_tersedia') is not None]
         c_sks=[x.get('sks_kumulatif_sem4') for x in cohort_rows if x.get('sks_kumulatif_sem4') is not None]
         d['cohort_benchmark']={'angkatan':target_cohort,'count':len(cohort_rows),'mean_ipk':average(c_ipks),'mean_sks':average(c_sks)}
-    if p in ('prediksi','laporan') and u['role']!='mahasiswa':
+    if p=='laporan' and u['role']!='mahasiswa':
         factor_counts={}
         for s in all_views:
             if s.get('status_label')!='Telat Lulus':continue
@@ -219,7 +225,11 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
             d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p JOIN students s ON s.nim=p.nim LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE s.advisor=? ORDER BY p.id DESC",(u['ref'],))]
         else:
             d['topic3_prestasi_pending']=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
-    if p=='pa':d['pa_requests']=strip_records(ctx.get('pa_requests',[]))
+    from backend.app.modules.akademik.topik2 import enrich
+    enrich(d,c,u,raw,selected)
+    if d.get('reminder') and 'ajukan PA' in d['reminder']['label']:
+        d['reminder']['label']='Menunggu penetapan PA oleh Kajur'
+
     if p=='pengguna' and ctx.get('accounts'):
         d['accounts']=[
             {

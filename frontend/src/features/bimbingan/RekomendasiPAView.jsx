@@ -38,14 +38,14 @@ export function OptimasiPaView({ app, d, ui }) {
         <T
           head={['Dosen', 'Beban aktif', 'Kecocokan kata', 'Kata yang cocok', ...(d.query?.nim && d.u.role === 'kajur' ? ['Aksi'] : [])]}
           rows={(d.pa_options || []).map(r => [
-            <b>{r.name}</b>,
+            <b>{d.pa_names?.[r.name]||r.name}</b>,
             r.load + ' mhs',
             <span className={'pill ' + (r.score > 0 ? 'success' : 'pending')}>{r.score} cocok</span>,
             r.match.join(', ') || '—',
             ...(d.query?.nim && d.u.role === 'kajur' ? [<a className="btn soft small" href={'/pa?q=' + encodeURIComponent(d.query.nim) + '&suggest=' + encodeURIComponent(r.name)}>Pilih Dosen Ini →</a>] : []),
           ])}
         />
-        {d.query?.nim && (
+        {d.query?.nim && d.u.role==='kajur' && (
           <div style={{ marginTop: 12 }}>
             <a className="btn primary" href={'/pa?q=' + encodeURIComponent(d.query.nim)}>{d.u.role === 'kajur' ? 'Buka penetapan PA →' : 'Lihat riwayat PA →'}</a>
           </div>

@@ -2,10 +2,10 @@ import React from 'react';
 import { Icon } from './CommonUI.jsx';
 
 export const NAV_GROUPS = [
-  ['Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
-  ['Prediksi Kelulusan', 'cap', ['dosen', 'mahasiswa', 'monitoring', 'prediksi', 'pa', 'prestasi', 'bimbingan', 'konfirmasi']],
-  ['Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi-detail', 'prestasi-saya']],
+  ['Prediksi Kelulusan', 'cap', ['ringkasan-prediksi','prediksi','risiko']],
+  ['Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi','prestasi-detail', 'prestasi-saya']],
+  ['Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['EDOM', 'bars', ['edom', 'edom-kelola', 'edom-isi', 'edom-saya']],
 ];
 
@@ -15,10 +15,11 @@ export function findNavGroup(page) {
 }
 
 export function Navigation({ d }) {
-  const flatTop = [['UTAMA', ['dashboard']], ['LAYANAN TERPADU', ['profil']]];
-  const flatBottom = [['ADMINISTRASI', ['laporan', 'pengguna', 'audit', 'pengaturan']]];
+  const flatTop = [['UTAMA',['dashboard','mahasiswa','profil','monitoring','peringatan']]];
+  const flatBottom = [['BIMBINGAN AKADEMIK',['dosen','pa','bimbingan','konfirmasi']],['ADMINISTRASI',['laporan','pengguna','audit','audit-model','pengaturan']]];
+  const labels = {mahasiswa:d.u.role==='dosen'?'Mahasiswa Bimbingan':'Data Akademik Mahasiswa',profil:'Data Akademik Saya',peringatan:'Peringatan Dini'};
   const activeTopic = (NAV_GROUPS.find(([, , keys]) => keys.includes(d.page)) || [])[0] || null;
-  const [openGroups, setOpenGroups] = React.useState([]);
+  const [openGroups, setOpenGroups] = React.useState(activeTopic?[activeTopic]:[]);
   const prevTopic = React.useRef(activeTopic);
 
   React.useEffect(() => {
@@ -46,23 +47,19 @@ export function Navigation({ d }) {
       aria-current={d.page === p ? 'page' : undefined}
     >
       <Icon name={ic} />
-      <span>{l}</span>
+      <span>{labels[p]||l}</span>
     </a>
   );
 
-  const topicItems = NAV_GROUPS.map(([title, ic, keys]) => {
-    const links = d.nav.filter(([p]) => keys.includes(p));
+  const topicItems = NAV_GROUPS.map(([title, ic, keys],index) => {
+    const links = keys.map(k=>d.nav.find(([p])=>p===k)).filter(Boolean);
     if (!links.length) return null;
-    if (['mahasiswa', 'dosen'].includes(d.u.role) && title === 'EDOM' && links.length === 1) {
-      const [p, l, lic] = links[0];
-      return renderLink(p, l, lic || ic);
-    }
     const open = openGroups.includes(title);
     return (
       <div className="nav-dropdown" key={title}>
         <button type="button" className="nav-link nav-group-toggle" aria-expanded={open} onClick={() => toggle(title)}>
           <Icon name={ic} />
-          <span>{title}</span>
+          <span><b className="t2-tag">T{index+1}</b> {title}</span>
           <span className="nav-caret" aria-hidden="true">▸</span>
         </button>
         <div className={'nav-submenu-wrap' + (open ? ' open' : '')} aria-hidden={!open}>
@@ -77,7 +74,7 @@ export function Navigation({ d }) {
   return (
     <nav aria-label="Menu utama">
       {flatTop.map(([title, keys]) => {
-        const links = d.nav.filter(([p]) => keys.includes(p));
+        const links = keys.map(k=>d.nav.find(([p])=>p===k)).filter(Boolean);
         return links.length ? (
           <div className="v71-nav-group" key={title}>
             <span className="nav-label">{title}</span>
@@ -92,7 +89,7 @@ export function Navigation({ d }) {
         </div>
       )}
       {flatBottom.map(([title, keys]) => {
-        const links = d.nav.filter(([p]) => keys.includes(p));
+        const links = keys.map(k=>d.nav.find(([p])=>p===k)).filter(Boolean);
         return links.length ? (
           <div className="v71-nav-group" key={title}>
             <span className="nav-label">{title}</span>

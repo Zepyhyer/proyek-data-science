@@ -34,3 +34,18 @@ Thumbs.db
 # V5 private configuration
 *.local.json
 frontend/node_modules/
+
+# Topik 2: identitas, berkas unggah dan build privat tidak boleh masuk Git.
+private/
+wheels/
+.venv*/
+**/uploads/
+**/exports/
+*.xlsx
+*.xls
+*.csv
+*.docx
+*.pdf
+*.whl
+*.joblib
+*.pkl

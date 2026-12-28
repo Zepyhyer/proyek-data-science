@@ -209,6 +209,44 @@ def exam_schedule_passed(jadwal_row, now_dt=None):
     cur = now_dt or datetime.now()
     return cur >= end_dt
 
+
+def semester_from_date(date_str):
+    """Konversi tanggal YYYY-MM-DD (atau ISO datetime) ke label semester akademik UHO.
+
+    Aturan kalender akademik UHO:
+    - Agustus s.d. Januari  -> Ganjil YYYY/(YYYY+1)
+    - Februari s.d. Juli    -> Genap (YYYY-1)/YYYY
+    """
+    raw = str(date_str or "").strip()
+    m = re.match(r"^(\d{4})-(\d{2})(?:-(\d{2}))?", raw)
+    if not m:
+        return ""
+    y = int(m.group(1))
+    mo = int(m.group(2))
+    if mo >= 8:
+        return f"Ganjil {y}/{y + 1}"
+    if mo == 1:
+        return f"Ganjil {y - 1}/{y}"
+    return f"Genap {y - 1}/{y}"
+
+
+def current_semester_label(today_d=None):
+    d = today_d or date.today()
+    return semester_from_date(d.isoformat())
+
+
+def semester_sort_key(label):
+    """Urutkan semester terbaru di atas (Genap 2025/2026 > Ganjil 2025/2026 > Genap 2024/2025)."""
+    s = str(label or "").strip()
+    m = re.match(r"^(Ganjil|Genap)\s+(\d{4})/(\d{4})$", s, re.I)
+    if m:
+        term = 1 if m.group(1).lower() == "ganjil" else 2
+        return (2, int(m.group(2)), term, s)
+    m_yr = re.search(r"(20\d{2})", s)
+    if m_yr:
+        return (1, int(m_yr.group(1)), 0, s)
+    return (0, 0, 0, s)
+
 # Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
 UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 8}
 
@@ -415,6 +453,15 @@ def ensure_pengajuan_table(c):
         """CREATE TABLE IF NOT EXISTS topik1_tahap_override (
             nim TEXT PRIMARY KEY,
             tahap TEXT NOT NULL,
+            updated_by TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )"""
+    )
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS topik1_penguji_override (
+            nim TEXT PRIMARY KEY,
+            penguji TEXT NOT NULL,
+            penguji_keys TEXT NOT NULL DEFAULT '[]',
             updated_by TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )"""

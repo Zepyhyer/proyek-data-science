@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ROLE } from '../../lib/formatters.js';
-import { Card, Form, Icon, MotionToggle, Paging, Select, Stat, Table } from '../../components/CommonUI.jsx';
+import { Card, Form, Icon, MotionToggle, PageJump, Paging, Select, Stat, Table } from '../../components/CommonUI.jsx';
 import { StyledSelect } from '../../components/StyledSelect.jsx';
 
 const EdomModelAuditView = React.lazy(() => import('../edom/index.jsx').then(m => ({ default: m.EdomModelAuditView })));
@@ -899,39 +899,42 @@ export function Accounts({ app, d }) {
         {totalPages > 1 && (
           <nav className="pagination v71-pagination" aria-label="Navigasi halaman akun">
             <small>Halaman <b>{curPage}</b> dari {totalPages}</small>
-            <div className="v71-page-links">
-              <button
-                type="button"
-                className={'v71-page-btn' + (curPage <= 1 ? ' disabled' : '')}
-                disabled={curPage <= 1}
-                onClick={() => setPg(curPage - 1)}
-                aria-label="Halaman sebelumnya"
-              >
-                ‹
-              </button>
-              {pageNumbers.map((i, k) => (
-                <React.Fragment key={i}>
-                  {k > 0 && i - pageNumbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
-                  <button
-                    type="button"
-                    className={'v71-page-btn' + (i === curPage ? ' current' : '')}
-                    onClick={() => setPg(i)}
-                    aria-label={'Halaman ' + i}
-                    aria-current={i === curPage ? 'page' : undefined}
-                  >
-                    {i}
-                  </button>
-                </React.Fragment>
-              ))}
-              <button
-                type="button"
-                className={'v71-page-btn' + (curPage >= totalPages ? ' disabled' : '')}
-                disabled={curPage >= totalPages}
-                onClick={() => setPg(curPage + 1)}
-                aria-label="Halaman berikutnya"
-              >
-                ›
-              </button>
+            <div className="v71-page-controls">
+              <div className="v71-page-links">
+                <button
+                  type="button"
+                  className={'v71-page-btn' + (curPage <= 1 ? ' disabled' : '')}
+                  disabled={curPage <= 1}
+                  onClick={() => setPg(curPage - 1)}
+                  aria-label="Halaman sebelumnya"
+                >
+                  ‹
+                </button>
+                {pageNumbers.map((i, k) => (
+                  <React.Fragment key={i}>
+                    {k > 0 && i - pageNumbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
+                    <button
+                      type="button"
+                      className={'v71-page-btn' + (i === curPage ? ' current' : '')}
+                      onClick={() => setPg(i)}
+                      aria-label={'Halaman ' + i}
+                      aria-current={i === curPage ? 'page' : undefined}
+                    >
+                      {i}
+                    </button>
+                  </React.Fragment>
+                ))}
+                <button
+                  type="button"
+                  className={'v71-page-btn' + (curPage >= totalPages ? ' disabled' : '')}
+                  disabled={curPage >= totalPages}
+                  onClick={() => setPg(curPage + 1)}
+                  aria-label="Halaman berikutnya"
+                >
+                  ›
+                </button>
+              </div>
+              <PageJump page={curPage} pages={totalPages} onJump={setPg} />
             </div>
           </nav>
         )}

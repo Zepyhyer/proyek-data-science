@@ -1,1 +1,1 @@
-"""Modul Asisten: TI Academic Assistant lokal berbasis aturan."""
+"""Modul Asisten: TI Academic Assistant dengan Groq LLM + Portal MCP (Model Context Protocol)."""

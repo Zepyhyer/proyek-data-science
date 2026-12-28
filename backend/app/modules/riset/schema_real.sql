@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS real_dosen (
     tahun_menguji_max INTEGER,
     jumlah_publikasi INTEGER DEFAULT 0,
     sinta_id VARCHAR(40),
+    sinta_score_3yr INTEGER,
     google_scholar_url TEXT,
     sinta_url TEXT,
     catatan_verifikasi TEXT,

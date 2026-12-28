@@ -1,12 +1,12 @@
 import re
 import urllib.parse
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
 # Profil publik terverifikasi untuk penguji lintas prodi (tanpa NIP fiktif)
-VERIFIED_PROFILES: Dict[str, Dict[str, str]] = {
+VERIFIED_PROFILES: Dict[str, Any] = {
     "asrul sani": {
         "asal_prodi": "S1 Matematika / FMIPA UHO (Penguji Lintas Prodi)",
         "bidang_keilmuan": "Biomathematics, Mathematical Modeling, Dynamical System, Numerical Simulation",
@@ -20,6 +20,46 @@ VERIFIED_PROFILES: Dict[str, Dict[str, str]] = {
             "FMIPA UHO (Matematika Terapan: pemodelan stokastik/Bayesian, biomatematika, simulasi numerik)."
         ),
     },
+    "muhammad nadzirin anshari": {
+        "asal_prodi": "S1 Teknik Elektro / D3 Elektronika UHO (Penguji Lintas Prodi)",
+        "bidang_keilmuan": "Teknik Elektro, Internet of Things (IoT), Multimedia, Teknik Komputer",
+        "kelompok_keahlian": "Lintas Prodi - Teknik Elektro (FT)",
+        "kode_kk": "EXT",
+        "sinta_id": "5972893",
+        "sinta_score_3yr": 527,
+        "google_scholar_url": "https://scholar.google.com/citations?user=pV7dEi4AAAAJ",
+        "sinta_url": "https://sinta.kemdiktisaintek.go.id/authors/profile/5972893",
+    },
+    "masykur kimsan": {
+        "asal_prodi": "S1 Teknik Kelautan / Teknik Sipil UHO (Penguji Lintas Prodi)",
+        "bidang_keilmuan": "Structural Engineering, Dynamics of Structures, Earthquake Engineering",
+        "kelompok_keahlian": "Lintas Prodi - Teknik Sipil & Kelautan (FT)",
+        "kode_kk": "EXT",
+        "sinta_id": "6099205",
+        "sinta_score_3yr": 201,
+        "google_scholar_url": "https://scholar.google.com/citations?user=XeT5NuUAAAAJ&hl=en",
+        "sinta_url": "https://sinta.kemdiktisaintek.go.id/authors/profile/6099205",
+    },
+    "lukas kano mangalla": {
+        "asal_prodi": "S1 Teknik Mesin UHO (Penguji Lintas Prodi)",
+        "bidang_keilmuan": "Energy Conversion, Fluid Dynamics & Heat Transfer, Renewable Energy",
+        "kelompok_keahlian": "Lintas Prodi - Teknik Mesin (FT)",
+        "kode_kk": "EXT",
+        "sinta_id": "6002210",
+        "sinta_score_3yr": 482,
+        "google_scholar_url": "https://scholar.google.com/citations?user=ckP49oMAAAAJ&hl=en",
+        "sinta_url": "https://sinta.kemdiktisaintek.go.id/authors/profile/6002210",
+    },
+    "erich nov putra razak": {
+        "asal_prodi": "S1 Teknik Sipil UHO (Penguji Lintas Prodi)",
+        "bidang_keilmuan": "Teknik Sipil, Hidrologi, Hidrolika, Sistem Geospasial",
+        "kelompok_keahlian": "Lintas Prodi - Teknik Sipil (FT)",
+        "kode_kk": "EXT",
+        "sinta_id": "6890928",
+        "sinta_score_3yr": 35,
+        "google_scholar_url": "https://scholar.google.com/citations?user=4-dlDGQAAAAJ&hl=en",
+        "sinta_url": "https://sinta.kemdiktisaintek.go.id/authors/profile/6890928",
+    },
 }
 
 LECTURER_ALIASES: Dict[str, str] = {
@@ -31,15 +71,18 @@ LECTURER_ALIASES: Dict[str, str] = {
     "laode muh golok jaya": "la ode muhammad golok jaya",
     "lm golok jaya": "la ode muhammad golok jaya",
     "la ode muh golok jaya": "la ode muhammad golok jaya",
+    "laode mull golok jaya": "la ode muhammad golok jaya",
+    "la ode mull golok jaya": "la ode muhammad golok jaya",
     "muh ihsan sarita": "muhammad ihsan sarita",
     "muh yamin": "muhammad yamin",
     "m yamin": "muhammad yamin",
+    "muhammad nadzirin anshari nur": "muhammad nadzirin anshari",
 }
 
 ACADEMIC_TITLE_PATTERNS = [
     r"\bprof\.?\b", r"\bdr\.?\b", r"\bir\.?\b", r"\bh\.?\b", r"\bhj\.?\b",
     r"\bdra\.?\b", r"\bdrs\.?\b", r"\bph\.?\s*d\.?\b",
-    r"\bs\.?\s*kom\.?\b", r"\bm\.?\s*kom\.?\b",
+    r"\bs\.?\s*kom\.?\b", r"\bs\.?\s*korn\.?\b", r"\bm\.?\s*kom\.?\b", r"\bm\.?\s*kom\b",
     r"\bs\.?\s*t\.?\b", r"\bm\.?\s*t\.?\b", r"\bm\.?\s*ta\.?\b",
     r"\bm\.?\s*eng\.?\b", r"\bs\.?\s*si\.?\b", r"\bm\.?\s*si\.?\b",
     r"\bm\.?\s*sc\.?\b", r"\bm\.?\s*m\.?\s*si\.?\b", r"\bmmsi\b",

@@ -657,6 +657,27 @@ def create_topik1_router(user, csrf):
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 
+    @router.get("/penguji-skor")
+    def get_penguji_skor(req: Request, nim: str = "", judul: str = "", penguji: str = ""):
+        _, st = current(req, {"admin", "dosen", "mahasiswa"})
+        p_list = [x.strip() for x in str(penguji or "").split("||") if x.strip()]
+        if not p_list and penguji:
+            p_list = [x.strip() for x in str(penguji).split("/") if x.strip()]
+        return JSONResponse(st.score_penguji_for_student(nim=nim, judul=judul, penguji_list=p_list))
+
+    @router.post("/penguji-urutan")
+    async def post_reorder_penguji(req: Request):
+        u, st = current(req, {"admin"})
+        body = await read_json_csrf(req)
+        nim = str(body.get("nim") or "").strip()
+        penguji = body.get("penguji") or []
+        actor = "Ketua Jurusan" if u.get("actual_role") == "kajur" else "Administrator"
+        try:
+            res = st.reorder_penguji(nim, penguji, actor)
+            return JSONResponse(res)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
     @router.post("/monitoring/{nim}/tahap")
     async def post_monitoring_tahap(req: Request, nim: str):
         u, st = current(req, {"admin"})

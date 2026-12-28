@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table, pctFmt } from './RisetUI.jsx';
 
-export function T4TrenPage() {
+export function T4TrenPage({ app }) {
   const [kk, setKk] = useState('ALL');
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
+  const [activeCard, setActiveCard] = useState(null);
 
   useEffect(() => {
     setLoading(true);
@@ -20,22 +21,120 @@ export function T4TrenPage() {
   const kpi = data?.kpi || {};
   const meta = data?.meta || {};
   const trends = data?.trend_series || [];
-  const topics = data?.topics || [];
+  const topics = [...(data?.topics || [])].sort((a, b) => {
+    const na = Number(String(a.kode_topik || '').replace(/\D+/g, '')) || 9999;
+    const nb = Number(String(b.kode_topik || '').replace(/\D+/g, '')) || 9999;
+    return na - nb;
+  });
   const kkOpts = meta.kk_options || [{ kode: 'ALL', nama: 'Semua KK' }];
+  const taBelumLulus = data?.ta_belum_lulus_list || [];
+  const topikJenuhList = data?.topik_jenuh_list || [];
+  const peluangList = data?.peluang_list || [];
+
+  const goArsip = () => {
+    if (app?.go) app.go('/arsip-ta');
+    else window.location.href = '/arsip-ta';
+  };
+  const toggleCard = (key) => setActiveCard((prev) => (prev === key ? null : key));
 
   return (
     <>
       <T4Banner
         title="Tren Topik Tugas Akhir"
-        sub="Pantau dinamika topik Tugas Akhir Teknik Informatika UHO (2024–2026), keselarasan roadmap, dan peluang riset baru."
+        sub="Pantau dinamika topik Tugas Akhir Teknik Informatika UHO, TA yang sedang berjalan, keselarasan roadmap, dan peluang riset baru."
       />
       <T4Error msg={err} />
       <div className="stats">
-        <T4Stat label="Total Judul TA" value={loading ? '…' : kpi.total_ta ?? 0} color="blue" sub={`Dosen (NIP): ${kpi.total_dosen_nip ?? 0}`} />
-        <T4Stat label="Topik Naik" value={loading ? '…' : kpi.topik_naik ?? 0} color="green" sub="Minat riset meningkat" />
-        <T4Stat label="Topik Jenuh" value={loading ? '…' : kpi.topik_jenuh ?? 0} color="red" sub="Perlu variasi metode/objek" />
-        <T4Stat label="Peluang Riset" value={loading ? '…' : kpi.peluang_riset ?? 0} color="gold" sub={`Selaras roadmap ${pctFmt(kpi.persen_selaras_roadmap ?? 0)}`} />
+        <T4Stat
+          label="Total Judul TA"
+          value={loading ? '…' : kpi.total_ta ?? 0}
+          color="blue"
+          sub={`Dosen (NIP): ${kpi.total_dosen_nip ?? 0} · Klik ke Arsip TA`}
+          onClick={goArsip}
+        />
+        <T4Stat
+          label="TA Belum Lulus"
+          value={loading ? '…' : kpi.ta_belum_lulus ?? 0}
+          color="green"
+          sub="Sementara dibuat · Klik lihat daftar"
+          active={activeCard === 'belum_lulus'}
+          onClick={() => toggleCard('belum_lulus')}
+        />
+        <T4Stat
+          label="Topik Jenuh"
+          value={loading ? '…' : kpi.topik_jenuh ?? 0}
+          color="red"
+          sub="Perlu variasi · Klik lihat daftar"
+          active={activeCard === 'jenuh'}
+          onClick={() => toggleCard('jenuh')}
+        />
+        <T4Stat
+          label="Peluang Riset"
+          value={loading ? '…' : kpi.peluang_riset ?? 0}
+          color="gold"
+          sub={`Selaras ${pctFmt(kpi.persen_selaras_roadmap ?? 0)} · Klik lihat daftar`}
+          active={activeCard === 'peluang'}
+          onClick={() => toggleCard('peluang')}
+        />
       </div>
+
+      {activeCard === 'belum_lulus' && (
+        <T4Card
+          title={`Daftar Tugas Akhir Sementara Dibuat / Belum Lulus (${taBelumLulus.length})`}
+          sub="Tugas akhir dengan status Proposal, Skripsi, Tugas Akhir, Diterima, atau Diusulkan."
+          action={<button type="button" className="btn soft small" onClick={() => setActiveCard(null)}>Tutup</button>}
+        >
+          <T4Table
+            head={['#', 'NIM', 'Nama Mahasiswa', 'Judul TA', 'Pembimbing', 'Status']}
+            rows={taBelumLulus.map((r, idx) => [
+              idx + 1,
+              r.nim || '—',
+              r.nama_mahasiswa || '—',
+              <b>{r.judul}</b>,
+              <small>{r.pembimbing || '—'}</small>,
+              <span className="pill pending">{r.status_ta}</span>,
+            ])}
+          />
+        </T4Card>
+      )}
+
+      {activeCard === 'jenuh' && (
+        <T4Card
+          title={`Daftar Topik Jenuh / Menurun (${topikJenuhList.length})`}
+          sub="Klaster topik dengan tren menurun sehingga disarankan variasi objek atau metode."
+          action={<button type="button" className="btn soft small" onClick={() => setActiveCard(null)}>Tutup</button>}
+        >
+          <T4Table
+            head={['Kode', 'Nama Topik', 'Kata Kunci', 'TA', 'Status']}
+            rows={topikJenuhList.map((t) => [
+              <b>{t.kode_topik}</b>,
+              t.nama_topik,
+              <small>{t.kata_kunci}</small>,
+              t.jumlah_ta,
+              <span className="pill danger">{t.status_tren}</span>,
+            ])}
+          />
+        </T4Card>
+      )}
+
+      {activeCard === 'peluang' && (
+        <T4Card
+          title={`Daftar Tema Peluang Riset Belum Terambil (${peluangList.length})`}
+          sub="Tema prioritas roadmap yang belum memiliki Tugas Akhir (0 TA)."
+          action={<button type="button" className="btn soft small" onClick={() => setActiveCard(null)}>Tutup</button>}
+        >
+          <T4Table
+            head={['ID Tema', 'KK', 'Tema Prioritas', 'Publikasi', 'Status']}
+            rows={peluangList.map((p) => [
+              <b>{p.id_tema}</b>,
+              p.kode_kk,
+              p.tema_prioritas,
+              p.jumlah_publikasi ?? 0,
+              <span className="pill pending">{p.status_peluang}</span>,
+            ])}
+          />
+        </T4Card>
+      )}
 
       <T4Card
         title="Filter &amp; Distribusi TA per Tahun"
@@ -96,7 +195,7 @@ const htmlEscape = (v) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = {}) {
+function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '', studentNim = '' } = {}) {
   if (!res || !Array.isArray(res.hasil)) return;
   const tanggal = new Date().toLocaleDateString('id-ID', {
     day: 'numeric',
@@ -104,6 +203,10 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = 
     year: 'numeric',
   });
   const topScore = res.hasil.length ? Number(res.hasil[0].skor_utama || 0).toFixed(1) : '0.0';
+  const rmStatus = res.roadmap_status || {};
+  const rmMatches = (res.top_roadmap_matches || [])
+    .map((m) => `#${m.nomor_urut} ${m.id_tema} (${m.skor_keselarasan}%)`)
+    .join(' · ');
   const badgeColor = (s) => {
     const cls = statusPillClass(s);
     if (cls === 'danger') return '#b91c1c';
@@ -136,26 +239,50 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = 
     )
     .join('');
 
+  const mahasiswaMetaRows = isMahasiswa
+    ? `
+    <tr><td class="lbl">Nama Mahasiswa</td><td><b>${htmlEscape(displayName || 'Mahasiswa')}</b></td></tr>
+    <tr><td class="lbl">NIM</td><td><b>${htmlEscape(studentNim || '—')}</b></td></tr>`
+    : '';
+
+  const catatanHtml = `
+    <div style="margin-top:16px;padding:12px 14px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;">
+      <h3 style="margin:0 0 8px;font-size:13px;color:#0f2a5c;">Catatan Hasil Pemeriksaan</h3>
+      <p style="margin:0 0 6px;font-size:12px;line-height:1.5;">
+        <b>1. Status Kemiripan Judul:</b>
+        <span style="display:inline-block;padding:1px 7px;border-radius:999px;font-weight:700;color:${badgeColor(res.status_keseluruhan)};background:${badgeBg(res.status_keseluruhan)};">
+          ${htmlEscape(res.status_keseluruhan || '-')}
+        </span>
+        — ${htmlEscape(res.ringkasan || '')}
+        <br/><span style="color:#475569;">Ambang batas: Aman &lt; ${htmlEscape(res.ambang_domain)}% · Sedang ${htmlEscape(res.ambang_domain)}%–&lt;${htmlEscape(res.ambang_utama)}% · Serupa &ge; ${htmlEscape(res.ambang_utama)}%</span>
+      </p>
+      <p style="margin:0;font-size:12px;line-height:1.5;">
+        <b>2. Kesesuaian Terhadap Roadmap TI UHO:</b> ${htmlEscape(rmStatus.label || '—')}
+        <br/><span style="color:#475569;">Kelompok Keahlian: ${htmlEscape(rmStatus.kelompok_keahlian || '—')} · Skor: ${htmlEscape(rmStatus.skor_persen ?? 0)}%${rmMatches ? ' · Terdekat: ' + htmlEscape(rmMatches) : ''}</span>
+      </p>
+    </div>`;
+
   const pernyataanHtml = isMahasiswa
     ? `
-    <div style="margin-top:24px;padding:14px 16px;border-left:4px solid #1d4ed8;background:#f8fafc;border:1px solid #cbd5e1;border-left-width:4px;">
+    <div style="margin-top:16px;padding:14px 16px;border-left:4px solid #1d4ed8;background:#f8fafc;border:1px solid #cbd5e1;border-left-width:4px;">
       <h3 style="margin:0 0 8px;font-size:14px;color:#0f172a;">Pernyataan Pengajuan Judul Tugas Akhir</h3>
       <p style="margin:0 0 8px;font-size:12.5px;line-height:1.6;">
-        Saya yang bertanda tangan di bawah ini, <b>${htmlEscape(displayName || 'Mahasiswa')}</b>, menyatakan bahwa rencana judul
-        Tugas Akhir <b>&ldquo;${htmlEscape(res.judul_input || '')}&rdquo;</b> telah dilakukan pemeriksaan kemiripan awal terhadap
-        arsip Tugas Akhir Program Studi Teknik Informatika Universitas Halu Oleo pada tanggal <b>${htmlEscape(tanggal)}</b>
+        Saya yang bertanda tangan di bawah ini, <b>${htmlEscape(displayName || 'Mahasiswa')}</b> (NIM: <b>${htmlEscape(studentNim || '—')}</b>),
+        menyatakan bahwa rencana judul Tugas Akhir <b>&ldquo;${htmlEscape(res.judul_input || '')}&rdquo;</b> telah dilakukan pemeriksaan kemiripan awal
+        terhadap arsip Tugas Akhir Program Studi Teknik Informatika Universitas Halu Oleo pada tanggal <b>${htmlEscape(tanggal)}</b>
         dengan hasil status <b>${htmlEscape(res.status_keseluruhan || '-')}</b> (tingkat kemiripan tertinggi <b>${htmlEscape(topScore)}%</b>).
       </p>
       <p style="margin:0;font-size:12.5px;line-height:1.6;">
         Daftar arsip Tugas Akhir pembanding di atas dilampirkan sebagai bahan pertimbangan dan arahan lebih lanjut kepada
         Dosen Pembimbing dalam proses pengajuan judul Tugas Akhir.
       </p>
-      <div style="margin-top:28px;display:flex;justify-content:flex-end;">
-        <div style="text-align:center;min-width:210px;font-size:12.5px;">
+      <div style="margin-top:24px;display:flex;justify-content:flex-end;">
+        <div style="text-align:center;min-width:220px;font-size:12.5px;">
           <div>Kendari, ${htmlEscape(tanggal)}</div>
           <div>Mahasiswa Pengusul,</div>
-          <div style="height:56px;"></div>
+          <div style="height:52px;"></div>
           <div style="font-weight:700;border-bottom:1px solid #0f172a;padding-bottom:2px;">${htmlEscape(displayName || '................................')}</div>
+          <div style="margin-top:2px;">NIM. ${htmlEscape(studentNim || '........................')}</div>
         </div>
       </div>
     </div>`
@@ -184,6 +311,7 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = 
   <h1>Laporan Pemeriksaan Kemiripan Judul Tugas Akhir</h1>
   <p class="sub">Program Studi Teknik Informatika · Universitas Halu Oleo</p>
   <table class="meta">
+    ${mahasiswaMetaRows}
     <tr><td class="lbl">Rencana Judul TA</td><td><b>${htmlEscape(res.judul_input || '')}</b></td></tr>
     <tr><td class="lbl">Tanggal Pemeriksaan</td><td>${htmlEscape(tanggal)}</td></tr>
     <tr>
@@ -212,6 +340,7 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = 
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
+  ${catatanHtml}
   ${pernyataanHtml}
   <p class="footer">Dokumen ini dihasilkan oleh Sistem Monitoring &amp; Pemetaan TA Teknik Informatika UHO. Gunakan menu cetak browser &rarr; <b>Save as PDF</b> untuk menyimpan sebagai berkas PDF.</p>
 </body>
@@ -233,7 +362,7 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '' } = 
   }, 250);
 }
 
-export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user = null, displayName = '' }) {
+export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user = null, displayName = '', studentNim = '' }) {
   const [judul, setJudul] = useState(initialTitle);
   const [abstrak, setAbstrak] = useState('');
   const [topK, setTopK] = useState(5);
@@ -281,12 +410,13 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
   };
 
   const rek = res?.rekomendasi || {};
+  const arsipCount = res?.total_arsip_ta ?? archiveCount;
 
   return (
     <>
       <T4Banner
         title="Cek Kemiripan Judul TA"
-        sub={`Bandingkan rencana judul TA terhadap ${archiveCount ?? 'seluruh'} arsip TA TI UHO dan periksa keselarasan terhadap roadmap penelitian.`}
+        sub={`Bandingkan rencana judul TA terhadap ${arsipCount != null ? `${arsipCount} ` : ''}arsip TA TI UHO dan periksa keselarasan terhadap roadmap penelitian.`}
       />
       <T4Error msg={err} />
 
@@ -297,12 +427,13 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
         <form className="form-stack" onSubmit={submit}>
           <label>
             Rencana Judul Tugas Akhir *
-            <input
+            <textarea
               name="judul"
-              type="text"
+              rows="2"
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
               placeholder="Masukkan judul tugas akhir"
+              style={{ resize: 'vertical' }}
               required
             />
           </label>
@@ -319,9 +450,9 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
             <div className="portal-similarity-actions">
               <select name="top_k" value={topK} onChange={(e) => setTopK(Number(e.target.value))} aria-label="Jumlah pembanding">
-                <option value={5}>Top 5 Mirip</option>
-                <option value={10}>Top 10 Mirip</option>
-                <option value={15}>Top 15 Mirip</option>
+                <option value={5}>5 Daftar yang Mirip</option>
+                <option value={10}>10 Daftar yang Mirip</option>
+                <option value={15}>15 Daftar yang Mirip</option>
               </select>
               <button className="btn primary" disabled={busy}>
                 {busy ? 'Memeriksa…' : 'Periksa Kemiripan'}
@@ -333,40 +464,46 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
 
       {res && (
         <>
-          <div className="two-col">
-            <T4Card title="Status Kemiripan Judul" sub={res.metode_aktif}>
-              <p>
-                <span className={`pill ${statusPillClass(res.status_keseluruhan)}`}>
-                  {res.status_keseluruhan}
-                </span>
-              </p>
-              <p>{res.ringkasan}</p>
-              <small>
-                Ambang: <span className="pill success">Aman &lt; {res.ambang_domain}%</span>{' '}
-                <span className="pill pending">Sedang {res.ambang_domain}%–&lt;{res.ambang_utama}%</span>{' '}
-                <span className="pill danger">Serupa ≥ {res.ambang_utama}%</span>
-              </small>
-              {isMahasiswa && (
-                <div style={{ marginTop: '10px' }}>
-                  <a className="btn primary small" href={`/ta-pengajuan?judul=${encodeURIComponent(res.judul_input || judul)}`}>
+          <T4Card
+            title={`Top ${res.hasil?.length || 0} Arsip TA Termirip`}
+            sub={
+              isMahasiswa
+                ? 'Unduhan PDF sudah mencakup daftar judul TA pembanding, catatan status & roadmap, serta surat pernyataan pengajuan judul untuk dosen pembimbing.'
+                : 'Unduhan PDF berisi daftar judul TA pembanding lengkap beserta catatan status kemiripan dan kesesuaian roadmap.'
+            }
+            action={
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {isMahasiswa && (
+                  <a className="btn soft small" href={`/ta-pengajuan?judul=${encodeURIComponent(res.judul_input || judul)}`}>
                     Gunakan Judul Ini untuk Ajukan TA →
                   </a>
-                </div>
-              )}
-            </T4Card>
-
-            <T4Card
-              title="Kesesuaian Terhadap Roadmap TI UHO"
-              sub={`Kelompok Keahlian: ${res.roadmap_status?.kelompok_keahlian || '—'} · Skor: ${res.roadmap_status?.skor_persen ?? 0}%`}
-            >
-              <p><b>{res.roadmap_status?.label}</b></p>
-              <small>
-                {(res.top_roadmap_matches || [])
-                  .map((m) => `#${m.nomor_urut} ${m.id_tema} (${m.skor_keselarasan}%)`)
-                  .join(' · ')}
-              </small>
-            </T4Card>
-          </div>
+                )}
+                <button
+                  type="button"
+                  className="btn primary small"
+                  onClick={() => downloadSimilarityPdf(res, { isMahasiswa, displayName, studentNim })}
+                  disabled={!res.hasil?.length}
+                >
+                  {isMahasiswa ? 'Download Daftar TA & Pernyataan (PDF)' : 'Download Daftar TA (PDF)'}
+                </button>
+              </div>
+            }
+          >
+            <T4Table
+              head={['#', 'Judul TA', 'Nama Mahasiswa', 'NIM', 'Angk. / Lulus', 'Kemiripan', 'Status']}
+              rows={(res.hasil || []).map((item, idx) => [
+                idx + 1,
+                <b>{item.judul_ta}</b>,
+                item.nama_mahasiswa || 'Belum terdata',
+                item.nim || '—',
+                <small>A: {item.tahun_angkatan || '—'}<br />L: {item.tahun_lulus || '—'}</small>,
+                <b>{Number(item.skor_utama).toFixed(1)}%</b>,
+                <span className={`pill ${statusPillClass(item.status_code || item.status)}`}>
+                  {item.status}
+                </span>,
+              ])}
+            />
+          </T4Card>
 
           <T4Card
             title="Rekomendasi Pengembangan Judul"
@@ -406,40 +543,6 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
                 )}
               </div>
             </div>
-          </T4Card>
-
-          <T4Card
-            title={`Top ${res.hasil?.length || 0} Arsip TA Termirip`}
-            sub={
-              isMahasiswa
-                ? 'Unduhan PDF sudah mencakup daftar judul TA pembanding sekaligus surat pernyataan pengajuan judul untuk dosen pembimbing.'
-                : 'Unduhan PDF berisi daftar judul TA pembanding lengkap beserta nama mahasiswa, NIM, dan status kemiripan.'
-            }
-            action={
-              <button
-                type="button"
-                className="btn primary small"
-                onClick={() => downloadSimilarityPdf(res, { isMahasiswa, displayName })}
-                disabled={!res.hasil?.length}
-              >
-                {isMahasiswa ? 'Download Daftar TA & Pernyataan (PDF)' : 'Download Daftar TA (PDF)'}
-              </button>
-            }
-          >
-            <T4Table
-              head={['#', 'Judul TA', 'Nama Mahasiswa', 'NIM', 'Angk. / Lulus', 'Kemiripan', 'Status']}
-              rows={(res.hasil || []).map((item, idx) => [
-                idx + 1,
-                <b>{item.judul_ta}</b>,
-                item.nama_mahasiswa || 'Belum terdata',
-                item.nim || '—',
-                <small>A: {item.tahun_angkatan || '—'}<br />L: {item.tahun_lulus || '—'}</small>,
-                <b>{Number(item.skor_utama).toFixed(1)}%</b>,
-                <span className={`pill ${statusPillClass(item.status_code || item.status)}`}>
-                  {item.status}
-                </span>,
-              ])}
-            />
           </T4Card>
         </>
       )}

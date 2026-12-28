@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { PageJump } from '../../components/CommonUI.jsx';
 import { StyledSelect, usePopoverMenu } from '../../components/StyledSelect.jsx';
 
 export { StyledSelect };
@@ -357,8 +358,8 @@ export function TimDosenGrid({p1, p2, pengujiList = []}) {
         {pengujiList.length ? (
           <div className="t1-penguji-list">
             {pengujiList.map((nama, idx) => (
-              <span className="t1-penguji-chip" key={nama + idx}>
-                <b>P{idx + 1}:</b> {nama}
+              <span className={'t1-penguji-chip' + (idx === 0 ? ' is-ketua' : '')} key={nama + idx}>
+                <b>{idx === 0 ? 'Ketua Penguji:' : 'Anggota ' + idx + ':'}</b> {nama}
               </span>
             ))}
           </div>
@@ -710,12 +711,36 @@ export function FileDropField({id, label, file, inputRef, onFile, ui, required =
   );
 }
 
-export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua', activeText}) {
+export function ColumnFilter({
+  label,
+  value,
+  onChange,
+  options,
+  allLabel = 'Semua',
+  activeText,
+  hideValueBadge = false,
+  menuTitle,
+  searchable = false,
+  wide = false,
+  searchPlaceholder = 'Cari…',
+}) {
   const {open, mounted, pos, btnRef, menuRef, toggleOpen, pick} = usePopoverMenu(onChange);
+  const [search, setSearch] = React.useState('');
+
+  React.useEffect(() => {
+    if (!open) setSearch('');
+  }, [open]);
 
   const hasValue = !!value;
   const matched = options.find(o => (Array.isArray(o) ? o[0] : o) === value);
   const badge = activeText || (matched ? (Array.isArray(matched) ? matched[1] : matched) : value);
+  const q = search.trim().toLowerCase();
+  const visibleOptions = q
+    ? options.filter(opt => {
+        const txt = String(Array.isArray(opt) ? opt[1] : opt).toLowerCase();
+        return txt.includes(q);
+      })
+    : options;
 
   const menuStyle = {
     left: pos.left + 'px',
@@ -732,46 +757,66 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
     ? createPortal(
         <div
           ref={menuRef}
-          className={'t1-col-menu ' + (open ? 'is-open' : 'is-closing') + (pos.flipUp ? ' flip-up' : '')}
+          className={'t1-col-menu ' + (wide ? 'is-wide ' : '') + (open ? 'is-open' : 'is-closing') + (pos.flipUp ? ' flip-up' : '')}
           style={menuStyle}
           role="listbox"
           aria-label={'Filter ' + label}
         >
-          <div className="t1-col-menu-head">Filter {label}</div>
+          <div className="t1-col-menu-head">{menuTitle || 'Filter ' + label}</div>
+          {searchable && (
+            <div className="t1-select-search">
+              <input
+                type="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                autoFocus
+              />
+            </div>
+          )}
           <div className="t1-select-list">
-            <button
-              type="button"
-              role="option"
-              aria-selected={!hasValue}
-              className={'t1-col-opt' + (!hasValue ? ' active' : '')}
-              onClick={() => pick('')}
-            >
-              <span>{allLabel}</span>
-              {!hasValue && <span className="t1-col-check" aria-hidden="true">✓</span>}
-            </button>
-            <div className="t1-col-sep" />
-            {options.map(opt => {
-              const val = Array.isArray(opt) ? opt[0] : opt;
-              const txt = Array.isArray(opt) ? opt[1] : opt;
-              const count = Array.isArray(opt) ? opt[2] : undefined;
-              const active = value === val;
-              return (
+            {!q && (
+              <>
                 <button
-                  key={val}
                   type="button"
                   role="option"
-                  aria-selected={active}
-                  className={'t1-col-opt' + (active ? ' active' : '')}
-                  onClick={() => pick(val)}
+                  aria-selected={!hasValue}
+                  className={'t1-col-opt' + (!hasValue ? ' active' : '')}
+                  onClick={() => pick('')}
                 >
-                  <span>{txt}</span>
-                  <span className="t1-col-opt-meta">
-                    {count !== undefined && <span className="t1-col-opt-cnt">{count}</span>}
-                    {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
-                  </span>
+                  <span>{allLabel}</span>
+                  {!hasValue && <span className="t1-col-check" aria-hidden="true">✓</span>}
                 </button>
-              );
-            })}
+                <div className="t1-col-sep" />
+              </>
+            )}
+            {visibleOptions.length ? (
+              visibleOptions.map(opt => {
+                const val = Array.isArray(opt) ? opt[0] : opt;
+                const txt = Array.isArray(opt) ? opt[1] : opt;
+                const count = Array.isArray(opt) ? opt[2] : undefined;
+                const active = value === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={'t1-col-opt' + (active ? ' active' : '')}
+                    onClick={() => pick(val)}
+                  >
+                    <span>{txt}</span>
+                    <span className="t1-col-opt-meta">
+                      {count !== undefined && <span className="t1-col-opt-cnt">{count}</span>}
+                      {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="t1-select-empty">Tidak ada data cocok.</div>
+            )}
           </div>
         </div>,
         document.body
@@ -789,12 +834,12 @@ export function ColumnFilter({label, value, onChange, options, allLabel = 'Semua
         aria-haspopup="listbox"
         aria-expanded={open}
         title={hasValue ? label + ': ' + badge : 'Filter ' + label}
-        onClick={() => toggleOpen(224)}
+        onClick={() => toggleOpen(wide ? 320 : 224)}
       >
         <svg className="t1-col-funnel" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
         </svg>
-        {hasValue && <span className="t1-col-val">{badge}</span>}
+        {hasValue && !hideValueBadge && <span className="t1-col-val">{badge}</span>}
         <svg className="t1-col-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="6 9 12 15 18 9" />
         </svg>
@@ -856,39 +901,42 @@ export function Pagination({page, pages, onChange}) {
       <small>
         Halaman <b>{page}</b> dari {pages}
       </small>
-      <div className="v71-page-links">
-        <button
-          type="button"
-          className={'v71-page-btn' + (page <= 1 ? ' disabled' : '')}
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
-          aria-label="Halaman sebelumnya"
-        >
-          ‹
-        </button>
-        {numbers.map((i, k) => (
-          <React.Fragment key={i}>
-            {k > 0 && i - numbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
-            <button
-              type="button"
-              className={'v71-page-btn' + (i === page ? ' current' : '')}
-              onClick={() => onChange(i)}
-              aria-label={'Halaman ' + i}
-              aria-current={i === page ? 'page' : undefined}
-            >
-              {i}
-            </button>
-          </React.Fragment>
-        ))}
-        <button
-          type="button"
-          className={'v71-page-btn' + (page >= pages ? ' disabled' : '')}
-          disabled={page >= pages}
-          onClick={() => onChange(page + 1)}
-          aria-label="Halaman berikutnya"
-        >
-          ›
-        </button>
+      <div className="v71-page-controls">
+        <div className="v71-page-links">
+          <button
+            type="button"
+            className={'v71-page-btn' + (page <= 1 ? ' disabled' : '')}
+            disabled={page <= 1}
+            onClick={() => onChange(page - 1)}
+            aria-label="Halaman sebelumnya"
+          >
+            ‹
+          </button>
+          {numbers.map((i, k) => (
+            <React.Fragment key={i}>
+              {k > 0 && i - numbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
+              <button
+                type="button"
+                className={'v71-page-btn' + (i === page ? ' current' : '')}
+                onClick={() => onChange(i)}
+                aria-label={'Halaman ' + i}
+                aria-current={i === page ? 'page' : undefined}
+              >
+                {i}
+              </button>
+            </React.Fragment>
+          ))}
+          <button
+            type="button"
+            className={'v71-page-btn' + (page >= pages ? ' disabled' : '')}
+            disabled={page >= pages}
+            onClick={() => onChange(page + 1)}
+            aria-label="Halaman berikutnya"
+          >
+            ›
+          </button>
+        </div>
+        <PageJump page={page} pages={pages} onJump={onChange} />
       </div>
     </nav>
   );
@@ -1375,12 +1423,25 @@ function DosenListEyeButton({
   highlightName = '',
   emptyText = '—',
   onEdit,
+  canReorder = false,
+  showModelScore = false,
+  csrf = '',
+  onReordered,
   eyebrow,
   roleLabel,
   buttonNoun,
   editText,
 }) {
   const [open, setOpen] = React.useState(false);
+  const [draftList, setDraftList] = React.useState([]);
+  const [dragIdx, setDragIdx] = React.useState(null);
+  const [overIdx, setOverIdx] = React.useState(null);
+  const [movedKey, setMovedKey] = React.useState('');
+  const [savingOrder, setSavingOrder] = React.useState(false);
+  const [orderErr, setOrderErr] = React.useState('');
+  const [scoreMap, setScoreMap] = React.useState(null);
+  const [scoreBusy, setScoreBusy] = React.useState(false);
+
   const list = React.useMemo(() => {
     if (Array.isArray(listInput) && listInput.length) {
       return listInput.map(x => String(x || '').trim()).filter(Boolean);
@@ -1391,16 +1452,94 @@ function DosenListEyeButton({
       .filter(x => x && x !== '—' && x !== '-');
   }, [listInput, textInput]);
 
+  const reorderEnabled = Boolean(canReorder && nim && list.length > 1);
+  const shownList = open && reorderEnabled && draftList.length ? draftList : list;
+  const isDirty = reorderEnabled && draftList.length === list.length && draftList.some((x, i) => x !== list[i]);
+
+  React.useEffect(() => {
+    if (open) {
+      setDraftList(list);
+      setDragIdx(null);
+      setOverIdx(null);
+      setOrderErr('');
+    }
+  }, [open, list]);
+
+  React.useEffect(() => {
+    if (!open || !showModelScore || !list.length) return;
+    let live = true;
+    setScoreBusy(true);
+    const params = new URLSearchParams();
+    if (nim) params.set('nim', nim);
+    if (judul) params.set('judul', judul);
+    params.set('penguji', list.join('||'));
+    fetch('/api/topik1/penguji-skor?' + params.toString(), {
+      credentials: 'same-origin',
+      headers: {Accept: 'application/json'},
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (live && data?.scores) setScoreMap(data.scores);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setScoreBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, showModelScore, nim, judul, list.join('||')]);
+
   React.useEffect(() => {
     if (!open) return;
     const onKey = e => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape' && !savingOrder) setOpen(false);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, savingOrder]);
 
   if (!list.length) return <span className="muted">{emptyText}</span>;
+
+  const moveItem = (fromIdx, toIdx) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    setDraftList(prev => {
+      if (fromIdx >= prev.length || toIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      setMovedKey(item);
+      window.setTimeout(() => setMovedKey(cur => (cur === item ? '' : cur)), 380);
+      return next;
+    });
+    setOrderErr('');
+  };
+
+  const saveOrder = async () => {
+    if (!isDirty || savingOrder) return;
+    setSavingOrder(true);
+    setOrderErr('');
+    try {
+      const r = await fetch('/api/topik1/penguji-urutan', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf || ''},
+        body: JSON.stringify({nim, penguji: draftList}),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Gagal menyimpan urutan Tim Penguji.');
+      if (onReordered) onReordered(out);
+      setOpen(false);
+      notifySuccess(
+        'Susunan Tim Penguji Diperbarui',
+        'Ketua Penguji untuk ' + (nama || nim) + ' kini ' + (out.ketua_penguji || draftList[0]) + '.'
+      );
+    } catch (err) {
+      setOrderErr(err.message);
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   const hl = String(highlightName || '').trim().toLowerCase();
   const modal = open && (
@@ -1410,7 +1549,7 @@ function DosenListEyeButton({
       aria-modal="true"
       aria-labelledby="t1-dosen-list-modal-title"
       onClick={e => {
-        if (e.target === e.currentTarget) setOpen(false);
+        if (e.target === e.currentTarget && !savingOrder) setOpen(false);
       }}
     >
       <div className="t1-modal t1-penguji-modal">
@@ -1429,6 +1568,7 @@ function DosenListEyeButton({
           <button
             type="button"
             className="t1-modal-close"
+            disabled={savingOrder}
             aria-label={'Tutup pop-up ' + buttonNoun}
             onClick={() => setOpen(false)}
           >
@@ -1436,33 +1576,185 @@ function DosenListEyeButton({
           </button>
         </div>
 
-        {judul && (
-          <div className="t1-penguji-title-box">
-            <small>Judul Tugas Akhir</small>
-            <b>{judul}</b>
+        {reorderEnabled && (
+          <div className="t1-reorder-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="7 8 12 3 17 8" />
+              <polyline points="7 16 12 21 17 16" />
+            </svg>
+            <span>Tarik kartu ke atas/bawah atau tekan tombol panah untuk mengatur Ketua &amp; Anggota Penguji.</span>
           </div>
         )}
 
-        <ul className="t1-penguji-list">
-          {list.map((nm, idx) => {
+        {orderErr && (
+          <div className="error" role="alert">
+            {orderErr}
+          </div>
+        )}
+
+        <ul className={'t1-penguji-list' + (reorderEnabled ? ' is-sortable' : '')}>
+          {shownList.map((nm, idx) => {
             const isMe = hl && nm.toLowerCase().includes(hl);
+            const rLbl = roleLabel(idx);
+            const isKetua = rLbl === 'Ketua Penguji';
+            const isDragging = dragIdx === idx;
+            const isOver = overIdx === idx && dragIdx !== null && dragIdx !== idx;
+            const justMoved = movedKey === nm;
             return (
-              <li key={idx + '-' + nm} className="t1-penguji-item">
+              <li
+                key={nm}
+                draggable={reorderEnabled && !savingOrder}
+                className={
+                  't1-penguji-item' +
+                  (isKetua ? ' is-ketua' : '') +
+                  (reorderEnabled ? ' is-draggable' : '') +
+                  (isDragging ? ' is-dragging' : '') +
+                  (isOver ? ' is-drag-over' : '') +
+                  (justMoved ? ' is-moved' : '')
+                }
+                onDragStart={e => {
+                  if (!reorderEnabled || savingOrder) return;
+                  setDragIdx(idx);
+                  e.dataTransfer.effectAllowed = 'move';
+                  try {
+                    e.dataTransfer.setData('text/plain', String(idx));
+                  } catch {}
+                }}
+                onDragEnter={e => {
+                  if (!reorderEnabled || dragIdx === null || dragIdx === idx) return;
+                  e.preventDefault();
+                  moveItem(dragIdx, idx);
+                  setDragIdx(idx);
+                  setOverIdx(idx);
+                }}
+                onDragOver={e => {
+                  if (!reorderEnabled || dragIdx === null) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (overIdx !== idx) setOverIdx(idx);
+                }}
+                onDrop={e => {
+                  if (!reorderEnabled) return;
+                  e.preventDefault();
+                  setDragIdx(null);
+                  setOverIdx(null);
+                }}
+                onDragEnd={() => {
+                  setDragIdx(null);
+                  setOverIdx(null);
+                }}
+              >
+                {reorderEnabled && (
+                  <span className="t1-drag-handle" title="Tahan dan tarik untuk memindahkan" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="9" cy="6" r="1.7" />
+                      <circle cx="15" cy="6" r="1.7" />
+                      <circle cx="9" cy="12" r="1.7" />
+                      <circle cx="15" cy="12" r="1.7" />
+                      <circle cx="9" cy="18" r="1.7" />
+                      <circle cx="15" cy="18" r="1.7" />
+                    </svg>
+                  </span>
+                )}
                 <span className="t1-penguji-avatar">{initials(nm)}</span>
-                <div>
-                  <small>{roleLabel(idx)}</small>
+                <div className="t1-penguji-info">
+                  <small>
+                    {rLbl}
+                    {isKetua && <span className="t1-ketua-tag">Utama</span>}
+                  </small>
                   <b className={isMe ? 'blue-text' : ''}>{nm}</b>
                 </div>
+                {showModelScore && (
+                  <div className="t1-penguji-score-wrap">
+                    {(() => {
+                      const info = scoreMap?.[nm];
+                      if (scoreBusy && !info) {
+                        return <span className="t1-penguji-score-pill is-loading">…</span>;
+                      }
+                      if (info?.skor_persen == null) {
+                        return (
+                          <span
+                            className="t1-penguji-score-pill is-muted"
+                            title="Dosen di luar daftar 18 dosen kandidat model TI (skor rekomendasi tidak tersedia)"
+                          >
+                            —
+                          </span>
+                        );
+                      }
+                      const pct = Number(info.skor_persen);
+                      const tone = pct >= 70 ? 'is-high' : pct >= 45 ? 'is-mid' : 'is-low';
+                      return (
+                        <span
+                          className={'t1-penguji-score-pill ' + tone}
+                          title={
+                            'Skor rekomendasi: ' +
+                            num(pct, 1) +
+                            '%' +
+                            (info.beban_penguji != null ? ' · Beban menguji aktif: ' + info.beban_penguji + '/' + (info.kapasitas || 8) : '')
+                          }
+                        >
+                          {num(pct, 1)}%
+                        </span>
+                      );
+                    })()}
+                  </div>
+                )}
+                {reorderEnabled && (
+                  <div className="t1-reorder-arrows">
+                    <button
+                      type="button"
+                      className="t1-move-btn"
+                      disabled={idx === 0 || savingOrder}
+                      title={idx === 1 ? 'Jadikan Ketua Penguji' : 'Naikkan urutan'}
+                      aria-label={'Naikkan ' + nm}
+                      onClick={() => moveItem(idx, idx - 1)}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="t1-move-btn"
+                      disabled={idx === shownList.length - 1 || savingOrder}
+                      title="Turunkan urutan"
+                      aria-label={'Turunkan ' + nm}
+                      onClick={() => moveItem(idx, idx + 1)}
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
 
         <div className="t1-modal-foot">
-          <button type="button" className="btn soft" onClick={() => setOpen(false)}>
+          <button type="button" className="btn soft" disabled={savingOrder} onClick={() => setOpen(false)}>
             Tutup
           </button>
-          {onEdit && (
+          {isDirty && (
+            <>
+              <button
+                type="button"
+                className="btn soft"
+                disabled={savingOrder}
+                onClick={() => {
+                  setDraftList(list);
+                  setOrderErr('');
+                }}
+              >
+                Reset
+              </button>
+              <button type="button" className="btn primary" disabled={savingOrder} onClick={saveOrder}>
+                {savingOrder ? 'Menyimpan…' : 'Simpan Urutan'}
+              </button>
+            </>
+          )}
+          {onEdit && !isDirty && (
             <button
               type="button"
               className="btn primary"
@@ -1484,7 +1776,7 @@ function DosenListEyeButton({
       <button
         type="button"
         className="t1-eye-btn"
-        title={'Lihat ' + buttonNoun + ' (' + list.length + ' dosen)\n' + list.map((n, i) => i + 1 + '. ' + n).join('\n')}
+        title={'Lihat ' + buttonNoun + ' (' + list.length + ' dosen)\n' + list.map((n, i) => roleLabel(i) + ': ' + n).join('\n')}
         aria-label={'Lihat daftar ' + buttonNoun + ' ' + (nama || '')}
         onClick={() => setOpen(true)}
       >
@@ -1505,9 +1797,10 @@ export function PengujiEyeButton({pengujiList, pengujiText, ...rest}) {
       listInput={pengujiList}
       textInput={pengujiText}
       eyebrow="SUSUNAN TIM PENGUJI TUGAS AKHIR"
-      roleLabel={idx => 'Penguji ' + (idx + 1)}
+      roleLabel={idx => (idx === 0 ? 'Ketua Penguji' : 'Anggota Penguji ' + idx)}
       buttonNoun="Tim Penguji"
       editText="Ubah Tim Penguji"
+      showModelScore
       {...rest}
     />
   );

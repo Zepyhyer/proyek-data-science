@@ -1149,7 +1149,27 @@ export function StatusSaya({app, d, ui}) {
                   rows={[
                     ['Pembimbing 1 (Utama)', p1Display ? <b>{p1Display}</b> : <span className="muted">Belum ditetapkan</span>],
                     ['Pembimbing 2 (Pendamping)', p2Display ? <b>{p2Display}</b> : <span className="muted">Belum ditetapkan</span>],
-                    ['Tim Penguji', pengujiDisplay ? <b>{pengujiDisplay}</b> : <span className="muted">Belum ditetapkan</span>],
+                    (() => {
+                      const uParts = String(pengujiDisplay || '')
+                        .split('/')
+                        .map(x => x.trim())
+                        .filter(Boolean);
+                      return [
+                        'Ketua Penguji',
+                        uParts[0] ? <b>{uParts[0]}</b> : <span className="muted">Belum ditetapkan</span>,
+                      ];
+                    })(),
+                    (() => {
+                      const uParts = String(pengujiDisplay || '')
+                        .split('/')
+                        .map(x => x.trim())
+                        .filter(Boolean);
+                      const anggota = uParts.slice(1);
+                      return [
+                        'Anggota Penguji',
+                        anggota.length ? <b>{anggota.join(' / ')}</b> : <span className="muted">Belum ditetapkan</span>,
+                      ];
+                    })(),
                     ['Dosen PA', dash(r.pa) === '—' ? <span className="muted">Belum tercatat</span> : r.pa],
                   ]}
                 />
@@ -1778,7 +1798,13 @@ export function TugasAkhirDosen({d, ui}) {
         const tahapOpts = [...new Set(items.map(r => String(r.tahap || '').trim()).filter(Boolean))].sort();
         const shown = items.filter(r => {
           if (angkatanF && String(r.angkatan || '').trim() !== angkatanF) return false;
-          if (peranF && !r.peran.includes(peranF)) return false;
+          if (peranF) {
+            if (peranF === 'Penguji') {
+              if (!r.peran.some(p => p === 'Penguji' || p === 'Ketua Penguji' || p === 'Anggota Penguji')) return false;
+            } else if (!r.peran.includes(peranF)) {
+              return false;
+            }
+          }
           if (tahapF === '__aktif' && r.tahap === 'Wisuda') return false;
           if (tahapF === '__lulus' && r.tahap !== 'Wisuda') return false;
           if (tahapF.startsWith('tahap:') && String(r.tahap || '').trim() !== tahapF.slice(6)) return false;
@@ -1822,9 +1848,13 @@ export function TugasAkhirDosen({d, ui}) {
             <Pill key={pr} kind="pending">
               Pembimbing 2
             </Pill>
+          ) : pr === 'Ketua Penguji' ? (
+            <span key={pr} className="t1-kbk t1-kbk-RPL">
+              Ketua Penguji
+            </span>
           ) : (
             <span key={pr} className="t1-kbk t1-kbk-KCV">
-              Penguji
+              {pr === 'Anggota Penguji' ? 'Anggota Penguji' : 'Penguji'}
             </span>
           );
 

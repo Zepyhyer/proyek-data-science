@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PageJump } from '../../components/CommonUI.jsx';
 import { API_BASE, T4Banner, T4Card, T4Error, T4Stat, T4Table } from './RisetUI.jsx';
 
 const T4_FILTERS = [
@@ -43,7 +44,7 @@ export function T4DosenPage() {
       </div>
 
       <T4Card
-        title={`Daftar Dosen &amp; Penguji (${data.items?.length || 0})`}
+        title={`Daftar Dosen & Penguji (${data.items?.length || 0})`}
         action={
           <input
             name="dosen_search"
@@ -68,7 +69,7 @@ export function T4DosenPage() {
           ))}
         </div>
         <T4Table
-          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'Verifikasi']}
+          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'SINTA 3Yr', 'Verifikasi']}
           rows={(data.items || []).map((d) => [
             <small>{d.nip || 'Belum terdata'}</small>,
             <div><b>{d.nama_dosen}</b><br /><small>{d.asal_prodi}</small></div>,
@@ -76,6 +77,7 @@ export function T4DosenPage() {
             <span className={`pill ${d.is_internal ? 'success' : 'pending'}`}>{d.is_internal ? 'Internal' : 'Lintas Prodi'}</span>,
             `${d.frekuensi_menguji}x`,
             `${d.jumlah_publikasi} pub`,
+            <b>{d.sinta_score_3yr != null ? d.sinta_score_3yr : '—'}</b>,
             <div style={{ display: 'flex', gap: '4px' }}>
               {d.google_scholar_url ? (
                 <a className="btn soft small" href={d.google_scholar_url} target="_blank" rel="noreferrer">Scholar</a>
@@ -186,9 +188,12 @@ export function T4ArsipPage() {
         )}
         <div className="pagination v71-pagination" style={{ marginTop: '12px' }}>
           <small>Halaman <b>{page}</b> dari {totalPages}</small>
-          <div className="v71-page-links">
-            <button type="button" className="btn soft small" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>‹ Prev</button>
-            <button type="button" className="btn soft small" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Next ›</button>
+          <div className="v71-page-controls">
+            <div className="v71-page-links">
+              <button type="button" className="btn soft small" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>‹ Prev</button>
+              <button type="button" className="btn soft small" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Next ›</button>
+            </div>
+            <PageJump page={page} pages={totalPages} onJump={setPage} />
           </div>
         </div>
       </T4Card>

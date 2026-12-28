@@ -4,6 +4,13 @@ from zoneinfo import ZoneInfo
 import os
 
 ROOT = Path(__file__).resolve().parents[3]
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env", override=False)
+except Exception:
+    pass
+
 DATA_DIR = ROOT / "data"
 DB = Path(os.environ.get("MONITOR_DB", ROOT / "instance/monitor_v72.db"))
 MODEL = ROOT / "model/akademik/model_lama_studi_siap_integrasi.joblib"

@@ -92,12 +92,17 @@ class Store(PengajuanMixin, MonitoringMixin, JadwalMixin):
 
     def monitor_roles(self, row, key, ref_tokens):
         roles = []
-        if self.is_person(row.get("pa"), key, ref_tokens):
-            roles.append("PA")
         if self.is_person(row.get("P1"), key, ref_tokens):
             roles.append("P1")
         if self.is_person(row.get("P2"), key, ref_tokens):
             roles.append("P2")
+        u_parts = [x.strip() for x in str(row.get("penguji") or "").split("/") if x.strip()]
+        if u_parts and self.is_person(u_parts[0], key, ref_tokens):
+            roles.append("Ketua Penguji")
+        elif any(self.is_person(nm, key, ref_tokens) for nm in u_parts[1:]):
+            roles.append("Anggota Penguji")
+        elif self.is_person(row.get("penguji"), key, ref_tokens):
+            roles.append("Penguji")
         return roles
 
     def _student_meta(self, nim):

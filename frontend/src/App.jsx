@@ -113,7 +113,7 @@ function Pages({ app, d }) {
   const ui = { Card, Stat, Table, Icon, Banner, Info, Select, Form, Paging, Brand, fmt, url };
   if (d.page === 'maba-form') return <React.Suspense fallback={<Card title="Memuat formulir…" />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
   if (TOPIC1_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Tugas Akhir…" />}><Topic1Pages app={app} d={d} ui={ui} /></React.Suspense>;
-  if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Riset…" />}><Topic4Pages d={d} /></React.Suspense>;
+  if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Riset…" />}><Topic4Pages d={d} app={app} /></React.Suspense>;
   if (d.page === 'edom') return <React.Suspense fallback={<Card title="Memuat Rekap EDOM…" />}><IntegratedEdom app={app} d={d} ui={ui} /></React.Suspense>;
   if (['edom-isi', 'edom-saya', 'edom-kelola', 'minat-bimbingan', 'optimasi-pa'].includes(d.page)) {
     return (
@@ -358,6 +358,7 @@ class App extends React.Component {
       mobile: false,
       collapsed: false,
       ai: false,
+      aiSuggestionsOpen: true,
       messages: [],
       q: '',
       motion: motionPreference(),
@@ -594,18 +595,54 @@ class App extends React.Component {
     }
   };
   ask = async q => {
-    if (!q.trim() || this.state.aiBusy) return;
-    this.setState(st => ({ ai: true, aiBusy: true, q: '', messages: [...st.messages, { mine: true, message: q }] }));
+    const clean = String(q || '').trim();
+    if (!clean || this.state.aiBusy) return;
+    const recentHistory = this.state.messages.slice(-6).map(m => ({
+      role: m.mine ? 'user' : 'assistant',
+      content: String(m.message || '').slice(0, 600),
+    }));
+    this.setState(st => ({
+      ai: true,
+      aiBusy: true,
+      aiSuggestionsOpen: false,
+      q: '',
+      messages: [...st.messages, { mine: true, message: clean }],
+    }));
     const account = JSON.stringify(this.state.d.u);
     try {
       const [r] = await this.request('/assistant/query', {
         method: 'POST',
-        body: new URLSearchParams({ csrf: this.state.d.csrf, q, page: this.state.d.page }),
+        body: new URLSearchParams({
+          csrf: this.state.d.csrf,
+          q: clean,
+          page: this.state.d.page,
+          history: JSON.stringify(recentHistory),
+        }),
       });
       this.setState(st => JSON.stringify(st.d?.u) === account ? ({ aiBusy: false, messages: [...st.messages, r] }) : null);
     } catch (e) {
       this.setState(st => JSON.stringify(st.d?.u) === account ? ({ aiBusy: false, messages: [...st.messages, { message: e.message }] }) : null);
     }
+  };
+  renderAiText = text => {
+    const lines = String(text || '').split('\n');
+    return lines.map((line, li) => {
+      const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+      return (
+        <React.Fragment key={li}>
+          {parts.map((part, pi) => {
+            if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+              return <strong key={pi}>{part.slice(2, -2)}</strong>;
+            }
+            if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+              return <code key={pi} className="v71-ai-code">{part.slice(1, -1)}</code>;
+            }
+            return <React.Fragment key={pi}>{part}</React.Fragment>;
+          })}
+          {li < lines.length - 1 && <br />}
+        </React.Fragment>
+      );
+    });
   };
   render() {
     let { d, busy, error, ai, messages, collapsed, mobile, modalConfirm, toast } = this.state;
@@ -764,42 +801,86 @@ class App extends React.Component {
         <button className="v6-ai-launch" aria-expanded={ai} onClick={() => this.setState({ ai: !ai })}>
           <Icon name="robot" /> TI Assistant <span aria-hidden="true">✦</span>
         </button>
-        {ai && (
-          <section className="v6-ai-panel" aria-label="TI Academic Assistant">
-            <header>
-              <div className="v71-ai-brand">
-                <span><Icon name="robot" /></span>
-                <div><b>TI Academic Assistant</b><small>Bantuan informasi akademik</small></div>
-              </div>
-              <button className="icon-button" onClick={() => this.setState({ ai: false })} aria-label="Tutup asisten">×</button>
-            </header>
-            <AssistantHistory messages={messages} busy={this.state.aiBusy}>
-              <p className="ai-bubble">Tanyakan informasi tugas akhir, kelulusan, minat, penelitian, atau EDOM.</p>
-              {messages.map((m, i) => (
-                <div key={i} className={'v61-message ' + (m.mine ? 'v61-mine' : '')}>
-                  <p className={'ai-bubble ' + (m.mine ? 'mine' : '')}>{m.message}</p>
-                  {m.items?.map((x, j) => <a className="v6-ai-result" key={j} href={x.url}><b>{x.title}</b><small>{x.subtitle}</small></a>)}
-                  {m.action?.kind === 'predict' && (
-                    <Form app={this} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
-                      <input type="hidden" name="year" value={m.action.year} />
-                      <button className="btn primary small">{m.action.label}</button>
-                    </Form>
-                  )}
+        {ai && (() => {
+          const suggestions = assistantSuggestions(d);
+          const showChips = this.state.aiSuggestionsOpen;
+          return (
+            <section className="v6-ai-panel" aria-label="TI Academic Assistant">
+              <header>
+                <div className="v71-ai-brand">
+                  <span><Icon name="robot" /></span>
+                  <div><b>TI Academic Assistant</b><small>Groq AI · Portal MCP Terpadu</small></div>
                 </div>
-              ))}
-              {this.state.aiBusy && <p className="ai-bubble v61-typing"><span aria-hidden="true"><i /><i /><i /></span> Mencari informasi…</p>}
-            </AssistantHistory>
-            <div className="v71-suggestion-label">Coba tanyakan</div>
-            <div className="v6-suggestions">
-              {assistantSuggestions(d).map(q => <button className="btn soft small" key={q} onClick={() => this.ask(q)}>{q}</button>)}
-            </div>
-            <form className="filterbar" onSubmit={e => { e.preventDefault(); this.ask(this.state.q); }}>
-              <input name="assistant_q" aria-label="Pertanyaan akademik" maxLength="300" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan informasi akademik…" />
-              <button className="btn primary" aria-label="Kirim pertanyaan" disabled={this.state.aiBusy}><Icon name="arrow" /></button>
-            </form>
-            <small className="v71-ai-disclaimer">Asisten informasi terpadu · Sesuai hak akses akun</small>
-          </section>
-        )}
+                <div className="v71-ai-actions">
+                  {messages.length > 0 && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title="Mulai percakapan baru"
+                      aria-label="Reset percakapan"
+                      disabled={this.state.aiBusy}
+                      onClick={() => this.setState({ messages: [], aiSuggestionsOpen: true })}
+                    >
+                      ↻
+                    </button>
+                  )}
+                  <button type="button" className="icon-button" onClick={() => this.setState({ ai: false })} aria-label="Tutup asisten">×</button>
+                </div>
+              </header>
+              <AssistantHistory messages={messages} busy={this.state.aiBusy}>
+                <p className="ai-bubble">
+                  Halo! Saya <strong>TI Academic Assistant</strong> berbasis <strong>Groq AI + MCP</strong> yang terhubung langsung dengan data Portal TI UHO sesuai hak akses Anda. Tanyakan seputar Tugas Akhir, estimasi kelulusan, bimbingan PA, minat &amp; prestasi, riset, atau EDOM.
+                </p>
+                {messages.map((m, i) => (
+                  <div key={i} className={'v61-message ' + (m.mine ? 'v61-mine' : '')}>
+                    <p className={'ai-bubble ' + (m.mine ? 'mine' : '')}>
+                      {m.mine ? m.message : this.renderAiText(m.message)}
+                    </p>
+                    {!m.mine && m.mode && (
+                      <div className="v71-ai-meta">
+                        <span>{m.mode}</span>
+                        {Array.isArray(m.tools_used) && m.tools_used.length > 0 && (
+                          <span title={'MCP tools: ' + m.tools_used.join(', ')}> · {m.tools_used.length} MCP tool</span>
+                        )}
+                      </div>
+                    )}
+                    {m.items?.map((x, j) => <a className="v6-ai-result" key={j} href={x.url}><b>{x.title}</b><small>{x.subtitle}</small></a>)}
+                    {m.action?.kind === 'predict' && (
+                      <Form app={this} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
+                        <input type="hidden" name="year" value={m.action.year} />
+                        <button className="btn primary small">{m.action.label}</button>
+                      </Form>
+                    )}
+                  </div>
+                ))}
+                {this.state.aiBusy && <p className="ai-bubble v61-typing"><span aria-hidden="true"><i /><i /><i /></span> Menganalisis data portal via MCP…</p>}
+              </AssistantHistory>
+              <button
+                type="button"
+                className="v71-suggestion-toggle"
+                aria-expanded={showChips}
+                onClick={() => this.setState(st => ({ aiSuggestionsOpen: !showChips }))}
+              >
+                <span>Pertanyaan cepat ({suggestions.length})</span>
+                <span aria-hidden="true">{showChips ? '▾' : '▸'}</span>
+              </button>
+              {showChips && (
+                <div className="v6-suggestions">
+                  {suggestions.map(q => (
+                    <button type="button" className="btn soft small" key={q} disabled={this.state.aiBusy} onClick={() => this.ask(q)}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form className="filterbar" onSubmit={e => { e.preventDefault(); this.ask(this.state.q); }}>
+                <input name="assistant_q" aria-label="Pertanyaan akademik" maxLength="400" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan apa saja tentang portal & data akademik…" />
+                <button className="btn primary" aria-label="Kirim pertanyaan" disabled={this.state.aiBusy}><Icon name="arrow" /></button>
+              </form>
+              <small className="v71-ai-disclaimer">Groq AI + Portal MCP · Read-only sesuai hak akses akun</small>
+            </section>
+          );
+        })()}
         {modalEl}
         {toastEl}
       </>

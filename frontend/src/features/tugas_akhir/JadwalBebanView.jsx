@@ -48,7 +48,7 @@ function colHead(label, cfg) {
   return cfg ? <ColumnFilter label={label} {...cfg} /> : label;
 }
 
-function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset = 0, onEdit, onFix, onDelete, busyActionId, busyDeleteId, filters}) {
+function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, canReorderPenguji, csrf, onReorderedPenguji, dosenNama, offset = 0, onEdit, onFix, onDelete, busyActionId, busyDeleteId, filters}) {
   return (
     <ui.Table
       head={[
@@ -106,6 +106,9 @@ function JadwalTable({rows, ui, showStudent, isDosen, isAdmin, dosenNama, offset
             angkatan={s.Angkatan}
             highlightName={isDosen ? dosenNama : ''}
             emptyText="—"
+            canReorder={Boolean(canReorderPenguji)}
+            csrf={csrf || ''}
+            onReordered={onReorderedPenguji}
           />,
           ...(isAdmin && (onEdit || onFix || onDelete)
             ? [
@@ -302,8 +305,20 @@ function EditJadwalModal({row, data, csrf, ui, onClose, onSaved}) {
               <b>{row.Pembimbing || '—'}</b>
             </div>
             <div>
-              <small>Tim Penguji</small>
-              <b>{row.Penguji || '—'}</b>
+              <small>Ketua &amp; Anggota Penguji</small>
+              {(() => {
+                const uParts = String(row.Penguji || '')
+                  .split('/')
+                  .map(s => s.trim())
+                  .filter(Boolean);
+                if (!uParts.length) return <b>—</b>;
+                return (
+                  <div className="t1-modal-penguji-inline">
+                    <b>Ketua: {uParts[0]}</b>
+                    {uParts.length > 1 && <small>Anggota: {uParts.slice(1).join(' / ')}</small>}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -1286,6 +1301,30 @@ export function Jadwal({app, d, ui, role}) {
                     showStudent={showStudent}
                     isDosen={isDosen}
                     isAdmin={isAdmin && activeTab === 'real'}
+                    canReorderPenguji={isAdmin}
+                    csrf={d?.csrf || ''}
+                    onReorderedPenguji={out => {
+                      const patchList = arr =>
+                        (arr || []).map(row =>
+                          row.NIM === out.nim
+                            ? {
+                                ...row,
+                                Penguji: out.penguji,
+                                Penguji_Keys: out.penguji_keys?.length ? out.penguji_keys : row.Penguji_Keys,
+                                Ketua_Penguji: out.ketua_penguji,
+                                Anggota_Penguji: out.anggota_penguji,
+                              }
+                            : row
+                        );
+                      setLiveData(prev => {
+                        const base = prev || initialData;
+                        return {
+                          ...base,
+                          jadwal: patchList(base.jadwal),
+                          jadwal_riil: patchList(base.jadwal_riil),
+                        };
+                      });
+                    }}
                     dosenNama={data.dosen_nama}
                     offset={(p - 1) * PAGE}
                     onEdit={isAdmin && activeTab === 'real' ? row => setEditingJadwal(row) : null}
@@ -1338,6 +1377,7 @@ export function Beban({ui, role, rawRole}) {
   const [statusF, setStatusF] = React.useState('');
   const [kbkF, setKbkF] = React.useState('');
   const [kuotaF, setKuotaF] = React.useState('');
+  const [semesterF, setSemesterF] = React.useState(null);
 
   return (
     <Loader state={state}>
@@ -1350,6 +1390,13 @@ export function Beban({ui, role, rawRole}) {
         const selName = data.profiles.find(p => p.key === sel)?.Dosen || sel;
         const jam = [...new Set(Object.values(busy).flatMap(h => Object.keys(h)))].sort();
 
+        const semOpts = data.semester_options || [];
+        const defaultSem = data.default_semester || (semOpts[0]?.value || '');
+        const activeSem = semesterF === null ? defaultSem : semesterF;
+        const lulusColTitle = activeSem ? 'Lulusan Semester ' + activeSem : 'Lulusan Semua Semester';
+        const getLulusCount = p =>
+          activeSem ? Number((p.lulus_per_semester || {})[activeSem] || 0) : Number(p.Lulus || 0);
+
         const overCount = data.profiles.filter(p => p.is_over).length;
         const filtered = data.profiles.filter(p => {
           if (statusF && p.Status !== statusF) return false;
@@ -1358,9 +1405,9 @@ export function Beban({ui, role, rawRole}) {
           if (kuotaF === 'aman' && p.is_over) return false;
           if (!q.trim()) return true;
           const ql = q.trim().toLowerCase();
-          return (p.Dosen + ' ' + p.Kata + ' ' + p.KBK + ' ' + p.Status).toLowerCase().includes(ql);
+          return (p.Dosen + ' ' + p.KBK + ' ' + p.Status).toLowerCase().includes(ql);
         });
-        const hasFilter = !!(q || statusF || kbkF || kuotaF);
+        const hasFilter = !!(q || statusF || kbkF || kuotaF || (semesterF !== null && semesterF !== defaultSem));
 
         if (role === 'dosen') {
           if (!mine) {
@@ -1534,8 +1581,8 @@ export function Beban({ui, role, rawRole}) {
           P1: p.P1,
           P2: p.P2,
           Penguji: p.Penguji,
-          Lulus: p.Lulus,
-          Kata_Kunci: p.Kata,
+          [lulusColTitle.replace(/\s+/g, '_')]: getLulusCount(p),
+          Total_Lulus_Semua_Semester: p.Lulus,
         }));
 
         return (
@@ -1591,7 +1638,7 @@ export function Beban({ui, role, rawRole}) {
                       name="beban_q"
                       value={q}
                       onChange={e => setQ(e.target.value)}
-                      placeholder="Nama dosen atau kata kunci keahlian…"
+                      placeholder="Nama dosen, KBK, atau status…"
                       aria-label="Cari dosen"
                     />
                   </div>
@@ -1639,6 +1686,7 @@ export function Beban({ui, role, rawRole}) {
                       setStatusF('');
                       setKbkF('');
                       setKuotaF('');
+                      setSemesterF(null);
                     }}
                   >
                     Reset filter
@@ -1647,7 +1695,26 @@ export function Beban({ui, role, rawRole}) {
               </div>
 
               <ui.Table
-                head={['Dosen', 'Status', 'KBK', 'MK', 'Publikasi', 'TA', 'P1 (Maks 8)', 'P2 (Maks 8)', 'Penguji (Maks 8)', 'Lulus', 'Kata Kunci']}
+                head={[
+                  'Dosen',
+                  'Status',
+                  'KBK',
+                  'MK',
+                  'Publikasi',
+                  'TA',
+                  'P1 (Maks 8)',
+                  'P2 (Maks 8)',
+                  'Penguji (Maks 8)',
+                  <ColumnFilter
+                    label={lulusColTitle}
+                    menuTitle="Filter Semester Lulusan"
+                    value={activeSem}
+                    hideValueBadge
+                    allLabel="Semua Semester"
+                    options={semOpts.map(s => [s.value, 'Semester ' + s.label, num(s.total)])}
+                    onChange={v => setSemesterF(v)}
+                  />,
+                ]}
                 rows={filtered.map(p => [
                   <span className="t1-dosen-cell">
                     <b>{p.Dosen}</b>
@@ -1661,8 +1728,9 @@ export function Beban({ui, role, rawRole}) {
                   <Meter used={p.P1} cap={p.Kapasitas_P1} />,
                   <Meter used={p.P2} cap={p.Kapasitas_P2} />,
                   <Meter used={p.Penguji} cap={p.Kapasitas_Penguji} />,
-                  p.Lulus,
-                  dash(p.Kata),
+                  <span className="t1-lulus-sem-cell" title={'Total semua semester: ' + num(p.Lulus)}>
+                    <b>{num(getLulusCount(p))}</b>
+                  </span>,
                 ])}
               />
             </ui.Card>

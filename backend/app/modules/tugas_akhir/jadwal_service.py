@@ -191,6 +191,7 @@ class JadwalMixin:
             st_j = str(r["status_jadwal"] or "Fix").strip() if "status_jadwal" in r.keys() else "Fix"
             if st_j not in ("Rekomendasi Model", "Fix"):
                 st_j = "Fix"
+            u_parts = [x.strip() for x in str(r["penguji"] or "").split("/") if x.strip()]
             out.append(
                 dict(
                     id=r["id"],
@@ -206,6 +207,8 @@ class JadwalMixin:
                     Jenis=r["jenis"],
                     Pembimbing=r["pembimbing"],
                     Penguji=r["penguji"],
+                    Ketua_Penguji=u_parts[0] if u_parts else "",
+                    Anggota_Penguji=u_parts[1:] if len(u_parts) > 1 else [],
                     Pembimbing_Keys=p_keys,
                     Penguji_Keys=u_keys,
                     Konflik=r["konflik"] or "Aman",
@@ -702,9 +705,27 @@ class JadwalMixin:
         admin_rows = self.list_admin_jadwal()
         grad = self.graduated_map()
         with connect() as c:
+            ensure_pengajuan_table(c)
             inactive = {r["nim"] for r in student_rows(c) if r["status_mahasiswa"] != "aktif"}
+            penguji_ov = {
+                norm_nim(r["nim"]): (r["penguji"], self._parse_json_list(r["penguji_keys"]))
+                for r in c.execute("SELECT nim, penguji, penguji_keys FROM topik1_penguji_override").fetchall()
+                if str(r["penguji"] or "").strip()
+            }
         grad = {**grad, **{nim: {} for nim in inactive}}
-        sched = [s for s in self.friday_schedule if norm_nim(s.get("NIM")) not in grad]
+        sched = []
+        for s in self.friday_schedule:
+            nk = norm_nim(s.get("NIM"))
+            if nk in grad:
+                continue
+            if nk in penguji_ov:
+                sc = dict(s)
+                sc["Penguji"] = penguji_ov[nk][0]
+                if penguji_ov[nk][1]:
+                    sc["Penguji_Keys"] = penguji_ov[nk][1]
+                sched.append(sc)
+            else:
+                sched.append(s)
         real = list(admin_rows)
         if role == "admin":
             return sched, real
@@ -734,10 +755,19 @@ class JadwalMixin:
             out = []
             for s in rows:
                 is_p = bool(key and key in (s.get("Pembimbing_Keys") or [])) or self.is_person(s.get("Pembimbing"), key, t)
-                is_u = bool(key and key in (s.get("Penguji_Keys") or [])) or self.is_person(s.get("Penguji"), key, t)
+                u_keys_s = s.get("Penguji_Keys") or []
+                u_parts_s = [x.strip() for x in str(s.get("Penguji") or "").split("/") if x.strip()]
+                is_ketua_u = bool(key and u_keys_s and u_keys_s[0] == key) or (
+                    bool(u_parts_s) and self.is_person(u_parts_s[0], key, t)
+                )
+                is_ang_u = bool(key and key in u_keys_s[1:]) or any(
+                    self.is_person(nm, key, t) for nm in u_parts_s[1:]
+                )
+                is_u = is_ketua_u or is_ang_u or self.is_person(s.get("Penguji"), key, t)
                 if not (is_p or is_u):
                     continue
-                peran = "Pembimbing & Penguji" if (is_p and is_u) else ("Pembimbing" if is_p else "Penguji")
+                u_lbl = "Ketua Penguji" if is_ketua_u else "Anggota Penguji"
+                peran = f"Pembimbing & {u_lbl}" if (is_p and is_u) else ("Pembimbing" if is_p else u_lbl)
                 out.append(
                     dict(s)
                     | {

@@ -339,24 +339,72 @@ export function Form({ app, d, action, confirm, confirmTitle, confirmLabel, chil
   );
 }
 
+export function PageJump({ page, pages, onJump }) {
+  const [val, setVal] = React.useState(String(page));
+  React.useEffect(() => {
+    setVal(String(page));
+  }, [page]);
+  if (pages <= 1) return null;
+  const submit = e => {
+    e.preventDefault();
+    const n = parseInt(String(val || '').trim(), 10);
+    if (!Number.isFinite(n)) {
+      setVal(String(page));
+      return;
+    }
+    const clamped = Math.min(pages, Math.max(1, n));
+    setVal(String(clamped));
+    if (clamped !== page) onJump(clamped);
+  };
+  return (
+    <form className="v71-page-jump" onSubmit={submit} aria-label="Lompat ke halaman tertentu">
+      <label className="v71-page-jump-label">
+        <span>Ke hal.</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={pages}
+          value={val}
+          onChange={e => setVal(e.target.value)}
+          onFocus={e => e.target.select()}
+          aria-label={'Masukkan nomor halaman 1 sampai ' + pages}
+          placeholder={'1–' + pages}
+        />
+      </label>
+      <button type="submit" className="v71-page-btn v71-page-jump-btn" title={'Pindah ke halaman (1–' + pages + ')'}>
+        Buka
+      </button>
+    </form>
+  );
+}
+
 export function Paging({ d }) {
   const n = Math.max(1, Number(d.pages) || 1);
   const p = Math.min(n, Math.max(1, Number(d.pg) || 1));
   if (n <= 1) return null;
   const numbers = [...new Set([1, ...Array.from({ length: 5 }, (_, i) => p + i - 2).filter(i => i > 0 && i <= n), n])].sort((a, b) => a - b);
   const href = i => url('/' + d.page, { ...d.query, p: i });
+  const jumpTo = target => {
+    const dest = href(target);
+    history.pushState(null, '', dest);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   return (
     <nav className="pagination v71-pagination" aria-label="Navigasi halaman">
       <small>Halaman <b>{p}</b> dari {n}</small>
-      <div className="v71-page-links">
-        {p > 1 ? <a className="v71-page-btn" href={href(p - 1)} aria-label="Halaman sebelumnya">‹</a> : <span className="v71-page-btn disabled" aria-disabled="true">‹</span>}
-        {numbers.map((i, k) => (
-          <React.Fragment key={i}>
-            {k > 0 && i - numbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
-            <a className={'v71-page-btn ' + (i === p ? 'current' : '')} href={href(i)} aria-label={'Halaman ' + i} aria-current={i === p ? 'page' : undefined}>{i}</a>
-          </React.Fragment>
-        ))}
-        {p < n ? <a className="v71-page-btn" href={href(p + 1)} aria-label="Halaman berikutnya">›</a> : <span className="v71-page-btn disabled" aria-disabled="true">›</span>}
+      <div className="v71-page-controls">
+        <div className="v71-page-links">
+          {p > 1 ? <a className="v71-page-btn" href={href(p - 1)} aria-label="Halaman sebelumnya">‹</a> : <span className="v71-page-btn disabled" aria-disabled="true">‹</span>}
+          {numbers.map((i, k) => (
+            <React.Fragment key={i}>
+              {k > 0 && i - numbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
+              <a className={'v71-page-btn ' + (i === p ? 'current' : '')} href={href(i)} aria-label={'Halaman ' + i} aria-current={i === p ? 'page' : undefined}>{i}</a>
+            </React.Fragment>
+          ))}
+          {p < n ? <a className="v71-page-btn" href={href(p + 1)} aria-label="Halaman berikutnya">›</a> : <span className="v71-page-btn disabled" aria-disabled="true">›</span>}
+        </div>
+        <PageJump page={p} pages={n} onJump={jumpTo} />
       </div>
     </nav>
   );

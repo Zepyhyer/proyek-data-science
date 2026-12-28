@@ -135,7 +135,12 @@ class PengajuanMixin:
         item["surat_kbk_url"] = f"/api/topik1/pengajuan/{item['id']}/berkas/kbk" if kbk_f else ""
         item["surat_plagiarisme_url"] = f"/api/topik1/pengajuan/{item['id']}/berkas/plagiarisme" if plag_f else ""
         item["penguji_keys_list"] = keys_list
-        item["penguji_list"] = [x.strip() for x in (item.get("penguji_nama") or "").split("/") if x.strip()]
+        penguji_list = [x.strip() for x in (item.get("penguji_nama") or "").split("/") if x.strip()]
+        item["penguji_list"] = penguji_list
+        item["ketua_penguji_key"] = keys_list[0] if keys_list else ""
+        item["ketua_penguji_nama"] = penguji_list[0] if penguji_list else ""
+        item["anggota_penguji_keys"] = keys_list[1:] if len(keys_list) > 1 else []
+        item["anggota_penguji_list"] = penguji_list[1:] if len(penguji_list) > 1 else []
         item["riwayat"] = hist
         admin_edits = sum(1 for h in hist if h.get("aksi") in ("Diubah", "Ditetapkan", "Dipulihkan"))
         revisi_count = sum(1 for h in hist if h.get("aksi") == "Direvisi")

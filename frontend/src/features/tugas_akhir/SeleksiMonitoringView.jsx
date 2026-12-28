@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ColumnFilter,
   ColumnSort,
   Empty,
   KBK_LABEL,
@@ -587,21 +588,22 @@ export function Rekomendasi({d, ui}) {
                     {editing.status === 'Ditetapkan' ? (
                       <>
                         <small className="muted">
-                          Tahap 2 — Tim Penguji (isi 1–3 dosen penguji setelah pembimbing menyetujui kelayakan ujian agar mahasiswa siap dijadwalkan).
+                          Tahap 2 — Tim Penguji (1 Ketua Penguji + hingga 2 Anggota Penguji; Ketua Penguji dipilih otomatis berdasarkan skor kecocokan tertinggi dan beban menguji paling sedikit, dapat disesuaikan oleh Kajur).
                         </small>
                         <div className="t1-penguji-selects">
                           {[0, 1, 2].map(idx => {
                             const curVal = editForm.penguji[idx] || '';
+                            const slotLabel = idx === 0 ? 'Ketua Penguji' : 'Anggota Penguji ' + idx;
                             const taken = new Set([editForm.p1, editForm.p2, ...editForm.penguji.filter((_, j) => j !== idx)]);
                             return (
                               <div className="t1-field" key={idx}>
-                                <span className="t1-field-label">Penguji {idx + 1}</span>
+                                <span className="t1-field-label">{slotLabel}</span>
                                 <StyledSelect
                                   variant="form"
                                   searchable
                                   wide
-                                  ariaLabel={'Penguji ' + (idx + 1)}
-                                  menuTitle={'Pilih Penguji ' + (idx + 1)}
+                                  ariaLabel={slotLabel}
+                                  menuTitle={'Pilih ' + slotLabel}
                                   searchPlaceholder="Cari nama dosen…"
                                   value={curVal}
                                   options={[
@@ -967,6 +969,37 @@ export function Rekomendasi({d, ui}) {
                             angkatan={item.angkatan}
                             judul={item.judul}
                             emptyText="Belum"
+                            canReorder={item.status === 'Ditetapkan'}
+                            csrf={d?.csrf || ''}
+                            onReordered={out => {
+                              setLiveSubs(prev =>
+                                (prev ?? o.pengajuan ?? []).map(s =>
+                                  s.nim === out.nim
+                                    ? {
+                                        ...s,
+                                        penguji_nama: out.penguji,
+                                        penguji_list: out.penguji_list,
+                                        penguji_keys_list: out.penguji_keys,
+                                        ketua_penguji_nama: out.ketua_penguji,
+                                        anggota_penguji_list: out.anggota_penguji,
+                                      }
+                                    : s
+                                )
+                              );
+                              if (editing?.nim === out.nim) {
+                                setEditing(cur =>
+                                  cur
+                                    ? {
+                                        ...cur,
+                                        penguji_nama: out.penguji,
+                                        penguji_list: out.penguji_list,
+                                        penguji_keys_list: out.penguji_keys,
+                                      }
+                                    : cur
+                                );
+                                setEditForm(ef => ({...ef, penguji: [out.penguji_keys[0] || '', out.penguji_keys[1] || '', out.penguji_keys[2] || '']}));
+                              }
+                            }}
                             onEdit={item.status === 'Ditetapkan' ? () => openEditor(item) : undefined}
                           />
                         ),
@@ -1243,7 +1276,9 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
         </p>
       )}
       {r.role === 'Penguji' && (
-        <p className="muted t1-mb">Penguji dari bidang keahlian (KBK) yang sama diutamakan. Pilih hingga 3 penguji.</p>
+        <p className="muted t1-mb">
+          Urutan mengutamakan bidang keahlian (KBK) yang sama, skor kecocokan tertinggi, dan beban menguji paling sedikit. Peringkat #1 direkomendasikan sebagai <b>Ketua Penguji</b> dan lainnya sebagai <b>Anggota Penguji</b>.
+        </p>
       )}
       {r.weak && <div className="flash t1-mb">Topik belum banyak cocok dengan indeks riset. Tambahkan abstrak atau kata kunci.</div>}
       {r.rows.length === 0 ? (
@@ -1255,12 +1290,19 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
           {r.rows.map((x, i) => {
             const picked = selectedKeys.includes(x.key);
             const cap = x.Kapasitas || r.capacity;
+            const pengujiPeran = r.role === 'Penguji' ? x.Peran_Penguji || (i === 0 ? 'Ketua Penguji' : 'Anggota Penguji') : '';
+            const roleBtnText = r.role === 'Penguji' ? pengujiPeran : r.role;
             return (
               <div className={'t1-candidate' + (i === 0 ? ' top1' : '')} key={x.key}>
                 <span className="t1-rank">{i + 1}</span>
                 <div className="t1-cand-body">
                   <b>{x.Dosen}</b>
                   <div className="t1-cand-meta">
+                    {pengujiPeran && (
+                      <span className={'pill ' + (pengujiPeran === 'Ketua Penguji' ? 'success' : 'pending')}>
+                        {pengujiPeran}
+                      </span>
+                    )}
                     <KbkBadge value={x.KBK} />
                     <span className={'pill ' + (x.Homebase_TI ? 'success' : 'pending')}>
                       {x.Homebase_TI ? 'Homebase TI' : 'Nonbase'}
@@ -1285,7 +1327,7 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
                       className={'btn small ' + (picked ? 'primary' : 'soft')}
                       onClick={() => onSelect(x.key)}
                     >
-                      {picked ? 'Terpilih sebagai ' + r.role : 'Pilih sebagai ' + r.role}
+                      {picked ? 'Terpilih sebagai ' + roleBtnText : 'Pilih sebagai ' + roleBtnText}
                     </button>
                   </div>
                 </div>
@@ -1329,7 +1371,27 @@ function readInitialMonQuery(d) {
     angkatan: pick('angkatan'),
     fokus: pick('fokus'),
     tahun_lulus: pick('tahun_lulus'),
+    dosen: pick('dosen'),
+    peran_dosen: pick('peran_dosen'),
+    p1: pick('p1'),
+    p2: pick('p2'),
+    penguji: pick('penguji'),
   };
+}
+
+function normDosenMatch(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[.,;:/()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitPengujiList(raw) {
+  return String(raw || '')
+    .split('/')
+    .map(x => x.trim())
+    .filter(x => x && x !== '—' && x !== '-');
 }
 
 function sortMonitorRows(list, sortKey, sortDir) {
@@ -1406,7 +1468,7 @@ export function Monitoring({app, d, ui, role}) {
   const syncUrl = nextF => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams();
-    ['q', 'kategori', 'tahap', 'angkatan', 'fokus', 'tahun_lulus'].forEach(k => {
+    ['q', 'kategori', 'tahap', 'angkatan', 'fokus', 'tahun_lulus', 'dosen', 'peran_dosen', 'p1', 'p2', 'penguji'].forEach(k => {
       if (nextF[k]) sp.set(k, nextF[k]);
     });
     const qs = sp.toString();
@@ -1450,7 +1512,7 @@ export function Monitoring({app, d, ui, role}) {
   };
 
   const reset = () => {
-    const clean = {q: '', kategori: '', tahap: '', angkatan: '', fokus: '', tahun_lulus: ''};
+    const clean = {q: '', kategori: '', tahap: '', angkatan: '', fokus: '', tahun_lulus: '', dosen: '', peran_dosen: '', p1: '', p2: '', penguji: ''};
     setF(clean);
     setSortBy('');
     setSortDir('');
@@ -1659,16 +1721,71 @@ export function Monitoring({app, d, ui, role}) {
     <Loader state={state}>
       {data => {
         const allRows = liveRows ?? data.rows ?? [];
+        const taDosenOptions = Array.from(
+          new Set([
+            ...(data.dosen_options || []),
+            ...allRows.flatMap(r => [r.P1, r.P2, ...splitPengujiList(r.penguji)]).filter(Boolean),
+          ])
+        ).sort((a, b) => a.localeCompare(b, 'id'));
+
+        const matchesRoleField = (r, targetText, roleCode) => {
+          const t = normDosenMatch(targetText);
+          if (!t) return true;
+          const uParts = splitPengujiList(r.penguji);
+          const ketua = uParts[0] || '';
+          const anggota = uParts.slice(1);
+          const hit = val => {
+            const v = normDosenMatch(val);
+            return Boolean(v && (v.includes(t) || t.includes(v)));
+          };
+          if (roleCode === 'pembimbing') return hit(r.P1) || hit(r.P2);
+          if (roleCode === 'p1') return hit(r.P1);
+          if (roleCode === 'p2') return hit(r.P2);
+          if (roleCode === 'penguji') return uParts.some(hit);
+          if (roleCode === 'ketua_penguji') return hit(ketua);
+          if (roleCode === 'anggota_penguji') return anggota.some(hit);
+          return hit(r.P1) || hit(r.P2) || uParts.some(hit);
+        };
+
         const filteredRows = allRows.filter(r => {
-          if (f.fokus === 'aktif' && !['Proposal', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)) return false;
+          if (f.fokus === 'aktif' && !['Proposal', 'Sidang Komisi', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)) return false;
           if (f.kategori && r.kategori !== f.kategori) return false;
           if (f.tahap && r.tahap !== f.tahap) return false;
           if (f.angkatan && r.angkatan !== f.angkatan) return false;
           if (f.tahun_lulus && String(r.tahun_lulus || '') !== String(f.tahun_lulus)) return false;
+          if (f.p1 && r.P1 !== f.p1) return false;
+          if (f.p2 && r.P2 !== f.p2) return false;
+          const uParts = splitPengujiList(r.penguji);
+          if (f.penguji && !uParts.includes(f.penguji)) return false;
+          if (f.dosen) {
+            if (!matchesRoleField(r, f.dosen, f.peran_dosen)) return false;
+          } else if (f.peran_dosen) {
+            if (f.peran_dosen === 'pembimbing' && !r.P1 && !r.P2) return false;
+            if (f.peran_dosen === 'p1' && !r.P1) return false;
+            if (f.peran_dosen === 'p2' && !r.P2) return false;
+            if (f.peran_dosen === 'penguji' && !uParts.length) return false;
+            if (f.peran_dosen === 'ketua_penguji' && !uParts[0]) return false;
+            if (f.peran_dosen === 'anggota_penguji' && uParts.length < 2) return false;
+          }
           if (!f.q.trim()) return true;
           const ql = f.q.trim().toLowerCase();
+          // Pencarian HANYA mencocokkan data TA (bukan Dosen PA)
+          const roleFields =
+            f.peran_dosen === 'pembimbing'
+              ? [r.P1, r.P2]
+              : f.peran_dosen === 'p1'
+                ? [r.P1]
+                : f.peran_dosen === 'p2'
+                  ? [r.P2]
+                  : f.peran_dosen === 'penguji'
+                    ? uParts
+                    : f.peran_dosen === 'ketua_penguji'
+                      ? [uParts[0]]
+                      : f.peran_dosen === 'anggota_penguji'
+                        ? uParts.slice(1)
+                        : [r.P1, r.P2, r.penguji];
           return (
-            [r.nama, r.nim, r.hp, r.pa, r.P1, r.P2, r.tahap, r.kategori, r.tahun_lulus].some(v =>
+            [r.nama, r.nim, r.hp, r.judul, ...roleFields, r.tahap, r.kategori, r.tahun_lulus].some(v =>
               String(v ?? '')
                 .toLowerCase()
                 .includes(ql)
@@ -1681,7 +1798,22 @@ export function Monitoring({app, d, ui, role}) {
         const tahunLulusList = Object.keys(lulusPerTahun).sort((a, b) => b.localeCompare(a));
         const pages = Math.max(1, Math.ceil(rows.length / PAGE));
         const p = Math.min(page, pages);
-        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || sortBy);
+        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji || sortBy);
+        const tahapColOptions = unique(allRows, 'tahap').map(x => [x, x, allRows.filter(r => r.tahap === x).length]);
+        const kategoriColOptions = unique(allRows, 'kategori').map(x => [x, x, allRows.filter(r => r.kategori === x).length]);
+        const p1ColOptions = unique(allRows, 'P1')
+          .filter(x => x && x !== '-' && x !== '—')
+          .sort((a, b) => a.localeCompare(b, 'id'))
+          .map(x => [x, x, allRows.filter(r => r.P1 === x).length]);
+        const p2ColOptions = unique(allRows, 'P2')
+          .filter(x => x && x !== '-' && x !== '—')
+          .sort((a, b) => a.localeCompare(b, 'id'))
+          .map(x => [x, x, allRows.filter(r => r.P2 === x).length]);
+        const pengujiColOptions = Array.from(
+          new Set(allRows.flatMap(r => splitPengujiList(r.penguji)))
+        )
+          .sort((a, b) => a.localeCompare(b, 'id'))
+          .map(x => [x, x, allRows.filter(r => splitPengujiList(r.penguji).includes(x)).length]);
         const allSummary = liveSummary ?? data.ringkasan_dosen ?? [];
         const q75Val = liveQ75 ?? data.q75;
         const summaryRows = allSummary.filter(r => sumFilter === 'Semua' || r.Status === sumFilter);
@@ -1707,19 +1839,24 @@ export function Monitoring({app, d, ui, role}) {
           );
         }
 
-        const exportRows = rows.map(r => ({
-          NIM: r.nim,
-          Nama: r.nama,
-          No_HP: r.hp,
-          PA: r.pa,
-          Angkatan: r.angkatan,
-          Tahap: r.tahap,
-          Hari: r.hari,
-          Status_Durasi: r.kategori,
-          Tahun_Lulus: r.tahun_lulus || '',
-          P1: r.P1,
-          P2: r.P2,
-        }));
+        const exportRows = rows.map(r => {
+          const uParts = splitPengujiList(r.penguji);
+          return {
+            NIM: r.nim,
+            Nama: r.nama,
+            No_HP: r.hp,
+            PA: r.pa,
+            Angkatan: r.angkatan,
+            Tahap: r.tahap,
+            Hari: r.hari,
+            Status_Durasi: r.kategori,
+            Tahun_Lulus: r.tahun_lulus || '',
+            P1: r.P1,
+            P2: r.P2,
+            Ketua_Penguji: uParts[0] || '',
+            Anggota_Penguji: uParts.slice(1).join(' / '),
+          };
+        });
 
         const lulusTahunIni = Number(lulusPerTahun[currentYear] || 0);
         const sortColIndexMap = {
@@ -1993,58 +2130,11 @@ export function Monitoring({app, d, ui, role}) {
                       name="mon_q"
                       value={f.q}
                       onChange={e => set('q', e.target.value)}
-                      placeholder="Nama, NIM, nomor HP, atau pembimbing…"
-                      aria-label="Cari mahasiswa"
+                      placeholder="Nama, NIM, HP, judul, pembimbing, atau penguji…"
+                      aria-label="Cari mahasiswa TA"
                     />
                   </div>
                 </label>
-                <StyledSelect
-                  variant="filter"
-                  ariaLabel="Status durasi"
-                  menuTitle="Filter Status Durasi"
-                  value={f.kategori}
-                  options={[
-                    {value: '', label: 'Semua status durasi'},
-                    ...unique(allRows, 'kategori').map(x => ({value: x, label: x})),
-                  ]}
-                  onChange={v => set('kategori', v)}
-                />
-                <StyledSelect
-                  variant="filter"
-                  ariaLabel="Tahap"
-                  menuTitle="Filter Tahap TA"
-                  value={f.tahap}
-                  options={[
-                    {value: '', label: 'Semua tahap'},
-                    ...unique(allRows, 'tahap').map(x => ({value: x, label: x})),
-                  ]}
-                  dotColors={{'Belum Proposal': '#d69213', Proposal: '#2563eb', Skripsi: '#7c3aed', Wisuda: '#12a775'}}
-                  onChange={v => set('tahap', v)}
-                />
-                <StyledSelect
-                  variant="filter"
-                  ariaLabel="Angkatan"
-                  menuTitle="Filter Angkatan"
-                  value={f.angkatan}
-                  options={[
-                    {value: '', label: 'Semua angkatan'},
-                    ...(liveAngkatan ?? data.angkatan).map(a => ({value: a, label: 'Angkatan ' + a})),
-                  ]}
-                  onChange={v => set('angkatan', v)}
-                />
-                {tahunLulusList.length > 0 && (
-                  <StyledSelect
-                    variant="filter"
-                    ariaLabel="Tahun Lulus"
-                    menuTitle="Filter Tahun Lulus"
-                    value={f.tahun_lulus}
-                    options={[
-                      {value: '', label: 'Semua tahun lulus'},
-                      ...tahunLulusList.map(y => ({value: y, label: 'Lulus ' + y + ' (' + num(lulusPerTahun[y]) + ')'})),
-                    ]}
-                    onChange={v => set('tahun_lulus', v)}
-                  />
-                )}
                 {f.fokus === 'aktif' && (
                   <button
                     type="button"
@@ -2053,6 +2143,17 @@ export function Monitoring({app, d, ui, role}) {
                     title="Hapus filter Sedang mengerjakan TA"
                   >
                     <span>Sedang TA</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
+                {f.tahun_lulus && (
+                  <button
+                    type="button"
+                    className="t1-focus-chip"
+                    onClick={() => set('tahun_lulus', '')}
+                    title="Hapus filter tahun lulus"
+                  >
+                    <span>Lulus {f.tahun_lulus}</span>
                     <span aria-hidden="true">×</span>
                   </button>
                 )}
@@ -2076,11 +2177,56 @@ export function Monitoring({app, d, ui, role}) {
                         ? [<ColumnSort label="PA" sortKey="pa" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />]
                         : ['Peran']),
                       <ColumnSort label="Angkatan" sortKey="angkatan" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
-                      <ColumnSort label="Tahap" sortKey="tahap" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnFilter
+                        label="Tahap"
+                        value={f.tahap}
+                        onChange={v => set('tahap', v)}
+                        options={tahapColOptions}
+                        allLabel="Semua tahap"
+                        menuTitle="Filter Tahap TA"
+                      />,
                       <ColumnSort label="Hari" sortKey="hari_n" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
-                      <ColumnSort label="Status Durasi" sortKey="kategori" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
-                      <ColumnSort label="Pembimbing 1" sortKey="P1" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
-                      <ColumnSort label="Pembimbing 2" sortKey="P2" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnFilter
+                        label="Status Durasi"
+                        value={f.kategori}
+                        onChange={v => set('kategori', v)}
+                        options={kategoriColOptions}
+                        allLabel="Semua status durasi"
+                        menuTitle="Filter Status Durasi"
+                      />,
+                      <ColumnFilter
+                        label="Pembimbing 1"
+                        value={f.p1}
+                        onChange={v => set('p1', v)}
+                        options={p1ColOptions}
+                        allLabel="Semua Pembimbing 1"
+                        menuTitle="Filter Pembimbing 1"
+                        searchable
+                        wide
+                        searchPlaceholder="Cari nama Pembimbing 1…"
+                      />,
+                      <ColumnFilter
+                        label="Pembimbing 2"
+                        value={f.p2}
+                        onChange={v => set('p2', v)}
+                        options={p2ColOptions}
+                        allLabel="Semua Pembimbing 2"
+                        menuTitle="Filter Pembimbing 2"
+                        searchable
+                        wide
+                        searchPlaceholder="Cari nama Pembimbing 2…"
+                      />,
+                      <ColumnFilter
+                        label="Penguji"
+                        value={f.penguji}
+                        onChange={v => set('penguji', v)}
+                        options={pengujiColOptions}
+                        allLabel="Semua Penguji"
+                        menuTitle="Filter Dosen Penguji"
+                        searchable
+                        wide
+                        searchPlaceholder="Cari nama dosen penguji…"
+                      />,
                       ...(role === 'admin' ? ['Aksi'] : []),
                     ]}
                 rows={rows.slice((p - 1) * PAGE, p * PAGE).map(r => [
@@ -2115,6 +2261,30 @@ export function Monitoring({app, d, ui, role}) {
                   </div>,
                   dash(r.P1),
                   dash(r.P2),
+                  <PengujiEyeButton
+                    pengujiText={r.penguji}
+                    nama={r.nama}
+                    nim={r.nim}
+                    angkatan={r.angkatan}
+                    judul={r.judul}
+                    emptyText="—"
+                    canReorder={role === 'admin'}
+                    csrf={d?.csrf || ''}
+                    onReordered={out => {
+                      setLiveRows(prev =>
+                        (prev ?? data.rows ?? []).map(row =>
+                          row.nim === out.nim
+                            ? {
+                                ...row,
+                                penguji: out.penguji,
+                                ketua_penguji: out.ketua_penguji,
+                                anggota_penguji: out.anggota_penguji,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                  />,
                   ...(role === 'admin'
                     ? [
                         <div className="t1-icon-actions">

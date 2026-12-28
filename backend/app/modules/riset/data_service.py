@@ -161,8 +161,10 @@ class DataRepository:
                 "deskripsi_tema", "kata_kunci", "periode_roadmap", "sumber_dokumen", "status_data",
             ])
 
-        # 2. TA + Hasil ML
-        ta_raw = safe_read_table(DATA_PATH / "Dataset_TA_Gabungan FIX.csv")
+        # 2. TA + Hasil ML (prioritaskan dataset_tugas_akhir_final.csv)
+        ta_raw = safe_read_table(DATA_PATH / "dataset_tugas_akhir_final.csv")
+        if ta_raw is None or ta_raw.empty:
+            ta_raw = safe_read_table(DATA_PATH / "Dataset_TA_Gabungan FIX.csv")
         hasil_ta_out = safe_read_table(OUTPUT_PATH / "hasil_ta.csv")
         if hasil_ta_out is None:
             hasil_ta_out = safe_read_table(OUTPUT_PATH / "riwayat_ta_hasil_analisis.csv")
@@ -241,6 +243,11 @@ class DataRepository:
                 nip = clean_nip(r.get("nip"))
                 vp = VERIFIED_PROFILES.get(key, {})
                 csv_sinta_id = _clean_str(r.get("sinta_id")) or vp.get("sinta_id")
+                raw_3yr = _clean_str(r.get("sinta_score_3yr"))
+                try:
+                    csv_3yr = int(float(raw_3yr)) if raw_3yr else vp.get("sinta_score_3yr")
+                except Exception:
+                    csv_3yr = vp.get("sinta_score_3yr")
                 csv_scholar_url = _clean_str(r.get("google_scholar_url"))
                 csv_sinta_url = _clean_str(r.get("sinta_url"))
                 dosen_map[key] = {
@@ -260,6 +267,7 @@ class DataRepository:
                     "tahun_menguji_max": None,
                     "jumlah_publikasi": 0,
                     "sinta_id": csv_sinta_id,
+                    "sinta_score_3yr": csv_3yr,
                     "google_scholar_url": build_scholar_search_url(nm, csv_scholar_url),
                     "sinta_url": build_sinta_search_url(nm, csv_sinta_id, csv_sinta_url),
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
@@ -289,6 +297,7 @@ class DataRepository:
                         "tahun_menguji_max": None,
                         "jumlah_publikasi": 0,
                         "sinta_id": vp.get("sinta_id"),
+                        "sinta_score_3yr": vp.get("sinta_score_3yr"),
                         "google_scholar_url": build_scholar_search_url(r["nama_dosen"]),
                         "sinta_url": build_sinta_search_url(r["nama_dosen"]),
                         "catatan_verifikasi": vp.get("catatan_verifikasi"),
@@ -432,6 +441,7 @@ class DataRepository:
                             "tahun_menguji_max": None,
                             "jumlah_publikasi": 0,
                             "sinta_id": vp.get("sinta_id"),
+                            "sinta_score_3yr": vp.get("sinta_score_3yr"),
                             "google_scholar_url": build_scholar_search_url(p_name),
                             "sinta_url": build_sinta_search_url(p_name),
                             "catatan_verifikasi": vp.get("catatan_verifikasi") or (

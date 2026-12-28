@@ -16,9 +16,27 @@ export function T4Banner({ title, sub }) {
   );
 }
 
-export function T4Stat({ label, value, color = 'blue', sub }) {
+export function T4Stat({ label, value, color = 'blue', sub, onClick, active = false }) {
+  const interactiveProps = onClick
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        onClick,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onClick();
+          }
+        },
+        style: {
+          cursor: 'pointer',
+          outline: active ? '2px solid #2864bc' : undefined,
+        },
+        title: 'Klik untuk melihat daftar',
+      }
+    : {};
   return (
-    <div className={`stat card v6-card v7-stat v7-stat-${color}`}>
+    <div className={`stat card v6-card v7-stat v7-stat-${color}`} {...interactiveProps}>
       <div className="v7-stat-copy">
         <b>{label}</b>
         <strong className={`${color}-text`}>{value ?? '—'}</strong>

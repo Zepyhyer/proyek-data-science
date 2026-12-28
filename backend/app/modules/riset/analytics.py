@@ -1,4 +1,5 @@
 import difflib
+import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -34,7 +35,7 @@ def infer_bidang_from_texts(texts: List[str]) -> Tuple[str, str]:
     if not blob.strip():
         return "Belum Terklasifikasi (Publikasi Belum Terdata)", "LAIN"
     rules = [
-        ("KCV", "Kecerdasan Komputasional & Visi Komputer", [
+        ("KCV", "Komputasi Cerdas dan Visualisasi", [
             "citra", "cnn", "yolo", "vision", "klasifikasi", "nlp", "sentimen",
             "machine learning", "deep learning", "stunting", "biometrik", "svm",
             "random forest", "decision tree", "fuzzy", "neural",
@@ -158,13 +159,22 @@ def build_derived_analytics(repo) -> None:
                         pass
 
         mentor_cnt = Counter()
+        ta_texts_by_key = defaultdict(list)
         known_keys = list(repo.dosen_df["nama_key"].tolist())
         if not repo.ta_df.empty:
             for _, r in repo.ta_df.iterrows():
+                j_ta = str(r.get("judul_asli") or "")
                 for p in [r.get("pembimbing_1"), r.get("pembimbing_2")]:
                     if p:
                         rk = resolve_fuzzy_key(normalize_lecturer_key(p), known_keys)
                         mentor_cnt[rk] += 1
+                        if j_ta:
+                            ta_texts_by_key[rk].append(j_ta)
+                for p in [r.get("penguji_1"), r.get("penguji_2"), r.get("penguji_3")]:
+                    if p:
+                        rk = resolve_fuzzy_key(normalize_lecturer_key(p), known_keys)
+                        if j_ta:
+                            ta_texts_by_key[rk].append(j_ta)
 
         for i in range(len(repo.dosen_df)):
             k = repo.dosen_df.at[i, "nama_key"]
@@ -178,7 +188,10 @@ def build_derived_analytics(repo) -> None:
                 repo.dosen_df.at[i, "tahun_menguji_min"] = int(min(yrs))
                 repo.dosen_df.at[i, "tahun_menguji_max"] = int(max(yrs))
             if not repo.dosen_df.at[i, "bidang_keilmuan"]:
-                bid, kk = infer_bidang_from_texts(pub_texts_by_key[k] + teach_texts_by_key[k])
+                src_texts = pub_texts_by_key[k] + teach_texts_by_key[k]
+                if not src_texts:
+                    src_texts = ta_texts_by_key[k]
+                bid, kk = infer_bidang_from_texts(src_texts)
                 repo.dosen_df.at[i, "bidang_keilmuan"] = bid
                 if not repo.dosen_df.at[i, "kode_kk"] or repo.dosen_df.at[i, "kode_kk"] == "EXT":
                     repo.dosen_df.at[i, "kode_kk"] = kk if repo.dosen_df.at[i, "is_internal"] else "EXT"
@@ -328,8 +341,46 @@ def compute_dashboard_summary(repo, kk: str = "ALL") -> Dict[str, Any]:
             })
         topik_naik = max(1, len(topics) // 3)
 
+    # Urutkan klaster topik secara numerik dari T1, T2, ..., T14
+    def _kode_sort_key(item: Dict[str, Any]):
+        m = re.search(r"(\d+)", str(item.get("kode_topik") or ""))
+        return (0, int(m.group(1))) if m else (1, str(item.get("kode_topik") or ""))
+    topics.sort(key=_kode_sort_key)
+
     peluang_list = repo.peluang_df.to_dict(orient="records") if not repo.peluang_df.empty else []
-    n_peluang_kosong = sum(1 for p in peluang_list if p.get("jumlah_ta", 0) == 0)
+    peluang_kosong_list = [
+        {
+            "id_tema": p.get("id_tema"),
+            "kode_kk": p.get("kode_kk"),
+            "tema_prioritas": p.get("tema_prioritas"),
+            "jumlah_publikasi": int(p.get("jumlah_publikasi") or 0),
+            "status_peluang": p.get("status_peluang"),
+        }
+        for p in peluang_list
+        if p.get("jumlah_ta", 0) == 0
+    ]
+    n_peluang_kosong = len(peluang_kosong_list)
+
+    ta_belum_lulus_list = []
+    if not ta_sub.empty:
+        for _, r in ta_sub.iterrows():
+            st_raw = clean_str(r.get("status_ta")) or ""
+            st_low = st_raw.lower()
+            if st_low and st_low not in {"selesai", "wisuda", "wisuda/ta", "lulus", "ditolak"}:
+                ta_belum_lulus_list.append({
+                    "id_ta": r.get("id_ta"),
+                    "nim": clean_str(r.get("nim")),
+                    "nama_mahasiswa": clean_str(r.get("nama_mahasiswa")),
+                    "judul": r.get("judul_asli"),
+                    "status_ta": st_raw,
+                    "pembimbing": clean_str(r.get("pembimbing_raw")),
+                    "tahun_angkatan": int(r["tahun_angkatan"]) if pd.notna(r.get("tahun_angkatan")) else None,
+                })
+
+    topik_jenuh_list = [
+        t for t in topics
+        if any(w in str(t.get("status_tren") or "").lower() for w in ["jenuh", "turun"])
+    ]
 
     total_dosen_terdata = int(repo.dosen_df["nip"].notna().sum()) if not repo.dosen_df.empty else 0
     total_penguji = int(repo.dosen_df["is_penguji"].sum()) if not repo.dosen_df.empty else 0
@@ -374,6 +425,7 @@ def compute_dashboard_summary(repo, kk: str = "ALL") -> Dict[str, Any]:
     return {
         "kpi": {
             "total_ta": len(ta_sub),
+            "ta_belum_lulus": len(ta_belum_lulus_list),
             "topik_naik": topik_naik,
             "topik_jenuh": topik_jenuh,
             "peluang_riset": n_peluang_kosong,
@@ -397,6 +449,9 @@ def compute_dashboard_summary(repo, kk: str = "ALL") -> Dict[str, Any]:
         "trend_series": trend_series,
         "angkatan_series": angkatan_series,
         "topics": topics,
+        "ta_belum_lulus_list": ta_belum_lulus_list,
+        "topik_jenuh_list": topik_jenuh_list,
+        "peluang_list": peluang_kosong_list,
         "scatter_points": scatter_points[:400],
         "evaluasi_model": repo.evaluasi_df.to_dict(orient="records") if not repo.evaluasi_df.empty else [],
     }
@@ -486,6 +541,11 @@ def query_lecturers(repo, search: str = "", filter_mode: str = "all") -> Dict[st
         y_max = int(r["tahun_menguji_max"]) if pd.notna(r.get("tahun_menguji_max")) else None
         rentang = f"{y_min}-{y_max}" if (y_min and y_max and y_min != y_max) else (str(y_min) if y_min else "Belum tercatat")
         s_id = clean_str(r.get("sinta_id"))
+        raw_3yr = r.get("sinta_score_3yr")
+        try:
+            s_3yr = int(float(raw_3yr)) if raw_3yr is not None and pd.notna(raw_3yr) and str(raw_3yr).strip() else None
+        except Exception:
+            s_3yr = None
         scholar_u = sanitize_profile_url(r.get("google_scholar_url"), "scholar") or build_scholar_search_url(r["nama_dosen"])
         sinta_u = sanitize_profile_url(r.get("sinta_url"), "sinta") or build_sinta_search_url(r["nama_dosen"], s_id)
         items.append({
@@ -504,6 +564,7 @@ def query_lecturers(repo, search: str = "", filter_mode: str = "all") -> Dict[st
             "rentang_tahun_menguji": rentang,
             "jumlah_publikasi": int(r.get("jumlah_publikasi") or 0),
             "sinta_id": s_id,
+            "sinta_score_3yr": s_3yr,
             "google_scholar_url": scholar_u,
             "sinta_url": sinta_u,
             "catatan_verifikasi": clean_str(r.get("catatan_verifikasi")),

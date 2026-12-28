@@ -196,13 +196,33 @@ class Engine:
                 Irisan=", ".join(sorted(tokens & self.overlap[i])[:6]),
             ))
         if role == "Penguji":
+            max_score = max((float(r["Skor"]) for r in rows), default=0.0) or 1.0
+            max_used = max((int(r["Terpakai"]) for r in rows), default=0)
+            load_denom = float(max(cap_default, max_used, 8))
+
+            def _ketua_composite(r):
+                s_norm = float(r["Skor"]) / max_score if max_score > 0 else 0.0
+                l_fac = max(0.0, 1.0 - (int(r["Terpakai"]) / load_denom))
+                return round(0.60 * s_norm + 0.40 * l_fac, 6)
+
+            for r in rows:
+                r["Skor_Ketua"] = _ketua_composite(r)
+
             rows.sort(key=lambda r: (
                 r["Penuh"],
                 r["KBK"] != predicted,
                 (not r["Homebase_TI"]) if prioritize_homebase else False,
+                -r["Skor_Ketua"],
+                r["Terpakai"],
                 -r["Skor"],
                 r["key"],
             ))
+            top_rows = rows[:top_k]
+            for idx, r in enumerate(top_rows):
+                r["Peran_Penguji"] = "Ketua Penguji" if idx == 0 else "Anggota Penguji"
+            return dict(predicted=predicted, group=group, role=role, capacity=cap_default,
+                        rows=top_rows, available=len(rows),
+                        weak=not any(max(col)>0 for col in features[:3]))
         else:
             rows.sort(key=lambda r: (
                 r["Penuh"],

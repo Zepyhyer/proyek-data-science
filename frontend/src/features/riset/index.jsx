@@ -4,10 +4,10 @@ import { T4ArsipPage, T4DosenPage } from './RisetDirektoriView.jsx';
 
 export const TOPIC4_PAGES = ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta'];
 
-export function Topic4Pages({ d }) {
+export function Topic4Pages({ d, app }) {
   const role = d.u?.role || '';
   const page =
-    d.page === 'tren-topik' ? <T4TrenPage /> :
+    d.page === 'tren-topik' ? <T4TrenPage app={app} /> :
     d.page === 'cek-kemiripan' ? (
       <T4KemiripanPage
         initialTitle={d.query?.judul || ''}
@@ -15,6 +15,7 @@ export function Topic4Pages({ d }) {
         role={role}
         user={d.u}
         displayName={d.display_name}
+        studentNim={d.s?.NIM || d.u?.ref || d.u?.login || ''}
       />
     ) :
     d.page === 'keselarasan-roadmap' ? <T4RoadmapPage role={role}/> :

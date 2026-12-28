@@ -71,20 +71,116 @@ function RecBox({rec,recs,fmt}){
  return <div style={{marginTop:12,display:'grid',gap:8}}><div><b>Saran Kompetisi / Lomba:</b><div className="v71-chip-list">{(rec.lomba||[]).map(x=><span className="v71-chip" key={x}>{x}</span>)}</div></div><div><b>Saran UKM &amp; Komunitas:</b><div className="v71-chip-list">{(rec.ukm||[]).map(x=><span className="v71-chip" key={x}>{x}</span>)}</div></div><div><b>Saran Organisasi &amp; Divisi HMJ:</b><div className="v71-chip-list">{(rec.hmj||[]).map(x=><span className="v71-chip" key={x}>{x}</span>)}</div></div></div>;
 }
 
+export class SearchSuggest extends React.Component{
+ constructor(props){super(props);this.state={open:false,activeIdx:-1};this.wrapRef=React.createRef();}
+ componentDidMount(){document.addEventListener('mousedown',this.onDocDown);}
+ componentWillUnmount(){document.removeEventListener('mousedown',this.onDocDown);}
+ onDocDown=e=>{if(this.wrapRef.current&&!this.wrapRef.current.contains(e.target))this.setState({open:false,activeIdx:-1});}
+ getFlat=()=>{const gs=this.props.groups||[];const out=[];for(const g of gs){for(const it of (g.items||[]))out.push(it);}return out;}
+ pick=item=>{this.setState({open:false,activeIdx:-1});this.props.onSelectItem?.(item);}
+ onKeyDown=e=>{
+  const flat=this.getFlat();
+  if(e.key==='Escape'){if(this.state.open){e.preventDefault();this.setState({open:false,activeIdx:-1});}return;}
+  if(!flat.length)return;
+  if(e.key==='ArrowDown'){e.preventDefault();this.setState(st=>({open:true,activeIdx:(st.activeIdx+1)%flat.length}));}
+  else if(e.key==='ArrowUp'){e.preventDefault();this.setState(st=>({open:true,activeIdx:st.activeIdx<=0?flat.length-1:st.activeIdx-1}));}
+  else if(e.key==='Enter'&&this.state.open&&this.state.activeIdx>=0&&flat[this.state.activeIdx]){e.preventDefault();this.pick(flat[this.state.activeIdx]);}
+ }
+ render(){
+  const {id,name,value='',onChange,placeholder='Ketik untuk mencari...',groups=[],required,maxLength,onClear,Icon}=this.props;
+  const flat=this.getFlat();
+  const show=this.state.open&&String(value).trim().length>0&&flat.length>0;
+  let cursor=-1;
+  return <div className="v71-search-box" ref={this.wrapRef}>
+   <div className="v71-search-input">
+    {Icon&&<Icon name="search"/>}
+    <input id={id} name={name} value={value} required={required} maxLength={maxLength} autoComplete="off" placeholder={placeholder} aria-autocomplete="list" aria-expanded={show} onFocus={()=>this.setState({open:true})} onChange={e=>{onChange(e.target.value);this.setState({open:true,activeIdx:-1});}} onKeyDown={this.onKeyDown}/>
+    {Boolean(value)&&<button type="button" className="v71-search-clear" aria-label="Bersihkan" onMouseDown={e=>{e.preventDefault();onChange('');this.setState({open:false,activeIdx:-1});onClear?.();}}>✕</button>}
+   </div>
+   {show&&<div className="v71-search-menu" role="listbox">
+    {groups.filter(g=>g.items?.length>0).map(g=><div key={g.title} className="v71-suggest-group">
+     <div className="v71-suggest-title">{g.title}</div>
+     {g.items.map(it=>{cursor+=1;const idx=cursor;return <button key={it.key} type="button" role="option" aria-selected={idx===this.state.activeIdx} className={'v71-suggest-item'+(idx===this.state.activeIdx?' active':'')} onMouseDown={e=>{e.preventDefault();this.pick(it);}}>
+      <div className="v71-suggest-main"><b>{it.label}</b>{it.sub&&<small>{it.sub}</small>}</div>
+      {it.badge&&<span className={'pill '+(it.badgeTone||'neutral')} style={{fontSize:10.5}}>{it.badge}</span>}
+     </button>;})}
+    </div>)}
+   </div>}
+  </div>;
+ }
+}
+
 export class Topic3KajurMinat extends React.Component{
- constructor(props){super(props);this.state={detail:null,editing:null,creating:false};}
+ constructor(props){
+  super(props);
+  this.state={detail:null,editing:null,creating:false,qInput:props.d?.query?.q||'',selected:[],selectAllFiltered:false,formNim:'',formNama:'',formAngkatan:2027};
+ }
  onKey=e=>{if(e.key==='Escape'&&(this.state.detail||this.state.creating||this.state.editing))this.closeModals();}
  componentDidMount(){window.addEventListener('keydown',this.onKey);}
  componentWillUnmount(){window.removeEventListener('keydown',this.onKey);}
  closeModals=()=>{this.props.app?.setState?.({error:'',actionError:''});this.setState({detail:null,creating:false,editing:null});}
  openForm=st=>{this.props.app?.setState?.({error:'',actionError:''});this.setState(st);}
- componentDidUpdate(prev){if(prev.d!==this.props.d&&(this.state.editing||this.state.creating))this.setState({editing:null,creating:false});}
+ componentDidUpdate(prev){
+  if(prev.d!==this.props.d){
+   const nextQ=this.props.d?.query?.q||'';
+   this.setState({editing:null,creating:false,selected:[],selectAllFiltered:false,qInput:nextQ});
+  }
+ }
+ buildSuggestGroups=()=>{
+  const qRaw=String(this.state.qInput||'').trim().toLowerCase();
+  if(!qRaw)return [];
+  const t3=this.props.d?.topic3||{};
+  const stuPool=t3.suggest_students||t3.records||[];
+  const mhs=stuPool.filter(s=>`${s.nim} ${s.nama} ${s.minat||''}`.toLowerCase().includes(qRaw)).slice(0,4).map(s=>({
+   key:'mhs-'+s.nim,kind:'student',nim:s.nim,label:s.nama,
+   sub:`${s.nim} · Angkatan ${s.angkatan}`+(s.minat?` · ${s.minat}`:''),
+   badge:s.has_minat?'Sudah Isi':'Belum',badgeTone:s.has_minat?'success':'pending',
+  }));
+  const tags=(t3.popular_interests||[]).filter(t=>`${t.term} ${t.label}`.toLowerCase().includes(qRaw)).slice(0,3).map(t=>({
+   key:'tag-'+t.term,kind:'tag',term:t.term,label:`#${t.label}`,sub:`${t.count} mahasiswa cocok`,badge:'Kata Kunci',badgeTone:'neutral',
+  }));
+  const recs=(t3.popular_recs||[]).filter(r=>`${r.name} ${r.kind}`.toLowerCase().includes(qRaw)).slice(0,3).map(r=>({
+   key:'rec-'+r.name,kind:'rec',recName:r.name,label:r.name,sub:`${r.kind} · ${r.count} mahasiswa`,badge:r.kind,badgeTone:'pending',
+  }));
+  return [{title:'Mahasiswa',items:mhs},{title:'Kata Kunci Minat',items:tags},{title:'Rekomendasi Lomba & UKM',items:recs}];
+ }
+ buildModalStudentGroups=()=>{
+  const qRaw=String(this.state.formNim||'').trim().toLowerCase();
+  if(!qRaw||this.state.editing)return [];
+  const t3=this.props.d?.topic3||{};
+  const stuPool=t3.suggest_students||t3.records||[];
+  const mhs=stuPool.filter(s=>`${s.nim} ${s.nama}`.toLowerCase().includes(qRaw)).slice(0,5).map(s=>({
+   key:'pick-'+s.nim,nim:s.nim,nama:s.nama,angkatan:s.angkatan,
+   label:s.nama,sub:`${s.nim} · Angkatan ${s.angkatan}`,badge:s.has_minat?'Sudah Ada':'Belum Isi',badgeTone:s.has_minat?'pending':'neutral',
+  }));
+  return mhs.length?[{title:'Pilih Mahasiswa Terdaftar',items:mhs}]:[];
+ }
  render(){
   const {app,d,ui}=this.props;const {Card,Stat,Table,Select,Form,Paging,Icon,fmt,url}=ui;
-  const t3=d.topic3||{popular_interests:[],popular_recs:[],categories:[],sources:[],table_rows:[],invites:[],talents:[],years:[]};
+  const t3=d.topic3||{popular_interests:[],popular_recs:[],categories:[],sources:[],table_rows:[],records:[],invites:[],talents:[],years:[]};
   const q=d.query||{};const popTerms=t3.popular_interests||[];const popRecs=t3.popular_recs||[];
   const maxPop=Math.max(1,...popTerms.map(x=>x.count));const maxRec=Math.max(1,...popRecs.map(x=>x.count));
   const sel=this.state.detail;const ed=this.state.editing;const hasFilter=Boolean(q.q||q.tag||q.rec||q.status||q.year||q.kategori||q.sumber);
+  const pageEligible=(t3.table_rows||[]).filter(r=>Boolean(r.minat||r.keyword_minat)).map(r=>r.nim);
+  const allEligible=(t3.records||[]).filter(r=>Boolean(r.minat||r.keyword_minat)).map(r=>r.nim);
+  const selSet=new Set(this.state.selected);
+  const allPageChecked=pageEligible.length>0&&pageEligible.every(nim=>this.state.selectAllFiltered||selSet.has(nim));
+  const targetNims=this.state.selectAllFiltered?allEligible:this.state.selected;
+  const togglePage=()=>{
+   if(allPageChecked){this.setState({selected:[],selectAllFiltered:false});return;}
+   const merged=[...new Set([...this.state.selected,...pageEligible])];
+   this.setState({selected:merged,selectAllFiltered:false});
+  };
+  const toggleOne=nim=>{
+   if(this.state.selectAllFiltered){this.setState({selected:allEligible.filter(x=>x!==nim),selectAllFiltered:false});return;}
+   this.setState(st=>({selected:st.selected.includes(nim)?st.selected.filter(x=>x!==nim):[...st.selected,nim]}));
+  };
+  const confirmBulk=()=>{
+   if(!targetNims.length)return;
+   const goDel=()=>{const fd=new FormData();fd.append('csrf',d.csrf);fd.append('nims',targetNims.join(','));this.setState({selected:[],selectAllFiltered:false});app.submit('/minat/admin/bulk-delete',fd);};
+   const msg=`Hapus ${targetNims.length} data minat mahasiswa yang dipilih? Data profil akademik utama mahasiswa tetap aman.`;
+   if(app?.askConfirm)app.askConfirm(msg,goDel);else if(window.confirm(msg))goDel();
+  };
   return <>
    <div className="stats">
     <Stat name="Total Mahasiswa" v={t3.total_mhs} icon="users"/>
@@ -101,10 +197,17 @@ export class Topic3KajurMinat extends React.Component{
      </Form>
     </Card>
    </div>
-   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={<div className="inline-form">{hasFilter&&<a className="btn soft small" href="/minat-bakat">Reset Filter</a>}<button type="button" className="btn primary small" onClick={()=>this.openForm({creating:true,editing:null})}>+ Tambah Data</button></div>}>
+   <Card title={'Daftar Minat Mahasiswa ('+(t3.records?.length??0)+' dari '+t3.total_mhs+')'} sub={hasFilter?'Menampilkan data sesuai filter.':undefined} action={<div className="inline-form">{hasFilter&&<a className="btn soft small" href="/minat-bakat">Reset Filter</a>}<button type="button" className="btn primary small" onClick={()=>this.openForm({creating:true,editing:null,formNim:'',formNama:'',formAngkatan:2027})}>+ Tambah Data</button></div>}>
     <Form app={app} d={d} action="/minat-bakat" method="get" cls="v8-filter-toolbar">
      <div className="v71-filters" style={{margin:0}}>
-      <label className="v71-search-field"><span>Cari nama, NIM, atau minat</span><div className="v71-search-input"><Icon name="search"/><input name="q" defaultValue={q.q||''} placeholder="Cari nama, NIM, atau minat..."/></div></label>
+      <div className="v71-search-field">
+       <label htmlFor="minat-search-q">Cari nama, NIM, atau minat</label>
+       <SearchSuggest id="minat-search-q" name="q" value={this.state.qInput} onChange={v=>this.setState({qInput:v})} onClear={()=>{if(q.q)app.go(url('/minat-bakat',{...q,q:'',p:1}));}} placeholder="Ketik nama, NIM, atau minat..." groups={this.buildSuggestGroups()} Icon={Icon} onSelectItem={it=>{
+        if(it.kind==='student')app.go(url('/minat-bakat',{...q,q:it.nim,status:'',p:1}));
+        else if(it.kind==='tag')app.go(url('/minat-bakat',{...q,q:'',tag:it.term,p:1}));
+        else if(it.kind==='rec')app.go(url('/minat-bakat',{...q,q:'',rec:it.recName,status:'',p:1}));
+       }}/>
+      </div>
       <label className="v71-filter-field"><span>Status pengisian</span><Select name="status" options={[['sudah','Sudah Mengisi'],['belum','Belum Mengisi']]} value={q.status} all="Semua status" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value==='belum'){if(fm.rec)fm.rec.value='';if(fm.sumber)fm.sumber.value=''}fm.requestSubmit()}}/></label>
       <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={t3.years||[]} value={q.year} all="Semua angkatan" onChange={e=>e.currentTarget.form?.requestSubmit()}/></label>
       <label className="v71-filter-field"><span>Rekomendasi</span><Select name="rec" options={t3.categories||[]} value={q.rec||q.kategori} all="Semua rekomendasi" onChange={e=>{const fm=e.currentTarget.form;if(!fm)return;if(e.target.value&&fm.status?.value==='belum')fm.status.value='';fm.requestSubmit()}}/></label>
@@ -118,18 +221,30 @@ export class Topic3KajurMinat extends React.Component{
       {popTerms.slice(0,8).map(item=><a key={item.term} className={'v71-chip-btn '+(q.tag===item.term?'active':'')} href={url('/minat-bakat',{...q,tag:q.tag===item.term?'':item.term,p:1})}>#{item.label} ({item.count})</a>)}
      </div>
     </Form>
-    <Table cls="v71-table-spacious" head={['Mahasiswa','Minat & Kata Kunci','Rekomendasi & Skor','Prestasi SMA','Aksi']} rows={(t3.table_rows||[]).map(r=>[
+    {targetNims.length>0&&<div className="v71-bulk-bar" role="region" aria-label="Aksi data minat terpilih">
+     <div className="v71-bulk-info">
+      <b>{targetNims.length} data minat terpilih</b>
+      {!this.state.selectAllFiltered&&allPageChecked&&allEligible.length>pageEligible.length&&<button type="button" className="btn soft small" onClick={()=>this.setState({selectAllFiltered:true})}>Pilih semua {allEligible.length} data sesuai filter</button>}
+      {this.state.selectAllFiltered&&<small>Semua data terisi yang cocok dengan filter aktif telah dipilih.</small>}
+     </div>
+     <div className="v71-bulk-actions">
+      <button type="button" className="btn v71-btn-danger small" onClick={confirmBulk}>Hapus Terpilih ({targetNims.length})</button>
+      <button type="button" className="btn soft small" onClick={()=>this.setState({selected:[],selectAllFiltered:false})}>Batal</button>
+     </div>
+    </div>}
+    <Table cls="v71-table-spacious" head={[<div className="v71-check-cell"><input type="checkbox" aria-label="Pilih semua di halaman ini" disabled={!pageEligible.length} checked={allPageChecked} onChange={togglePage}/></div>,'Mahasiswa','Minat & Kata Kunci','Rekomendasi & Skor','Prestasi SMA','Aksi']} rows={(t3.table_rows||[]).map(r=>{const hasData=Boolean(r.minat||r.keyword_minat);const checked=hasData&&(this.state.selectAllFiltered||selSet.has(r.nim));return [
+     <div className="v71-check-cell"><input type="checkbox" aria-label={'Pilih '+r.nama} disabled={!hasData} title={hasData?'Pilih untuk hapus massal':'Belum mengisi minat'} checked={checked} onChange={()=>toggleOne(r.nim)}/></div>,
      <div className="person"><span className="avatar">{String(r.nama||'?')[0]}</span><div style={{minWidth:0}}><b>{r.nama}</b><small style={{whiteSpace:'nowrap'}}>{r.nim} · {r.angkatan}</small><small>{r.sumber_input}</small>{r.wa_url&&<a className="v71-wa-btn" href={r.wa_url} target="_blank" rel="noreferrer">WA: {r.no_hp}</a>}</div></div>,
      <div style={{maxWidth:290}}><span>{r.minat||r.keyword_minat||'—'}</span>{r.top_keywords?.length>0&&<div className="v71-chip-list">{r.top_keywords.slice(0,4).map(t=><span key={t} className="v71-chip">#{t}</span>)}</div>}</div>,
-     r.recommendations?.length?<div style={{maxWidth:260,display:'grid',gap:4}}>{r.recommendations.slice(0,2).map((x,idx)=><div key={x.name+idx}><span className={'pill '+(idx===0?'success':'pending')} style={{fontSize:11}}>{fmt(x.score,0)}% · {x.kind}</span><small style={{marginTop:2}}>{x.name}</small></div>)}</div>:(r.minat||r.keyword_minat?<span className="pill neutral">Kata kunci belum spesifik</span>:<span className="pill pending">Belum Mengisi</span>),
+     r.recommendations?.length?<div style={{maxWidth:260,display:'grid',gap:4}}>{r.recommendations.slice(0,2).map((x,idx)=><div key={x.name+idx}><span className={'pill '+(idx===0?'success':'pending')} style={{fontSize:11}}>{fmt(x.score,0)}% · {x.kind}</span><small style={{marginTop:2}}>{x.name}</small></div>)}</div>:(hasData?<span className="pill neutral">Kata kunci belum spesifik</span>:<span className="pill pending">Belum Mengisi</span>),
      <div style={{maxWidth:170}}><span>{r.prestasi_sma||'—'}</span></div>,
-     <div className="v71-aksi-col">
+     <div className="v71-aksi-grid">
       <button type="button" className="btn primary small" onClick={()=>this.openForm({detail:r})}>Detail</button>
-      <button type="button" className="btn soft small" onClick={()=>this.openForm({editing:r,creating:false})}>Edit</button>
-      {Boolean(r.minat||r.keyword_minat)&&<Form app={app} d={d} action="/minat/admin/delete" confirm={'Hapus data minat untuk '+r.nama+' ('+r.nim+')?'} style={{margin:0}}><input type="hidden" name="nim" value={r.nim}/><button className="btn soft small">Hapus</button></Form>}
+      <button type="button" className="btn soft small" onClick={()=>this.openForm({editing:r,creating:false,formNim:r.nim,formNama:r.nama,formAngkatan:r.angkatan})}>Edit</button>
       <a className="btn soft small" href={'/detail/'+r.nim}>Akademik</a>
+      {hasData?<Form app={app} d={d} action="/minat/admin/delete" confirm={'Hapus data minat untuk '+r.nama+' ('+r.nim+')?'} style={{margin:0}}><input type="hidden" name="nim" value={r.nim}/><button className="btn v71-btn-danger-soft small">Hapus</button></Form>:<span/>}
      </div>
-    ])}/>
+    ];})}/>
     <Paging d={{...d,pg:t3.pg,pages:t3.pages}}/>
    </Card>
    <div className="two-col wide">
@@ -162,9 +277,12 @@ export class Topic3KajurMinat extends React.Component{
       <input type="hidden" name="mode" value={ed?'edit':'create'}/>
       {ed&&<input type="hidden" name="orig_nim" value={ed.nim}/>}
       <div className="v71-form-grid">
-       <label>NIM<input name="nim" required maxLength={32} defaultValue={ed?.nim||''} placeholder="Contoh: E1E127001"/></label>
-       <label>Nama Mahasiswa<input name="nama_mahasiswa" required maxLength={160} defaultValue={ed?.nama||''} placeholder="Nama lengkap mahasiswa"/></label>
-       <label>Angkatan<input name="angkatan" type="number" min={2018} max={2035} required defaultValue={ed?.angkatan||2027}/></label>
+       <div className="v71-search-field">
+        <label htmlFor="minat-modal-nim">NIM{!ed&&' (ketik NIM/nama untuk isi otomatis)'}</label>
+        <SearchSuggest id="minat-modal-nim" name="nim" required maxLength={32} value={this.state.formNim} onChange={v=>this.setState({formNim:v})} placeholder="Contoh: E1E127001" groups={this.buildModalStudentGroups()} onSelectItem={it=>this.setState({formNim:it.nim,formNama:it.nama,formAngkatan:it.angkatan})}/>
+       </div>
+       <label>Nama Mahasiswa<input name="nama_mahasiswa" required maxLength={160} value={this.state.formNama} onChange={e=>this.setState({formNama:e.target.value})} placeholder="Nama lengkap mahasiswa"/></label>
+       <label>Angkatan<input name="angkatan" type="number" min={2018} max={2035} required value={this.state.formAngkatan} onChange={e=>this.setState({formAngkatan:e.target.value})}/></label>
        <label>No. HP / WhatsApp (opsional)<input name="no_hp" maxLength={30} defaultValue={ed?.no_hp||''} placeholder="08xxxxxxxxxx"/></label>
       </div>
       <label>Minat, Bakat &amp; Hobi<textarea name="minat" required rows="3" maxLength={3000} defaultValue={ed?.minat||ed?.keyword_minat||''} placeholder="Tuliskan minat, bidang keahlian, hobi, atau organisasi..."/></label>
@@ -292,10 +410,12 @@ export class MabaFormPage extends React.Component{
      <input type="hidden" name="csrf" value={d.csrf}/>
      <input type="hidden" name="token" value={inv.token}/>
      <div className="v71-form-grid">
+      <div className="v71-form-sec span-2">1. Identitas Mahasiswa</div>
       <label>NIM / No. Registrasi<input name="nim" required maxLength={32} placeholder="Contoh: E1E127001"/></label>
       <label>Nama Lengkap<input name="nama_lengkap" required maxLength={160} placeholder="Sesuai data pendaftaran"/></label>
       <label>Angkatan<input name="angkatan" type="number" min={2018} max={2035} defaultValue={defCohort} required/></label>
       <label>No. HP / WhatsApp<input name="no_hp" maxLength={30} placeholder="08xxxxxxxxxx"/></label>
+      <div className="v71-form-sec span-2">2. Detail Kegiatan &amp; Capaian</div>
       <label>Jenjang Prestasi<select name="jenjang_prestasi" value={this.state.jenjang} onChange={e=>this.setState({jenjang:e.target.value})}><option value="Saat Kuliah">Saat Kuliah</option><option value="Saat SMA">Saat SMA</option></select></label>
       <label>Semester saat kejadian{isSma?<input type="number" name="semester" value="0" readOnly/>:<input name="semester" type="number" min="1" max="20" defaultValue="1" required/>}</label>
       <label>Jenis Prestasi<Select name="jenis_prestasi" options={['Akademik','Non Akademik']} value="Akademik"/></label>
@@ -305,6 +425,7 @@ export class MabaFormPage extends React.Component{
       <label>Waktu Kegiatan<input type="date" name="waktu_kegiatan" required/></label>
       <label>Capaian Prestasi<Select name="prestasi_diraih" options={['Juara 1','Juara 2','Juara 3','Juara Harapan','Juara Favorit','Finalis']} value="Juara 1"/></label>
       <label>Nama Pembimbing<input name="nama_pembimbing" required placeholder="Nama dosen/guru pembimbing"/></label>
+      <div className="v71-form-sec span-2">3. Berkas Bukti (Opsional / Tautan)</div>
       <label>Surat Tugas Pembimbing (PDF/Gambar)<input type="file" name="file_surat_tugas" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
       <label>Sertifikat / Piagam (PDF/Gambar)<input type="file" name="file_sertifikat" accept=".pdf,.jpg,.jpeg,.png,.webp"/></label>
       <label>Tautan Bukti Publikasi (URL)<input type="url" name="link_bukti_keikutsertaan" placeholder="https://..."/></label>

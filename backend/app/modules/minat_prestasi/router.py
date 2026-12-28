@@ -532,6 +532,33 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         flash(req, f"Data minat untuk {nim} telah dihapus.")
         return redirect("/minat-bakat")
 
+    @router.post("/minat/admin/bulk-delete")
+    async def minat_admin_bulk_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        raw_nims = str(f.get("nims", ""))
+        nims = []
+        seen = set()
+        for tok in raw_nims.split(","):
+            n = re.sub(r"\s+", "", tok.strip().upper())
+            if n and re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", n) and n not in seen:
+                seen.add(n)
+                nims.append(n)
+        if not nims:
+            raise HTTPException(400, "Pilih minimal satu data minat yang akan dihapus.")
+        deleted = 0
+        with connect() as c:
+            ensure_topic_tables(c)
+            for i in range(0, len(nims), 200):
+                chunk = nims[i : i + 200]
+                placeholders = ",".join("?" for _ in chunk)
+                cur = c.execute(f"DELETE FROM topic3_minat WHERE upper(nim) IN ({placeholders})", chunk)
+                deleted += cur.rowcount or 0
+        flash(req, f"{deleted} data minat mahasiswa berhasil dihapus.")
+        return redirect("/minat-bakat")
+
     @router.post("/minat/invite")
     async def minat_invite(req: Request):
         u = user(req)
@@ -1005,6 +1032,38 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             c.execute("DELETE FROM integrated_reports WHERE id=?", (pid,))
             c.execute("DELETE FROM topic3_prestasi WHERE id=?", (pid,))
         flash(req, f"Data prestasi #{pid} telah dihapus.")
+        return redirect("/prestasi-detail")
+
+    @router.post("/prestasi-bukti/admin-bulk-delete")
+    async def prestasi_admin_bulk_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        raw_ids = str(f.get("ids", ""))
+        pids: list[int] = []
+        seen: set[int] = set()
+        for tok in raw_ids.split(","):
+            tok = tok.strip()
+            if tok.isdigit():
+                val = int(tok)
+                if val > 0 and val not in seen:
+                    seen.add(val)
+                    pids.append(val)
+        if not pids:
+            raise HTTPException(400, "Pilih minimal satu data prestasi yang akan dihapus.")
+        deleted = 0
+        with connect() as c:
+            ensure_topic_tables(c)
+            for pid in pids:
+                row = c.execute("SELECT id,nim FROM topic3_prestasi WHERE id=?", (pid,)).fetchone()
+                if not row:
+                    continue
+                unsync_report(c, pid, row["nim"])
+                c.execute("DELETE FROM integrated_reports WHERE id=?", (pid,))
+                c.execute("DELETE FROM topic3_prestasi WHERE id=?", (pid,))
+                deleted += 1
+        flash(req, f"{deleted} data prestasi berhasil dihapus.")
         return redirect("/prestasi-detail")
 
     @router.post("/prestasi-bukti/import-csv")

@@ -671,6 +671,16 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         "records": records,
         "invites": invites,
         "years": sorted({r["angkatan"] for r in combined_items}, reverse=True),
+        "suggest_students": [
+            {
+                "nim": x["nim"],
+                "nama": x["nama"],
+                "angkatan": x["angkatan"],
+                "has_minat": bool(x["keyword_minat"]),
+                "minat": (x["keyword_minat"] or "")[:70],
+            }
+            for x in combined_items
+        ],
     }
 
 
@@ -718,6 +728,23 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         ).fetchall()
     ]
 
+    stu_pool: dict[str, dict] = {}
+    for st in c.execute("SELECT nim, cohort, data FROM students ORDER BY cohort DESC, nim").fetchall():
+        nm = json.loads(st["data"]).get("nama_mahasiswa", st["nim"])
+        stu_pool[st["nim"]] = {"nim": st["nim"], "nama": nm, "angkatan": st["cohort"], "count": 0}
+    act_counts: Counter[tuple[str, str, str]] = Counter()
+    adv_counts: Counter[str] = Counter()
+    for r in all_rows:
+        nim_k = r["nim"]
+        if nim_k not in stu_pool:
+            stu_pool[nim_k] = {"nim": nim_k, "nama": r["nama_mahasiswa"] or nim_k, "angkatan": r.get("angkatan") or 2026, "count": 0}
+        stu_pool[nim_k]["count"] += 1
+        if r.get("nama_kegiatan"):
+            act_counts[(r["nama_kegiatan"], str(r.get("tahun") or ""), r.get("tingkat") or "")] += 1
+        adv = (r.get("nama_pembimbing") or "").strip()
+        if adv and adv not in ("—", "-", "Tanpa pembimbing"):
+            adv_counts[adv] += 1
+
     return {
         "total": len(all_rows),
         "menunggu": sum(1 for r in all_rows if r["status_verifikasi"].startswith("Menunggu")),
@@ -726,6 +753,12 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         "years": sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True),
         "rows": filtered,
         "invites": invites,
+        "suggest_students": sorted(stu_pool.values(), key=lambda x: (-int(x.get("count") or 0), -int(x.get("angkatan") or 0), x["nim"])),
+        "suggest_activities": [
+            {"nama_kegiatan": nm, "tahun": th, "tingkat": tg, "count": cnt}
+            for (nm, th, tg), cnt in act_counts.most_common(40)
+        ],
+        "suggest_advisors": [{"nama": nm, "count": cnt} for nm, cnt in adv_counts.most_common(25)],
     }
 
 

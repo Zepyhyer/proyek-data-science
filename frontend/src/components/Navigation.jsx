@@ -1,6 +1,17 @@
 import React from 'react';
 import { Icon } from './CommonUI.jsx';
 
+const EDOM_SUBTABS = [
+  ['ringkasan', 'Ringkasan', 'dashboard'],
+  ['dosen', 'Evaluasi Dosen', 'users'],
+  ['perkuliahan', 'Perkuliahan & Ujian', 'clock'],
+  ['matakuliah', 'Mata Kuliah & Kelas', 'book'],
+  ['aspek', 'Aspek Q1–Q15', 'bars'],
+  ['topik', 'Tema Komentar', 'message'],
+  ['keluhan', 'Saran & Keluhan', 'alert'],
+  ['laporan', 'Ringkasan Mutu', 'file'],
+];
+
 export const NAV_GROUPS = [
   ['Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
@@ -37,6 +48,11 @@ export function Navigation({ d }) {
 
   const toggle = t => setOpenGroups(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]));
 
+  const currentEdomTab =
+    d.page === 'edom'
+      ? (d.query?.tab || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : '') || 'ringkasan')
+      : '';
+
   const renderLink = (p, l, ic, sub = false, visible = true) => (
     <a
       key={p}
@@ -50,24 +66,43 @@ export function Navigation({ d }) {
     </a>
   );
 
+  const renderEdomSubtabs = (visible = true) =>
+    EDOM_SUBTABS.map(([id, subLabel, subIc]) => {
+      const subActive = d.page === 'edom' && currentEdomTab === id;
+      return (
+        <a
+          key={'edom-' + id}
+          className={'nav-link nav-sublink' + (subActive ? ' active' : '')}
+          href={'/edom?tab=' + id}
+          tabIndex={!visible ? -1 : undefined}
+          aria-current={subActive ? 'page' : undefined}
+        >
+          <Icon name={subIc} />
+          <span>{subLabel}</span>
+        </a>
+      );
+    });
+
   const topicItems = NAV_GROUPS.map(([title, ic, keys]) => {
     const links = d.nav.filter(([p]) => keys.includes(p));
     if (!links.length) return null;
-    if (['mahasiswa', 'dosen'].includes(d.u.role) && title === 'EDOM' && links.length === 1) {
+    if (d.u.role === 'mahasiswa' && title === 'EDOM' && links.length === 1) {
       const [p, l, lic] = links[0];
       return renderLink(p, l, lic || ic);
     }
     const open = openGroups.includes(title);
+    const hasEdom = title === 'EDOM' && links.some(([p]) => p === 'edom');
+    const displayTitle = title === 'EDOM' && hasEdom ? 'Evaluasi EDOM' : title;
     return (
       <div className="nav-dropdown" key={title}>
         <button type="button" className="nav-link nav-group-toggle" aria-expanded={open} onClick={() => toggle(title)}>
           <Icon name={ic} />
-          <span>{title}</span>
+          <span>{displayTitle}</span>
           <span className="nav-caret" aria-hidden="true">▸</span>
         </button>
         <div className={'nav-submenu-wrap' + (open ? ' open' : '')} aria-hidden={!open}>
           <div className="nav-submenu-inner">
-            {links.map(([p, l, lic]) => renderLink(p, l, lic, true, open))}
+            {links.flatMap(([p, l, lic]) => (p === 'edom' ? renderEdomSubtabs(open) : [renderLink(p, l, lic, true, open)]))}
           </div>
         </div>
       </div>

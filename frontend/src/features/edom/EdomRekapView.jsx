@@ -1,8 +1,12 @@
 import React from 'react';
 import {
   DonutChart,
+  EdomPagination,
+  EdomSearchInput,
+  EdomSortHeader,
   PredikatBadge,
   RankBadge,
+  StyledSelect,
   T5Card,
   T5Icon,
   T5Stat,
@@ -11,6 +15,7 @@ import {
   exportUrl,
   fNum,
   fPct,
+  sortEdomRows,
   validT5Tab,
 } from './EdomUI.jsx';
 import {
@@ -102,9 +107,15 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
 
   const [aspectQ, setAspectQ] = React.useState('');
   const [aspectSort, setAspectSort] = React.useState('code');
+  const [aspectColSort, setAspectColSort] = React.useState({ by: '', dir: '' });
+  const [aspectPage, setAspectPage] = React.useState(1);
   const [selectedCluster, setSelectedCluster] = React.useState(null);
   const [commentQ, setCommentQ] = React.useState('');
+  const [themeQ, setThemeQ] = React.useState('');
   const [themeFilter, setThemeFilter] = React.useState('all');
+  const [themeSort, setThemeSort] = React.useState('total_desc');
+  const [themeColSort, setThemeColSort] = React.useState({ by: '', dir: '' });
+  const [themePage, setThemePage] = React.useState(1);
   const [showUpload, setShowUpload] = React.useState(false);
 
   if (!edom) return <T5Card title="Data EDOM belum termuat" />;
@@ -119,7 +130,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
   const tema = edom.tema_keluhan || [];
   const modelInfo = edom.model_info || {};
 
-  const filteredAspek = [...aspek]
+  const filteredAspekBase = [...aspek]
     .filter((a) => {
       if (!aspectQ.trim()) return true;
       const needle = aspectQ.toLowerCase();
@@ -137,6 +148,17 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
       if (aspectSort === 'lowpct') return (b.persen_nilai_1_3 || 0) - (a.persen_nilai_1_3 || 0);
       return qa - qb;
     });
+  const filteredAspek = sortEdomRows(filteredAspekBase, aspectColSort.by, aspectColSort.dir, [
+    'peringkat_aspek',
+    'rata_rata',
+    'sd',
+    'persen_nilai_5',
+    'persen_nilai_4_5',
+    'persen_nilai_1_3',
+  ]);
+  const aspectPages = Math.max(1, Math.ceil(filteredAspek.length / 10));
+  const curAspectPage = Math.min(aspectPage, aspectPages);
+  const pagedAspek = filteredAspek.slice((curAspectPage - 1) * 10, curAspectPage * 10);
 
   const filteredTopik = topik.filter((t) => {
     if (selectedCluster !== null && t.cluster !== selectedCluster) return false;
@@ -148,10 +170,34 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
     return inName || inKw || inQuotes;
   });
 
-  const filteredTema = tema.filter((t) => {
-    if (themeFilter === 'high') return (t.prioritas_tinggi || 0) > 0;
-    return true;
-  });
+  const filteredTemaBase = [...tema]
+    .filter((t) => {
+      if (themeQ.trim() && !String(t.tema || '').toLowerCase().includes(themeQ.trim().toLowerCase())) {
+        return false;
+      }
+      if (themeFilter === 'keluhan') return (t.komentar_keluhan || 0) > 0;
+      if (themeFilter === 'saran') return (t.komentar_saran || 0) > 0;
+      if (themeFilter === 'skor_rendah') return (t.rata_skor_isian || 0) < 3.5;
+      if (themeFilter === 'skor_baik') return (t.rata_skor_isian || 0) >= 3.5;
+      return true;
+    })
+    .sort((a, b) => {
+      if (themeSort === 'total_asc') return (a.jumlah_komentar || 0) - (b.jumlah_komentar || 0);
+      if (themeSort === 'keluhan_desc') return (b.komentar_keluhan || 0) - (a.komentar_keluhan || 0) || (b.jumlah_komentar || 0) - (a.jumlah_komentar || 0);
+      if (themeSort === 'saran_desc') return (b.komentar_saran || 0) - (a.komentar_saran || 0) || (b.jumlah_komentar || 0) - (a.jumlah_komentar || 0);
+      if (themeSort === 'skor_asc') return (a.rata_skor_isian || 0) - (b.rata_skor_isian || 0);
+      if (themeSort === 'skor_desc') return (b.rata_skor_isian || 0) - (a.rata_skor_isian || 0);
+      return (b.jumlah_komentar || 0) - (a.jumlah_komentar || 0);
+    });
+  const filteredTema = sortEdomRows(filteredTemaBase, themeColSort.by, themeColSort.dir, [
+    'jumlah_komentar',
+    'komentar_keluhan',
+    'komentar_saran',
+    'rata_skor_isian',
+  ]);
+  const themePages = Math.max(1, Math.ceil(filteredTema.length / 10));
+  const curThemePage = Math.min(themePage, themePages);
+  const pagedTema = filteredTema.slice((curThemePage - 1) * 10, curThemePage * 10);
 
   const maxTemaCount = Math.max(1, ...tema.map((t) => t.jumlah_komentar || 0));
 
@@ -274,34 +320,28 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
           sub={`${sum.predikat_keseluruhan || '—'} · ${fPct(sum.rata_persen_4_5)} nilai 4–5`}
         />
         <T5Stat
-          name="Komentar Dianalisis"
-          v={String(sum.jumlah_komentar ?? '—')}
-          icon="message"
+          name="Dosen & Mata Kuliah"
+          v={`${sum.jumlah_dosen ?? '—'} / ${sum.jumlah_mata_kuliah ?? '—'}`}
+          icon="cap"
           color="blue"
-          sub={`${sum.jumlah_topik || 0} klaster topik utama`}
+          sub={`${sum.jumlah_dosen_memadai || 0} dosen memadai · ${sum.jumlah_kelas || 0} kelas`}
         />
         <T5Stat
           name="Tema Keluhan / Saran"
           v={String(sum.jumlah_tema_keluhan ?? '—')}
           icon="alert"
           color="red"
-          sub={`${sum.total_prioritas_tinggi || 0} komentar prioritas tinggi`}
+          sub={`${sum.total_keluhan || 0} keluhan · ${sum.total_saran || 0} saran`}
         />
       </div>
 
-      <nav className="v6-tabs v8-subtabs t5-no-print" aria-label="Bagian Rekap Mutu EDOM" style={{ marginTop: 6, marginBottom: 16 }}>
-        {T5_TABS.map(([id, lbl, ic]) => (
-          <button
-            key={id}
-            type="button"
-            className={'btn ' + (tab === id ? 'primary' : 'soft')}
-            aria-current={tab === id ? 'page' : undefined}
-            onClick={() => setTab(id)}
-          >
-            <T5Icon name={ic} /> {lbl}
-          </button>
-        ))}
-      </nav>
+      <div className="t5-section-bar t5-no-print" role="status">
+        <b>
+          <T5Icon name={activeMeta[2]} />
+          Sub-menu aktif: {activeMeta[1]}
+        </b>
+        <small>Pilih bagian lain melalui dropdown Evaluasi EDOM di menu samping.</small>
+      </div>
 
       {tab === 'ringkasan' && (
         <>
@@ -514,34 +554,42 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
             </a>
           }
         >
-          <div className="filterbar v71-filters" style={{ marginBottom: 14 }}>
-            <label className="v71-search-field">
-              <span>Cari butir pertanyaan</span>
-              <div className="v71-search-input">
-                <T5Icon name="search" />
-                <input
-                  name="aspect_q"
-                  value={aspectQ}
-                  onChange={(e) => setAspectQ(e.target.value)}
-                  placeholder="Contoh: Q6, tugas, ujian, RPS..."
-                  aria-label="Cari pertanyaan EDOM"
-                />
-              </div>
-            </label>
-            <select name="aspect_sort" value={aspectSort} onChange={(e) => setAspectSort(e.target.value)} aria-label="Urutkan aspek">
-              <option value="code">Urut butir Q1–Q15</option>
-              <option value="rank">Urut peringkat skor</option>
-              <option value="high">Skor tertinggi</option>
-              <option value="low">Skor terendah</option>
-              <option value="lowpct">% Nilai 1–3 terbesar</option>
-            </select>
-            {(aspectQ || aspectSort !== 'code') && (
+          <div className="t5-filter-row">
+            <EdomSearchInput
+              value={aspectQ}
+              onChange={(v) => {
+                setAspectQ(v);
+                setAspectPage(1);
+              }}
+              placeholder="Cari kode Q1–Q15 atau teks pertanyaan..."
+              ariaLabel="Cari pertanyaan EDOM"
+            />
+            <StyledSelect
+              variant="filter"
+              ariaLabel="Urutkan aspek"
+              menuTitle="Urutkan Aspek"
+              value={aspectSort}
+              options={[
+                { value: 'code', label: 'Urut butir Q1–Q15' },
+                { value: 'rank', label: 'Urut peringkat skor' },
+                { value: 'high', label: 'Skor tertinggi' },
+                { value: 'low', label: 'Skor terendah' },
+                { value: 'lowpct', label: '% Nilai 1–3 terbesar' },
+              ]}
+              onChange={(v) => {
+                setAspectSort(v);
+                setAspectPage(1);
+              }}
+            />
+            {(aspectQ || aspectSort !== 'code' || aspectColSort.by) && (
               <button
                 type="button"
                 className="btn soft"
                 onClick={() => {
                   setAspectQ('');
                   setAspectSort('code');
+                  setAspectColSort({ by: '', dir: '' });
+                  setAspectPage(1);
                 }}
               >
                 Reset
@@ -553,26 +601,44 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
             <table>
               <thead>
                 <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">Kode</th>
-                  <th scope="col">Pertanyaan</th>
-                  <th scope="col">Rata-rata</th>
+                  <th scope="col">
+                    <EdomSortHeader label="#" sortKey="peringkat_aspek" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Kode" sortKey="pertanyaan" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Pertanyaan" sortKey="teks_pertanyaan" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Rata-rata" sortKey="rata_rata" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
                   <th scope="col">95% CI</th>
-                  <th scope="col">SD</th>
-                  <th scope="col">Nilai 5</th>
-                  <th scope="col">Nilai 4–5</th>
-                  <th scope="col">Nilai 1–3</th>
-                  <th scope="col">Predikat</th>
+                  <th scope="col">
+                    <EdomSortHeader label="SD" sortKey="sd" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Nilai 5" sortKey="persen_nilai_5" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Nilai 4–5" sortKey="persen_nilai_4_5" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Nilai 1–3" sortKey="persen_nilai_1_3" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Predikat" sortKey="predikat" sortBy={aspectColSort.by} sortDir={aspectColSort.dir} onSort={(by, dir) => setAspectColSort({ by, dir })} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {filteredAspek.map((a) => (
+                {pagedAspek.map((a) => (
                   <tr key={a.pertanyaan}>
                     <td>
                       <b>{a.peringkat_aspek}</b>
                     </td>
                     <td>
-                      <span className="t5-badge info">{a.pertanyaan}</span>
+                      <span className="t5-code-pill">{a.pertanyaan}</span>
                     </td>
                     <td style={{ minWidth: 260 }}>{a.teks_pertanyaan}</td>
                     <td>
@@ -599,7 +665,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                     </td>
                   </tr>
                 ))}
-                {!filteredAspek.length && (
+                {!pagedAspek.length && (
                   <tr>
                     <td colSpan={10} className="empty">
                       Tidak ada aspek yang sesuai pencarian.
@@ -609,6 +675,7 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
               </tbody>
             </table>
           </div>
+          <EdomPagination page={curAspectPage} pages={aspectPages} onChange={setAspectPage} />
         </T5Card>
       )}
 
@@ -623,33 +690,27 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
               </a>
             }
           >
-            <div className="filterbar v71-filters">
-              <label className="v71-search-field">
-                <span>Cari topik, kata kunci, atau isi komentar</span>
-                <div className="v71-search-input">
-                  <T5Icon name="search" />
-                  <input
-                    name="comment_q"
-                    value={commentQ}
-                    onChange={(e) => setCommentQ(e.target.value)}
-                    placeholder="Contoh: deep learning, tugas, mudah dipahami..."
-                    aria-label="Cari komentar EDOM"
-                  />
-                </div>
-              </label>
-              <select
-                name="cluster_filter"
+            <div className="t5-filter-row" style={{ marginBottom: 0 }}>
+              <EdomSearchInput
+                value={commentQ}
+                onChange={setCommentQ}
+                placeholder="Cari topik, kata kunci, atau isi komentar..."
+                ariaLabel="Cari komentar EDOM"
+              />
+              <StyledSelect
+                variant="filter"
+                ariaLabel="Filter klaster topik"
+                menuTitle="Filter Klaster Topik"
                 value={selectedCluster === null ? '' : String(selectedCluster)}
-                onChange={(e) => setSelectedCluster(e.target.value === '' ? null : Number(e.target.value))}
-                aria-label="Filter klaster topik"
-              >
-                <option value="">Semua klaster ({topik.length})</option>
-                {topik.map((t) => (
-                  <option key={t.cluster} value={t.cluster}>
-                    Klaster {t.cluster} — {t.nama_topik}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: `Semua klaster (${topik.length})` },
+                  ...topik.map((t) => ({
+                    value: String(t.cluster),
+                    label: `Klaster ${t.cluster} — ${t.nama_topik}`,
+                  })),
+                ]}
+                onChange={(v) => setSelectedCluster(v === '' ? null : Number(v))}
+              />
               {(commentQ || selectedCluster !== null) && (
                 <button
                   type="button"
@@ -740,60 +801,105 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
       {tab === 'keluhan' && (
         <T5Card
           title="Tema Saran & Keluhan Mahasiswa"
-          sub="Klasifikasi saran dan keluhan berdasarkan tingkat prioritas tindak lanjut"
+          sub="Rekapitulasi tema saran dan keluhan beserta rata-rata skor isian"
           action={
             <a className="btn soft small" href={exportUrl('saran_keluhan_tema', sem)} download>
               <T5Icon name="download" /> Unduh Rekap Tema (.csv)
             </a>
           }
         >
-          <div className="filterbar" style={{ marginBottom: 14 }}>
-            <button
-              type="button"
-              className={'btn small ' + (themeFilter === 'all' ? 'primary' : 'soft')}
-              onClick={() => setThemeFilter('all')}
-            >
-              Semua tema ({tema.length})
-            </button>
-            <button
-              type="button"
-              className={'btn small ' + (themeFilter === 'high' ? 'primary' : 'soft')}
-              onClick={() => setThemeFilter('high')}
-            >
-              Prioritas tinggi saja ({tema.filter((t) => (t.prioritas_tinggi || 0) > 0).length})
-            </button>
+          <div className="t5-filter-row">
+            <EdomSearchInput
+              value={themeQ}
+              onChange={(v) => {
+                setThemeQ(v);
+                setThemePage(1);
+              }}
+              placeholder="Cari nama tema saran atau keluhan..."
+              ariaLabel="Cari tema saran dan keluhan"
+            />
+            <StyledSelect
+              variant="filter"
+              ariaLabel="Filter tema saran dan keluhan"
+              menuTitle="Filter Tema"
+              value={themeFilter}
+              options={[
+                { value: 'all', label: `Semua tema (${tema.length})` },
+                { value: 'keluhan', label: 'Ada keluhan (> 0)' },
+                { value: 'saran', label: 'Ada saran (> 0)' },
+                { value: 'skor_rendah', label: 'Rata skor isian < 3,50' },
+                { value: 'skor_baik', label: 'Rata skor isian ≥ 3,50' },
+              ]}
+              onChange={(v) => {
+                setThemeFilter(v);
+                setThemePage(1);
+              }}
+            />
+            <StyledSelect
+              variant="filter"
+              ariaLabel="Urutkan tema"
+              menuTitle="Urutkan Tema"
+              value={themeSort}
+              options={[
+                { value: 'total_desc', label: 'Total komentar terbanyak' },
+                { value: 'total_asc', label: 'Total komentar tersedikit' },
+                { value: 'keluhan_desc', label: 'Keluhan terbanyak' },
+                { value: 'saran_desc', label: 'Saran terbanyak' },
+                { value: 'skor_asc', label: 'Rata skor isian terendah' },
+                { value: 'skor_desc', label: 'Rata skor isian tertinggi' },
+              ]}
+              onChange={(v) => {
+                setThemeSort(v);
+                setThemePage(1);
+              }}
+            />
+            {(themeQ || themeFilter !== 'all' || themeSort !== 'total_desc' || themeColSort.by) && (
+              <button
+                type="button"
+                className="btn soft"
+                onClick={() => {
+                  setThemeQ('');
+                  setThemeFilter('all');
+                  setThemeSort('total_desc');
+                  setThemeColSort({ by: '', dir: '' });
+                  setThemePage(1);
+                }}
+              >
+                Reset
+              </button>
+            )}
           </div>
 
           <div className="table-scroll v71-table" tabIndex={0} role="region" aria-label="Tabel tema saran dan keluhan">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Tema</th>
-                  <th scope="col">Total</th>
-                  <th scope="col">% Komentar</th>
-                  <th scope="col">Keluhan</th>
-                  <th scope="col">Saran</th>
-                  <th scope="col">Prioritas Tinggi</th>
-                  <th scope="col">Rata Skor Isian</th>
+                  <th scope="col">
+                    <EdomSortHeader label="Tema" sortKey="tema" sortBy={themeColSort.by} sortDir={themeColSort.dir} onSort={(by, dir) => setThemeColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Total" sortKey="jumlah_komentar" sortBy={themeColSort.by} sortDir={themeColSort.dir} onSort={(by, dir) => setThemeColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Keluhan" sortKey="komentar_keluhan" sortBy={themeColSort.by} sortDir={themeColSort.dir} onSort={(by, dir) => setThemeColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Saran" sortKey="komentar_saran" sortBy={themeColSort.by} sortDir={themeColSort.dir} onSort={(by, dir) => setThemeColSort({ by, dir })} />
+                  </th>
+                  <th scope="col">
+                    <EdomSortHeader label="Rata Skor Isian" sortKey="rata_skor_isian" sortBy={themeColSort.by} sortDir={themeColSort.dir} onSort={(by, dir) => setThemeColSort({ by, dir })} />
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {filteredTema.map((t) => (
+                {pagedTema.map((t) => (
                   <tr key={t.tema}>
                     <td style={{ minWidth: 230 }}>
                       <b>{t.tema}</b>
                     </td>
                     <td>{t.jumlah_komentar}</td>
-                    <td>{fPct(t.persen_dari_komentar)}</td>
                     <td>{t.komentar_keluhan}</td>
                     <td>{t.komentar_saran}</td>
-                    <td>
-                      {t.prioritas_tinggi > 0 ? (
-                        <span className="t5-badge high">{t.prioritas_tinggi}</span>
-                      ) : (
-                        <span className="muted">0</span>
-                      )}
-                    </td>
                     <td>
                       <span className={(t.rata_skor_isian || 0) < 3.5 ? 't5-badge warn' : 't5-badge ok'}>
                         {fNum(t.rata_skor_isian, 2)}
@@ -801,9 +907,17 @@ export function EdomDashboard({ edom, v6Ready, onTabChange, activeTab, onSemeste
                     </td>
                   </tr>
                 ))}
+                {!pagedTema.length && (
+                  <tr>
+                    <td colSpan={5} className="empty">
+                      Tidak ada tema yang sesuai dengan filter.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
+          <EdomPagination page={curThemePage} pages={themePages} onChange={setThemePage} />
           <details className="t5-info-fold"><summary aria-label="Definisi jumlah komentar" title="Definisi jumlah komentar">ⓘ</summary>          <p className="t5-ci-note" style={{ marginTop: 10 }}>
             Catatan: satu komentar dapat memuat keluhan sekaligus saran sehingga jumlah keluhan + saran bisa melebihi total
             komentar unik pada tema tersebut.
@@ -990,7 +1104,7 @@ export function IntegratedEdom({ app, d, ui }) {
     <>
       <div className="v71-guide-strip" style={{ marginBottom: 12 }}>
         <span>
-          <b>Rekap Mutu Evaluasi Dosen:</b> Pilih salah satu dari 8 tab evaluasi lengkap di bawah ini untuk memeriksa skor dosen, kelas, perkuliahan, aspek Q1–Q15, dan tema masukan mahasiswa.
+          <b>Rekap Mutu Evaluasi Dosen:</b> Pilih sub-menu di dropdown <b>Evaluasi EDOM</b> pada sidebar kiri untuk berpindah antar bagian evaluasi.
         </span>
       </div>
       {(edom.portal_aggregates?.length > 0 || edom.portal_periods?.length > 0) && (

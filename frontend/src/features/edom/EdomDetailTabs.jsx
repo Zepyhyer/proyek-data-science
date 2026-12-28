@@ -1,22 +1,29 @@
 import React from 'react';
 import {
   ActivityQualityScatter,
+  EdomPagination,
+  EdomSearchInput,
+  EdomSortHeader,
   MetodeDonut,
   PredikatBadge,
   RankBadge,
   StatusBadge,
+  StyledSelect,
   T5Card,
   T5Icon,
   T5Stat,
   exportUrl,
   fNum,
   fPct,
+  sortEdomRows,
 } from './EdomUI.jsx';
 
 export function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [metodeFilter, setMetodeFilter] = React.useState('all');
+  const [colSort, setColSort] = React.useState({ by: '', dir: '' });
+  const [page, setPage] = React.useState(1);
   const [expanded, setExpanded] = React.useState(null);
 
   const perk = edom.perkuliahan;
@@ -45,7 +52,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
   const maxMeet = Math.max(1, ...topDosen.map((d) => d.rata_pertemuan_kelas_terisi || 0));
 
   const metodeOpts = (perk.metode || []).map((m) => m.metode);
-  const filteredKelas = kelasAll.filter((k) => {
+  const filteredKelasBase = kelasAll.filter((k) => {
     if (statusFilter === 'uts_yes' && !k.sudah_uts) return false;
     if (statusFilter === 'uts_no' && k.sudah_uts) return false;
     if (statusFilter === 'uas_yes' && !k.sudah_uas) return false;
@@ -65,6 +72,16 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
       (k.tim_dosen || []).some((t) => (t.dosen || '').toLowerCase().includes(needle))
     );
   });
+  const filteredKelas = sortEdomRows(filteredKelasBase, colSort.by, colSort.dir, [
+    'total_offline',
+    'total_online',
+    'total_pertemuan',
+    'sudah_uts',
+    'sudah_uas',
+  ]);
+  const kelasPages = Math.max(1, Math.ceil(filteredKelas.length / 10));
+  const curKelasPage = Math.min(page, kelasPages);
+  const pagedKelas = filteredKelas.slice((curKelasPage - 1) * 10, curKelasPage * 10);
 
   return (
     <>
@@ -225,38 +242,50 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
           </a>
         }
       >
-        <div className="filterbar v71-filters" style={{ marginBottom: 14 }}>
-          <label className="v71-search-field">
-            <span>Cari mata kuliah, kode, kelas, atau dosen</span>
-            <div className="v71-search-input">
-              <T5Icon name="search" />
-              <input
-                name="kelas_q"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Contoh: Deep Learning, EEA61012, Isnawaty..."
-                aria-label="Cari kelas perkuliahan"
-              />
-            </div>
-          </label>
-          <select name="kelas_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status ujian">
-            <option value="all">Semua status kelas</option>
-            <option value="uts_yes">Sudah UTS</option>
-            <option value="uts_no">Belum UTS</option>
-            <option value="uas_yes">Sudah UAS</option>
-            <option value="uas_no">Belum UAS</option>
-            <option value="zero">Pertemuan kosong / 0</option>
-            <option value="nomethod">Metode belum diisi</option>
-          </select>
-          <select name="kelas_metode" value={metodeFilter} onChange={(e) => setMetodeFilter(e.target.value)} aria-label="Filter metode ujian">
-            <option value="all">Semua metode</option>
-            {metodeOpts.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-          {(search || statusFilter !== 'all' || metodeFilter !== 'all') && (
+        <div className="t5-filter-row">
+          <EdomSearchInput
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            placeholder="Cari mata kuliah, kode, kelas, atau dosen..."
+            ariaLabel="Cari kelas perkuliahan"
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter status kelas"
+            menuTitle="Filter Status Kelas"
+            value={statusFilter}
+            options={[
+              { value: 'all', label: 'Semua status kelas' },
+              { value: 'uts_yes', label: 'Sudah UTS' },
+              { value: 'uts_no', label: 'Belum UTS' },
+              { value: 'uas_yes', label: 'Sudah UAS' },
+              { value: 'uas_no', label: 'Belum UAS' },
+              { value: 'zero', label: 'Pertemuan kosong / 0' },
+              { value: 'nomethod', label: 'Metode belum diisi' },
+            ]}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter metode ujian"
+            menuTitle="Filter Metode Ujian"
+            value={metodeFilter}
+            options={[
+              { value: 'all', label: 'Semua metode' },
+              ...metodeOpts.map((m) => ({ value: m, label: m })),
+            ]}
+            onChange={(v) => {
+              setMetodeFilter(v);
+              setPage(1);
+            }}
+          />
+          {(search || statusFilter !== 'all' || metodeFilter !== 'all' || colSort.by) && (
             <button
               type="button"
               className="btn soft"
@@ -264,6 +293,8 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
                 setSearch('');
                 setStatusFilter('all');
                 setMetodeFilter('all');
+                setColSort({ by: '', dir: '' });
+                setPage(1);
               }}
             >
               Reset
@@ -275,20 +306,38 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Mata Kuliah</th>
-                <th scope="col">Kelas</th>
-                <th scope="col">Jadwal</th>
-                <th scope="col">Offline</th>
-                <th scope="col">Online</th>
-                <th scope="col">Total</th>
-                <th scope="col">UTS</th>
-                <th scope="col">UAS</th>
-                <th scope="col">Metode Ujian</th>
+                <th scope="col">
+                  <EdomSortHeader label="Mata Kuliah" sortKey="nama_mk" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Kelas" sortKey="kelas" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Jadwal" sortKey="waktu" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Offline" sortKey="total_offline" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Online" sortKey="total_online" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Total" sortKey="total_pertemuan" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="UTS" sortKey="sudah_uts" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="UAS" sortKey="sudah_uas" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Metode Ujian" sortKey="metode_ujian" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
                 <th scope="col">Dosen</th>
               </tr>
             </thead>
             <tbody>
-              {filteredKelas.map((k, idx) => {
+              {pagedKelas.map((k, idx) => {
                 const rowKey = `${k.mk_full}|${k.kelas}|${idx}`;
                 const isOpen = expanded === rowKey;
                 return (
@@ -299,7 +348,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
                         <small>{k.kode_mk || '—'}</small>
                       </td>
                       <td>
-                        <span className="t5-badge info">{k.kelas}</span>
+                        <span className="t5-code-pill">{k.kelas}</span>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{k.waktu || '—'}</td>
                       <td>{k.total_offline}</td>
@@ -370,7 +419,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
                   </React.Fragment>
                 );
               })}
-              {!filteredKelas.length && (
+              {!pagedKelas.length && (
                 <tr>
                   <td colSpan={10} className="empty">
                     Tidak ada kelas yang cocok dengan filter.
@@ -380,6 +429,7 @@ export function PerkuliahanUjianView({ edom, onSemesterChange }) {
             </tbody>
           </table>
         </div>
+        <EdomPagination page={curKelasPage} pages={kelasPages} onChange={setPage} />
       </T5Card>
     </>
   );
@@ -389,6 +439,8 @@ export function DosenActivityView({ edom }) {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [sortBy, setSortBy] = React.useState('aktif');
+  const [colSort, setColSort] = React.useState({ by: '', dir: '' });
+  const [page, setPage] = React.useState(1);
   const [chartMetric, setChartMetric] = React.useState('avg_terisi');
   const [expanded, setExpanded] = React.useState(null);
   const [selectedDosenQ, setSelectedDosenQ] = React.useState('');
@@ -569,7 +621,7 @@ export function DosenActivityView({ edom }) {
     );
   }
 
-  const filtered = [...dosenAll]
+  const filteredBase = [...dosenAll]
     .filter((d) => {
       if (statusFilter === 'memadai' && d.status_data !== 'Memadai') return false;
       if (statusFilter === 'indikatif' && d.status_data === 'Memadai') return false;
@@ -592,6 +644,19 @@ export function DosenActivityView({ edom }) {
       if (sortBy === 'noseragam') return (b.rata_rata_tanpa_seragam || 0) - (a.rata_rata_tanpa_seragam || 0);
       return (a.peringkat_aktif || 999) - (b.peringkat_aktif || 999);
     });
+  const filtered = sortEdomRows(filteredBase, colSort.by, colSort.dir, [
+    'peringkat_aktif',
+    'jumlah_mk',
+    'rata_pertemuan_kelas_terisi',
+    'n_isian',
+    'n_mahasiswa',
+    'rata_rata',
+    'rata_rata_tanpa_seragam',
+    'persen_nilai_5',
+  ]);
+  const dosenPages = Math.max(1, Math.ceil(filtered.length / 10));
+  const curDosenPage = Math.min(page, dosenPages);
+  const pagedDosen = filtered.slice((curDosenPage - 1) * 10, curDosenPage * 10);
 
   const topChart = [...(chartMetric === 'skor' ? dosenAll.filter((d) => d.status_data === 'Memadai') : chartMetric === 'avg_terisi' ? dosenAll.filter((d) => (d.jumlah_kelas_terisi || 0) > 0) : dosenAll)]
     .sort((a, b) => {
@@ -881,34 +946,50 @@ export function DosenActivityView({ edom }) {
           </div>
         }
       >
-        <div className="filterbar v71-filters" style={{ marginBottom: 14 }}>
-          <label className="v71-search-field">
-            <span>Cari nama dosen atau mata kuliah</span>
-            <div className="v71-search-input">
-              <T5Icon name="search" />
-              <input
-                name="dosen_q"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Contoh: Rizal, Isnawaty, Deep Learning..."
-                aria-label="Cari dosen atau mata kuliah"
-              />
-            </div>
-          </label>
-          <select name="dosen_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
-            <option value="all">Semua status ({dosenAll.length})</option>
-            <option value="memadai">Memadai (n≥5)</option>
-            <option value="indikatif">Indikatif (n&lt;5)</option>
-          </select>
-          <select name="dosen_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan dosen">
-            <option value="aktif">Paling aktif (MK &amp; isian)</option>
-            <option value="avg_terisi">Rata-rata pertemuan / kelas terpenuhi</option>
-            <option value="pertemuan">Total pertemuan terbanyak</option>
-            <option value="isian">Total isian terbanyak</option>
-            <option value="skor">Skor tertinggi (Memadai)</option>
-            <option value="noseragam">Skor tanpa isian seragam</option>
-          </select>
-          {(search || statusFilter !== 'all' || sortBy !== 'aktif') && (
+        <div className="t5-filter-row">
+          <EdomSearchInput
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              setPage(1);
+            }}
+            placeholder="Cari nama dosen atau mata kuliah..."
+            ariaLabel="Cari dosen atau mata kuliah"
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter status data"
+            menuTitle="Filter Status Data"
+            value={statusFilter}
+            options={[
+              { value: 'all', label: `Semua status (${dosenAll.length})` },
+              { value: 'memadai', label: 'Memadai (n≥5)' },
+              { value: 'indikatif', label: 'Indikatif (n<5)' },
+            ]}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Urutkan dosen"
+            menuTitle="Urutkan Dosen"
+            value={sortBy}
+            options={[
+              { value: 'aktif', label: 'Paling aktif (MK & isian)' },
+              { value: 'avg_terisi', label: 'Rata-rata pertemuan / kelas terpenuhi' },
+              { value: 'pertemuan', label: 'Total pertemuan terbanyak' },
+              { value: 'isian', label: 'Total isian terbanyak' },
+              { value: 'skor', label: 'Skor tertinggi (Memadai)' },
+              { value: 'noseragam', label: 'Skor tanpa isian seragam' },
+            ]}
+            onChange={(v) => {
+              setSortBy(v);
+              setPage(1);
+            }}
+          />
+          {(search || statusFilter !== 'all' || sortBy !== 'aktif' || colSort.by) && (
             <button
               type="button"
               className="btn soft"
@@ -916,6 +997,8 @@ export function DosenActivityView({ edom }) {
                 setSearch('');
                 setStatusFilter('all');
                 setSortBy('aktif');
+                setColSort({ by: '', dir: '' });
+                setPage(1);
               }}
             >
               Reset
@@ -927,22 +1010,44 @@ export function DosenActivityView({ edom }) {
           <table>
             <thead>
               <tr>
-                <th scope="col">Rank</th>
-                <th scope="col">Dosen</th>
-                <th scope="col">Jml MK</th>
-                <th scope="col">Pertemuan</th>
-                <th scope="col">Isian</th>
-                <th scope="col">Mhs</th>
-                <th scope="col">Rata-rata</th>
-                <th scope="col">Tanpa Seragam</th>
-                <th scope="col">Nilai 5</th>
-                <th scope="col">Status Data</th>
-                <th scope="col">Predikat</th>
+                <th scope="col">
+                  <EdomSortHeader label="Rank" sortKey="peringkat_aktif" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Dosen" sortKey="dosen" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Jml MK" sortKey="jumlah_mk" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Pertemuan" sortKey="rata_pertemuan_kelas_terisi" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Isian" sortKey="n_isian" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Mhs" sortKey="n_mahasiswa" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Rata-rata" sortKey="rata_rata" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Tanpa Seragam" sortKey="rata_rata_tanpa_seragam" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Nilai 5" sortKey="persen_nilai_5" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Status Data" sortKey="status_data" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Predikat" sortKey="predikat" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
                 <th scope="col">Mata Kuliah</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((d) => {
+              {pagedDosen.map((d) => {
                 const isOpen = expanded === d.dosen;
                 return (
                   <React.Fragment key={d.dosen}>
@@ -950,12 +1055,19 @@ export function DosenActivityView({ edom }) {
                       <td>
                         <RankBadge rank={sortBy === 'skor' ? d.peringkat_skor || d.peringkat_aktif : d.peringkat_aktif} />
                       </td>
-                      <td style={{ minWidth: 220 }}>
-                        <b>{d.dosen}</b>
-                        <small>Terendah: {d.aspek_terendah || '—'}</small>
+                      <td>
+                        <div className="t5-person-cell">
+                          <span className="t5-avatar" aria-hidden="true">
+                            {(d.dosen || '?').trim().charAt(0).toUpperCase()}
+                          </span>
+                          <div>
+                            <b>{d.dosen}</b>
+                            <small>Terendah: {d.aspek_terendah || '—'}</small>
+                          </div>
+                        </div>
                       </td>
                       <td>
-                        <span className="t5-badge info">{d.jumlah_mk} MK</span>
+                        <span className="t5-code-pill">{d.jumlah_mk} MK</span>
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {d.total_pertemuan != null ? (
@@ -1053,7 +1165,7 @@ export function DosenActivityView({ edom }) {
                   </React.Fragment>
                 );
               })}
-              {!filtered.length && (
+              {!pagedDosen.length && (
                 <tr>
                   <td colSpan={12} className="empty">
                     Tidak ada dosen yang cocok dengan filter pencarian.
@@ -1063,6 +1175,7 @@ export function DosenActivityView({ edom }) {
             </tbody>
           </table>
         </div>
+        <EdomPagination page={curDosenPage} pages={dosenPages} onChange={setPage} />
 
         <details className="portal-info-content t5-info-fold"><summary title="Catatan kualitas data" aria-label="Catatan kualitas data">ⓘ</summary>        <p className="t5-note-muted">
           <b>Catatan keaktifan &amp; kualitas data:</b> Peringkat <i>Paling Aktif</i> diurutkan berdasarkan jumlah mata
@@ -1082,12 +1195,14 @@ export function MataKuliahKelasView({ edom }) {
   const [q, setQ] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
   const [sortBy, setSortBy] = React.useState('isian');
+  const [colSort, setColSort] = React.useState({ by: '', dir: '' });
+  const [page, setPage] = React.useState(1);
 
   const mkRows = edom.mata_kuliah || [];
   const kelasRows = edom.kelas || [];
   const source = mode === 'mk' ? mkRows : kelasRows;
 
-  const filtered = [...source]
+  const filteredBase = [...source]
     .filter((r) => {
       if (statusFilter === 'memadai' && r.status_data !== 'Memadai') return false;
       if (statusFilter === 'indikatif' && r.status_data === 'Memadai') return false;
@@ -1104,6 +1219,18 @@ export function MataKuliahKelasView({ edom }) {
       if (sortBy === 'name') return (a.mata_kuliah || '').localeCompare(b.mata_kuliah || '', 'id');
       return (b.n_isian || 0) - (a.n_isian || 0) || (b.rata_rata || 0) - (a.rata_rata || 0);
     });
+  const filtered = sortEdomRows(filteredBase, colSort.by, colSort.dir, [
+    'jumlah_dosen',
+    'n_isian',
+    'n_mahasiswa',
+    'rata_rata',
+    'rata_rata_tanpa_seragam',
+    'persen_nilai_5',
+    'persen_nilai_1_3',
+  ]);
+  const mkPages = Math.max(1, Math.ceil(filtered.length / 10));
+  const curMkPage = Math.min(page, mkPages);
+  const pagedMk = filtered.slice((curMkPage - 1) * 10, curMkPage * 10);
 
   return (
     <T5Card
@@ -1118,14 +1245,20 @@ export function MataKuliahKelasView({ edom }) {
           <button
             type="button"
             className={'btn small ' + (mode === 'mk' ? 'primary' : 'soft')}
-            onClick={() => setMode('mk')}
+            onClick={() => {
+              setMode('mk');
+              setPage(1);
+            }}
           >
             Per Mata Kuliah ({mkRows.length})
           </button>
           <button
             type="button"
             className={'btn small ' + (mode === 'kelas' ? 'primary' : 'soft')}
-            onClick={() => setMode('kelas')}
+            onClick={() => {
+              setMode('kelas');
+              setPage(1);
+            }}
           >
             Per Kelas ({kelasRows.length})
           </button>
@@ -1139,58 +1272,109 @@ export function MataKuliahKelasView({ edom }) {
         </div>
       }
     >
-      <div className="filterbar v71-filters" style={{ marginBottom: 14 }}>
-        <label className="v71-search-field">
-          <span>{mode === 'mk' ? 'Cari mata kuliah' : 'Cari mata kuliah atau dosen'}</span>
-          <div className="v71-search-input">
-            <T5Icon name="search" />
-            <input
-              name="mk_q"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={mode === 'mk' ? 'Contoh: Machine Learning, Metode Riset...' : 'Contoh: Cloud Computing, Sutardi...'}
-              aria-label="Cari mata kuliah atau kelas"
-            />
-          </div>
-        </label>
-        <select name="mk_status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status data">
-          <option value="all">Semua status</option>
-          <option value="memadai">Memadai (n≥5)</option>
-          <option value="indikatif">Indikatif (n&lt;5)</option>
-        </select>
-        <select name="mk_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan mata kuliah">
-          <option value="isian">Isian terbanyak</option>
-          <option value="high">Skor tertinggi</option>
-          <option value="low">Skor terendah</option>
-          <option value="name">Nama A–Z</option>
-        </select>
+      <div className="t5-filter-row">
+        <EdomSearchInput
+          value={q}
+          onChange={(v) => {
+            setQ(v);
+            setPage(1);
+          }}
+          placeholder={mode === 'mk' ? 'Cari mata kuliah...' : 'Cari mata kuliah atau dosen...'}
+          ariaLabel="Cari mata kuliah atau kelas"
+        />
+        <StyledSelect
+          variant="filter"
+          ariaLabel="Filter status data"
+          menuTitle="Filter Status Data"
+          value={statusFilter}
+          options={[
+            { value: 'all', label: 'Semua status' },
+            { value: 'memadai', label: 'Memadai (n≥5)' },
+            { value: 'indikatif', label: 'Indikatif (n<5)' },
+          ]}
+          onChange={(v) => {
+            setStatusFilter(v);
+            setPage(1);
+          }}
+        />
+        <StyledSelect
+          variant="filter"
+          ariaLabel="Urutkan mata kuliah"
+          menuTitle="Urutkan"
+          value={sortBy}
+          options={[
+            { value: 'isian', label: 'Isian terbanyak' },
+            { value: 'high', label: 'Skor tertinggi' },
+            { value: 'low', label: 'Skor terendah' },
+            { value: 'name', label: 'Nama A–Z' },
+          ]}
+          onChange={(v) => {
+            setSortBy(v);
+            setPage(1);
+          }}
+        />
+        {(q || statusFilter !== 'all' || sortBy !== 'isian' || colSort.by) && (
+          <button
+            type="button"
+            className="btn soft"
+            onClick={() => {
+              setQ('');
+              setStatusFilter('all');
+              setSortBy('isian');
+              setColSort({ by: '', dir: '' });
+              setPage(1);
+            }}
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       <div className="table-scroll v71-table" tabIndex={0} role="region" aria-label="Tabel mata kuliah dan kelas">
         <table>
           <thead>
             <tr>
-              <th scope="col">Mata Kuliah</th>
-              <th scope="col">{mode === 'mk' ? 'Jml Dosen' : 'Dosen Pengampu'}</th>
-              <th scope="col">Isian</th>
-              <th scope="col">Mhs</th>
-              <th scope="col">Rata-rata</th>
-              <th scope="col">Tanpa Seragam</th>
-              <th scope="col">Nilai 5</th>
-              <th scope="col">Nilai 1–3</th>
-              <th scope="col">Status Data</th>
-              <th scope="col">Predikat</th>
+              <th scope="col">
+                <EdomSortHeader label="Mata Kuliah" sortKey="mata_kuliah" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label={mode === 'mk' ? 'Jml Dosen' : 'Dosen Pengampu'} sortKey={mode === 'mk' ? 'jumlah_dosen' : 'dosen'} sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Isian" sortKey="n_isian" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Mhs" sortKey="n_mahasiswa" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Rata-rata" sortKey="rata_rata" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Tanpa Seragam" sortKey="rata_rata_tanpa_seragam" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Nilai 5" sortKey="persen_nilai_5" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Nilai 1–3" sortKey="persen_nilai_1_3" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Status Data" sortKey="status_data" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
+              <th scope="col">
+                <EdomSortHeader label="Predikat" sortKey="predikat" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+              </th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((r, i) => (
+            {pagedMk.map((r, i) => (
               <tr key={(mode === 'mk' ? r.mata_kuliah : r.kelas) + '_' + i}>
                 <td style={{ minWidth: 210 }}>
                   <b>{r.mata_kuliah}</b>
                   <small>Terendah: {r.aspek_terendah || '—'}</small>
                 </td>
                 <td style={{ minWidth: mode === 'mk' ? 90 : 210 }}>
-                  {mode === 'mk' ? <span className="t5-badge info">{r.jumlah_dosen} dosen</span> : r.dosen}
+                  {mode === 'mk' ? <span className="t5-code-pill">{r.jumlah_dosen} dosen</span> : r.dosen}
                 </td>
                 <td>
                   <b>{r.n_isian}</b>
@@ -1215,7 +1399,7 @@ export function MataKuliahKelasView({ edom }) {
                 </td>
               </tr>
             ))}
-            {!filtered.length && (
+            {!pagedMk.length && (
               <tr>
                 <td colSpan={10} className="empty">
                   Tidak ada data yang cocok dengan filter.
@@ -1225,6 +1409,7 @@ export function MataKuliahKelasView({ edom }) {
           </tbody>
         </table>
       </div>
+      <EdomPagination page={curMkPage} pages={mkPages} onChange={setPage} />
     </T5Card>
   );
 }
@@ -1246,6 +1431,19 @@ export function LaporanAiView({ edom, onJump }) {
   const execSummary = lap.executive_summary || [];
   const sections = (lap.sections || []).filter((s) => focus === 'all' || s.id === focus);
   const recs = lap.recommendations || [];
+  const sum = edom.summary || {};
+  const dimensi = edom.dimensi || [];
+  const aspek = [...(edom.aspek || [])].sort((a, b) => {
+    const na = Number((String(a.pertanyaan || '').match(/\d+/) || [999])[0]);
+    const nb = Number((String(b.pertanyaan || '').match(/\d+/) || [999])[0]);
+    return na - nb;
+  });
+  const dosenTop = (edom.dosen || []).slice(0, 10);
+  const topik = edom.topik || [];
+  const tema = edom.tema_keluhan || [];
+  const perk = edom.perkuliahan || {};
+  const perkSum = perk.summary || {};
+  const printDate = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const copyMarkdown = async () => {
     try {
@@ -1266,6 +1464,7 @@ export function LaporanAiView({ edom, onJump }) {
 
   return (
     <>
+      <div className="t5-screen-only">
       <T5Card
         title="Ringkasan Mutu — Rekapitulasi Menyeluruh EDOM"
         sub="Ringkasan terstruktur dari capaian aspek pembelajaran, komentar mahasiswa, dan realisasi perkuliahan"
@@ -1377,6 +1576,267 @@ export function LaporanAiView({ edom, onJump }) {
           </p>
         )}
       </T5Card>
+      </div>
+
+      <article className="t5-print-report" aria-hidden="true">
+        <header className="t5-pr-kop">
+          <p className="t5-pr-kop-inst">Kementerian Pendidikan Tinggi, Sains, dan Teknologi</p>
+          <p className="t5-pr-kop-inst">Universitas Halu Oleo · Fakultas Teknik</p>
+          <p className="t5-pr-kop-sub">Jurusan Teknik Informatika — Kendari</p>
+        </header>
+
+        <div className="t5-pr-title">
+          <h1>Laporan Evaluasi Dosen oleh Mahasiswa (EDOM) dan Realisasi Perkuliahan</h1>
+          <p>
+            Periode: <b>{edom.semester_label || edom.semester || '2025.2'}</b> · Tanggal Cetak: {printDate}
+          </p>
+        </div>
+
+        <section className="t5-pr-sec">
+          <h2>I. Ringkasan Eksekutif</h2>
+          {execSummary.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          <p className="t5-pr-table-cap">Tabel 1. Ringkasan Indikator Utama Evaluasi Pembelajaran</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>Indikator</th>
+                <th>Capaian</th>
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Total Jawaban Kuesioner EDOM</td>
+                <td><b>{sum.n_responden ?? 0}</b></td>
+                <td>{sum.jumlah_aspek || 15} butir instrumen pertanyaan (Q1–Q15)</td>
+              </tr>
+              <tr>
+                <td>Rata-rata Skor Keseluruhan</td>
+                <td><b>{fNum(sum.rata_keseluruhan, 2)} / 5,00</b></td>
+                <td>Predikat {sum.predikat_keseluruhan || '—'} ({fPct(sum.rata_persen_4_5)} nilai 4–5)</td>
+              </tr>
+              <tr>
+                <td>Cakupan Dosen &amp; Mata Kuliah</td>
+                <td><b>{sum.jumlah_dosen ?? 0} Dosen / {sum.jumlah_mata_kuliah ?? 0} MK</b></td>
+                <td>{sum.jumlah_dosen_memadai || 0} dosen memadai (n≥5) pada {sum.jumlah_kelas || 0} kelas</td>
+              </tr>
+              <tr>
+                <td>Komentar Terbuka &amp; Tema Masukan</td>
+                <td><b>{sum.jumlah_komentar ?? 0} Komentar</b></td>
+                <td>{sum.jumlah_topik || 0} klaster topik utama; {sum.jumlah_tema_keluhan || 0} tema saran/keluhan</td>
+              </tr>
+              {perk.available && (
+                <tr>
+                  <td>Realisasi Perkuliahan &amp; Ujian</td>
+                  <td><b>{perkSum.total_pertemuan || 0} Pertemuan</b></td>
+                  <td>
+                    {perkSum.total_offline || 0} Offline ({fPct(perkSum.persen_offline)}), {perkSum.total_online || 0} Online ({fPct(perkSum.persen_online)}) · UTS {fPct(perkSum.persen_uts)} · UAS {fPct(perkSum.persen_uas)}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="t5-pr-sec">
+          <h2>II. Evaluasi Kuantitatif Dimensi dan Aspek (Q1–Q15)</h2>
+          <p className="t5-pr-table-cap">Tabel 2. Capaian Rata-rata per Dimensi Pembelajaran</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>Dimensi Pembelajaran</th>
+                <th>Butir</th>
+                <th>Visualisasi</th>
+                <th>Rata-rata</th>
+                <th>95% CI</th>
+                <th>Predikat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dimensi.map((dm) => (
+                <tr key={dm.dimensi}>
+                  <td>{dm.dimensi}</td>
+                  <td>{dm.butir}</td>
+                  <td>
+                    <span className="t5-pr-bar">
+                      <i style={{ width: `${Math.min(100, ((dm.rata_rata || 0) / 5) * 100)}%` }} />
+                    </span>
+                  </td>
+                  <td><b>{fNum(dm.rata_rata, 2)}</b></td>
+                  <td>{fNum(dm.ci_bawah, 2)}–{fNum(dm.ci_atas, 2)}</td>
+                  <td>{dm.predikat}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <p className="t5-pr-table-cap">Tabel 3. Rincian Skor per Butir Pertanyaan (Q1–Q15)</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Aspek Evaluasi</th>
+                <th>Skor</th>
+                <th>SD</th>
+                <th>Nilai 4–5</th>
+                <th>Nilai 1–3</th>
+                <th>Predikat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aspek.map((a) => (
+                <tr key={a.pertanyaan}>
+                  <td><b>{a.pertanyaan}</b></td>
+                  <td>{a.teks_pertanyaan}</td>
+                  <td><b>{fNum(a.rata_rata, 2)}</b></td>
+                  <td>{fNum(a.sd, 2)}</td>
+                  <td>{fPct(a.persen_nilai_4_5)}</td>
+                  <td>{fPct(a.persen_nilai_1_3)}</td>
+                  <td>{a.predikat}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="t5-pr-sec">
+          <h2>III. Rekapitulasi Kinerja dan Keaktifan Dosen (Top 10)</h2>
+          <p className="t5-pr-table-cap">Tabel 4. Daftar 10 Dosen Paling Aktif Berdasarkan Cakupan Mata Kuliah dan Isian</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Nama Dosen</th>
+                <th>MK</th>
+                <th>Pertemuan/Kls</th>
+                <th>Isian</th>
+                <th>Skor EDOM</th>
+                <th>Status</th>
+                <th>Predikat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dosenTop.map((d, idx) => (
+                <tr key={d.dosen}>
+                  <td>{idx + 1}</td>
+                  <td>{d.dosen}</td>
+                  <td>{d.jumlah_mk}</td>
+                  <td>{d.rata_pertemuan_kelas_terisi != null ? fNum(d.rata_pertemuan_kelas_terisi, 1) : '—'}</td>
+                  <td>{d.n_isian}</td>
+                  <td><b>{fNum(d.rata_rata, 2)}</b></td>
+                  <td>{d.status_data}</td>
+                  <td>{d.predikat}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {perk.available && (
+          <section className="t5-pr-sec">
+            <h2>IV. Realisasi Perkuliahan dan Metode Ujian</h2>
+            <p className="t5-pr-table-cap">Tabel 5. Distribusi Metode Evaluasi Ujian per Kelas ({perkSum.total_kelas || 0} Kelas)</p>
+            <table className="t5-pr-table">
+              <thead>
+                <tr>
+                  <th>Metode Ujian</th>
+                  <th>Jumlah Kelas</th>
+                  <th>Persentase</th>
+                  <th>Visualisasi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(perk.metode || []).map((m) => (
+                  <tr key={m.metode}>
+                    <td>{m.metode}</td>
+                    <td>{m.jumlah}</td>
+                    <td>{fPct(m.persen)}</td>
+                    <td>
+                      <span className="t5-pr-bar">
+                        <i style={{ width: `${Math.min(100, m.persen || 0)}%` }} />
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        <section className="t5-pr-sec">
+          <h2>{perk.available ? 'V' : 'IV'}. Analisis Tema Komentar, Saran, dan Keluhan Mahasiswa</h2>
+          <p className="t5-pr-table-cap">Tabel {perk.available ? 6 : 5}. Profil Klaster Topik Komentar Terbuka</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>Klaster</th>
+                <th>Tema Utama</th>
+                <th>Jumlah</th>
+                <th>Persentase</th>
+                <th>Rata Skor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topik.map((t) => (
+                <tr key={t.cluster}>
+                  <td>Klaster {t.cluster}</td>
+                  <td>{t.nama_topik}</td>
+                  <td>{t.jumlah_komentar}</td>
+                  <td>{fPct(t.persen)}</td>
+                  <td>{fNum(t.rata_skor_isian, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <p className="t5-pr-table-cap">Tabel {perk.available ? 7 : 6}. Rekapitulasi Tema Saran dan Keluhan Mahasiswa</p>
+          <table className="t5-pr-table">
+            <thead>
+              <tr>
+                <th>Tema Masukan</th>
+                <th>Total</th>
+                <th>Keluhan</th>
+                <th>Saran</th>
+                <th>Rata Skor Isian</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tema.map((t) => (
+                <tr key={t.tema}>
+                  <td>{t.tema}</td>
+                  <td>{t.jumlah_komentar}</td>
+                  <td>{t.komentar_keluhan}</td>
+                  <td>{t.komentar_saran}</td>
+                  <td>{fNum(t.rata_skor_isian, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="t5-pr-sec">
+          <h2>{perk.available ? 'VI' : 'V'}. Rekomendasi Tindak Lanjut</h2>
+          <ol>
+            {recs.map((r, i) => (
+              <li key={i}>
+                <b>{r.bidang} ({r.prioritas}):</b> {r.aksi}
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <div className="t5-pr-sign">
+          <div className="t5-pr-sign-box">
+            <div>Kendari, {printDate}</div>
+            <div>Ketua Jurusan Teknik Informatika,</div>
+            <div style={{ height: 54 }} />
+            <div><b>______________________________</b></div>
+            <div>NIP. _________________________</div>
+          </div>
+        </div>
+      </article>
     </>
   );
 }

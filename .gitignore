@@ -3,11 +3,15 @@ __pycache__/
 *.pyc
 .venv/
 model/*.joblib
+!model/kmeans_topik.joblib
 model/original_model.json
 
 # Data dan kredensial lokal (jangan unggah)
 /data/*
 !/data/README.md
+!/data/*.csv
+!/data/*.xlsx
+/data/data_ds_terisi_*.csv
 .env
 .env.*
 !.env.example
@@ -27,6 +31,7 @@ AKUN_*.txt
 *.pkl
 *.pickle
 *.joblib
+!model/kmeans_topik.joblib
 .pytest_cache/
 .coverage
 htmlcov/

@@ -3,11 +3,14 @@ from pathlib import Path
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 from contextlib import contextmanager
-import os,json,hashlib,secrets,calendar
+from concurrent.futures import ThreadPoolExecutor
+import os,json,hashlib,secrets,calendar,re
 import pandas as pd
-from .config import (ROOT, DB, MODEL, MANIFEST, LEGACY_ACCOUNTS, DOSEN_ACCOUNTS, EXTRA_STUDENT_ACCOUNTS, SNAPSHOT, TZ, MODEL_VERSION)
+from .config import (ROOT, DB, MODEL, MANIFEST, LEGACY_ACCOUNTS, DOSEN_ACCOUNTS, EXTRA_STUDENT_ACCOUNTS, SNAPSHOT, TZ, MODEL_VERSION, DEMO, MODE, MODEL6)
 from .dataset_loader import academic_excel
 from .storage import connection
+from .model6 import infer as model6_infer
+from .advisor_names import canonical_advisor_name
 from model.akademik.model_runtime_revisi import (
     normalisasi_kolom, agregasi_prestasi, prediksi_dari_berkas, hasil_ke_json_records, load_bundle
 )
@@ -49,7 +52,7 @@ from functools import lru_cache
 def source_ta_stages():
     p=ROOT/'data/tugas_akhir/data.json'
     if not p.exists():return {}
-    return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text())['monitor']}
+    return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text(encoding='utf-8'))['monitor']}
 def student_rows(c,where='',params=(),operational=True):
     result=[]
     grades={r['nim']:dict(r) for r in c.execute('SELECT * FROM topik1_kelulusan')} if operational else {}
@@ -66,7 +69,9 @@ def student_rows(c,where='',params=(),operational=True):
             elif stage:effective='aktif';origin='Tahap aktif pada sumber TA'
         if operational:
             x['status_mahasiswa_sumber']=raw;x['status_mahasiswa']=effective;x['status_kelulusan_simulasi']=origin
-            if effective=='lulus':
+            if x.get('mandiri_complete') is False and effective=='aktif':
+                x['prediction']={**x['prediction'],'lama_studi_perkiraan_bulan':None,'lama_studi_perkiraan_semester':None,'lama_studi_perkiraan_teks':None,'rentang_bulan_bawah':None,'rentang_bulan_atas':None,'rentang_teks':None,'perkiraan_bulan_lulus':None,'sisa_studi_bulan':None,'prediksi_ketepatan_waktu':None,'melewati_ambang':False,'melewati_batas_berjalan':False,'perlu_tindak_lanjut_pa':False,'alasan':'Lengkapi IPS dan SKS semester 1–4 serta IPK kumulatif terlebih dahulu.'}
+            elif effective=='lulus':
                 x['prediction']={**x['prediction'],'perlu_tindak_lanjut_pa':False,'melewati_batas_berjalan':False,'melewati_ambang':False,'lama_studi_perkiraan_bulan':None,'alasan':'Status lulus dalam data operasional simulasi.'}
             elif raw=='lulus' and effective=='aktif':
                 # Historical outcome cannot be reused as a model prediction for an active person.
@@ -95,7 +100,10 @@ def recalculate(c,nims=None):
     cols=['nim','id_prestasi','jenis_catatan','jenis_prestasi','tingkat_prestasi','prestasi_diraih','semester_ke','terverifikasi']
     counts,_=agregasi_prestasi(pd.DataFrame(records,columns=cols),ids,nim_tercakup=[s['nim'] for s in rows if s['prestasi_tercakup']],require_id=True)
     for s in rows:s['jumlah_prestasi']=None if pd.isna(counts[s['nim']]) else int(counts[s['nim']])
-    result=hasil_ke_json_records(prediksi_dari_berkas(MODEL,pd.DataFrame(rows),tanggal_data=SNAPSHOT,manifest=MANIFEST))
+    if MODEL6 is not None:
+        result=[model6_infer(s) for s in rows]
+    else:
+        result=hasil_ke_json_records(prediksi_dari_berkas(MODEL,pd.DataFrame(rows),tanggal_data=SNAPSHOT,manifest=MANIFEST))
     for s,p in zip(rows,result):
         c.execute('UPDATE students SET prediction=?,achievement_count=? WHERE nim=?',(json.dumps(p,ensure_ascii=False),s['jumlah_prestasi'],s['nim']))
     return result
@@ -137,6 +145,8 @@ def init():
         CREATE TABLE IF NOT EXISTS user_photos(uid INTEGER PRIMARY KEY REFERENCES users(id),photo BLOB NOT NULL,photo_type TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mentoring(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL,start_at TEXT NOT NULL,end_at TEXT NOT NULL,topic TEXT NOT NULL,state TEXT NOT NULL,request_at TEXT NOT NULL,response TEXT,completed_at TEXT,completed_date TEXT);
         CREATE TABLE IF NOT EXISTS mentoring_demo(id TEXT PRIMARY KEY REFERENCES mentoring(id));
+        CREATE TABLE IF NOT EXISTS mentoring_messages(id TEXT PRIMARY KEY,mentoring_id TEXT NOT NULL REFERENCES mentoring(id),sender_role TEXT NOT NULL,sender_login TEXT NOT NULL,sender_name TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_mentoring_msg ON mentoring_messages(mentoring_id,created);
         CREATE TABLE IF NOT EXISTS confirmations(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),cycle INTEGER NOT NULL,session_ids TEXT NOT NULL,advisor TEXT,state TEXT NOT NULL,created TEXT NOT NULL,decided TEXT,decision_by TEXT,note TEXT,UNIQUE(nim,cycle));
         CREATE TABLE IF NOT EXISTS achievements(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),event_id TEXT NOT NULL,kind TEXT NOT NULL,category TEXT NOT NULL,level TEXT NOT NULL,result TEXT NOT NULL,semester INTEGER NOT NULL,verified INTEGER NOT NULL,state TEXT NOT NULL,source TEXT NOT NULL,title TEXT,evidence TEXT,created TEXT NOT NULL,review_note TEXT,UNIQUE(nim,event_id,source));
         CREATE TABLE IF NOT EXISTS achievement_details(id TEXT PRIMARY KEY REFERENCES achievements(id),title TEXT,period TEXT,evidence TEXT,state TEXT,review_note TEXT);
@@ -152,6 +162,7 @@ def init():
         CREATE TABLE IF NOT EXISTS alert_tracking(alert_key TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),state TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS notification_reads(uid INTEGER NOT NULL REFERENCES users(id),alert_key TEXT NOT NULL,read_at TEXT NOT NULL,PRIMARY KEY(uid,alert_key));
         CREATE TABLE IF NOT EXISTS note_schedule(id TEXT PRIMARY KEY REFERENCES notes(id),scheduled TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS student_onboarding(nim TEXT PRIMARY KEY REFERENCES students(nim),completed INTEGER NOT NULL DEFAULT 0,required INTEGER NOT NULL DEFAULT 1,completed_at TEXT,updated_at TEXT);
         CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created);
         CREATE INDEX IF NOT EXISTS idx_v72_advisor ON students(advisor);
         CREATE INDEX IF NOT EXISTS idx_v72_mentoring ON mentoring(nim,state);
@@ -159,11 +170,12 @@ def init():
         CREATE UNIQUE INDEX IF NOT EXISTS idx_v72_login_case ON users(role,lower(login));
         """)
         if c.execute('SELECT COUNT(*) FROM students').fetchone()[0]:
-            init_pa_catalog(c);migrate_local_kajur(c);migrate_extra_student_accounts(c);bootstrap_production_accounts(c)
+            init_pa_catalog(c);migrate_official_advisor_names(c);migrate_local_kajur(c);migrate_extra_student_accounts(c);bootstrap_production_accounts(c)
             if not c.execute("SELECT 1 FROM app_migrations WHERE name='v77'").fetchone():
                 migrate_achievement_names(c)
                 if os.environ.get('MONITOR_TEST_FIXTURES')!='1':seed_demo_mentoring(c,(2022,2023,2024))
                 c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
+            sync_ukt_20261_accounts(c)
             return
         for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
             name=source['nama'];file=ROOT/'data/akademik'/name
@@ -186,6 +198,7 @@ def init():
             migrate_extra_student_accounts(c)
             bootstrap_production_accounts(c)
             seed_demo_mentoring(c)
+            sync_ukt_20261_accounts(c)
             return
         # Choose a currently predictable student with a known PA so the entire demo is usable.
         eligible=[s for s in student_rows(c) if s['pembimbing_akademik'] and s['prediction']['lama_studi_perkiraan_bulan'] is not None and (s['jumlah_prestasi'] or 0)<3]
@@ -318,6 +331,135 @@ def migrate_extra_student_accounts(c):
         audit(c,{'login':'sistem','role':'sistem'},'Tambah akun mahasiswa lokal',nim,None,{'login':nim,'role':'mahasiswa'},'Penambahan akun angkatan 2024 V7.6.1')
 
 
+def cohort_from_nim(nim, fallback=None):
+    """Turunkan angkatan dari format NIM E1E1{2 digit angkatan}... (mis. E1E124003 -> 2024)."""
+    m = re.match(r'^E1E1(\d{2})', str(nim or '').strip().upper())
+    if m:
+        yr = 2000 + int(m.group(1))
+        if 2015 <= yr <= 2035:
+            return yr
+    try:
+        return int(fallback) if fallback else now().year
+    except (TypeError, ValueError):
+        return now().year
+
+
+def ensure_onboarding_table(c):
+    c.execute(
+        "CREATE TABLE IF NOT EXISTS student_onboarding("
+        "nim TEXT PRIMARY KEY REFERENCES students(nim),"
+        "completed INTEGER NOT NULL DEFAULT 0,"
+        "required INTEGER NOT NULL DEFAULT 1,"
+        "completed_at TEXT,updated_at TEXT)"
+    )
+
+
+def student_onboarding_status(c, nim):
+    ensure_onboarding_table(c)
+    row = c.execute(
+        "SELECT required, completed, completed_at FROM student_onboarding WHERE upper(nim)=upper(?)",
+        (str(nim or '').strip(),),
+    ).fetchone()
+    if not row:
+        return {"required": False, "completed": True, "needs_onboarding": False, "completed_at": None}
+    req = bool(row["required"])
+    done = bool(row["completed"])
+    return {"required": req, "completed": done, "needs_onboarding": bool(req and not done), "completed_at": row["completed_at"]}
+
+
+def sync_ukt_20261_accounts(c):
+    """Provision akun mahasiswa dari data/akademik/Sudah_Bayar_UKT_20261.xlsx (username=NIM, sandi=NIM).
+
+    Idempoten via app_migrations ('ukt_20261_accounts_v1'): berjalan sekali per database sehingga
+    tidak menimpa kata sandi yang sudah diubah mahasiswa maupun status onboarding yang sudah selesai.
+    """
+    if os.environ.get('MONITOR_TEST_FIXTURES') == '1':
+        return
+    ensure_onboarding_table(c)
+    if c.execute("SELECT 1 FROM app_migrations WHERE name='ukt_20261_accounts_v1'").fetchone():
+        return
+    xlsx_path = ROOT / 'data' / 'akademik' / 'Sudah_Bayar_UKT_20261.xlsx'
+    if not xlsx_path.is_file():
+        return
+    import openpyxl
+
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    ws = wb.active
+    entries = []
+    seen = set()
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if not row or len(row) < 3 or not row[1]:
+            continue
+        nim = str(row[1]).strip().upper()
+        if not re.fullmatch(r'E1E1\d{5,10}', nim) or nim in seen:
+            continue
+        seen.add(nim)
+        nama = ' '.join(str(row[2] or '').split()) or nim
+        entries.append((nim, nama, cohort_from_nim(nim)))
+    wb.close()
+    if not entries:
+        return
+
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
+        hashes = dict(zip((e[0] for e in entries), pool.map(hash_password, (e[0] for e in entries))))
+
+    ts = stamp()
+    created_users = 0
+    updated_users = 0
+    created_students = 0
+    for nim, nama, cohort in entries:
+        stu = c.execute("SELECT nim FROM students WHERE upper(nim)=upper(?)", (nim,)).fetchone()
+        if not stu:
+            payload = {
+                'nim': nim,
+                'nama_mahasiswa': nama,
+                'angkatan': cohort,
+                'status_mahasiswa': 'aktif',
+                'pembimbing_akademik': None,
+                'prestasi_tercakup': True,
+            }
+            c.execute(
+                "INSERT INTO students(nim,advisor,cohort,data,achievement_source,covered,achievement_count) VALUES(?,?,?,?,?,1,0)",
+                (nim, None, cohort, json.dumps(payload, ensure_ascii=False), 'topik3'),
+            )
+            created_students += 1
+            real_nim = nim
+        else:
+            real_nim = stu['nim']
+
+        pw_hash = hashes[nim]
+        u_row = c.execute("SELECT id FROM users WHERE role='mahasiswa' AND (upper(ref)=upper(?) OR lower(login)=lower(?))", (real_nim, real_nim)).fetchone()
+        if u_row:
+            c.execute(
+                "UPDATE users SET login=?,ref=?,password=?,local_initial=0,auth_version=auth_version+1 WHERE id=?",
+                (real_nim, real_nim, pw_hash, u_row['id']),
+            )
+            updated_users += 1
+        else:
+            c.execute(
+                "INSERT INTO users(role,login,ref,password,local_initial) VALUES('mahasiswa',?,?,?,0)",
+                (real_nim, real_nim, pw_hash),
+            )
+            created_users += 1
+
+        c.execute(
+            "INSERT INTO student_onboarding(nim,completed,required,completed_at,updated_at) VALUES(?,0,1,NULL,?) "
+            "ON CONFLICT(nim) DO UPDATE SET required=1, updated_at=excluded.updated_at",
+            (real_nim, ts),
+        )
+
+    c.execute("INSERT INTO app_migrations(name) VALUES('ukt_20261_accounts_v1')")
+    audit(
+        c,
+        {'login': 'sistem', 'role': 'sistem'},
+        'Provision akun mahasiswa UKT 20261',
+        f'{len(entries)} mahasiswa',
+        None,
+        {'total': len(entries), 'akun_baru': created_users, 'akun_diperbarui': updated_users, 'mahasiswa_baru': created_students},
+        'Impor daftar Sudah Bayar UKT 20261 (username & sandi = NIM, wajib lengkapi data diri saat login)',
+    )
+
+
 def migrate_dosen_csv_accounts(c):
     """Seed missing lecturer accounts from seed/akun_dosen_hash.json cleanly and idempotently.
 
@@ -378,11 +520,30 @@ def init_pa_catalog(c):
     """Keep original SK directory even if the last advisee is reassigned. Idempotent migration."""
     names=set()
     for row in c.execute('SELECT data,advisor FROM students'):
-        original=json.loads(row['data']).get('pembimbing_akademik')
+        original=canonical_advisor_name(json.loads(row['data']).get('pembimbing_akademik'))
         if original:names.add(original)
-        if row['advisor']:names.add(row['advisor'])
+        adv=canonical_advisor_name(row['advisor'])
+        if adv:names.add(adv)
     for name in sorted(names):
         c.execute('INSERT INTO advisor_catalog(name) VALUES(?) ON CONFLICT(name) DO NOTHING',(name,))
+
+def migrate_official_advisor_names(c):
+    """Normalize existing PA names across operational tables to official names with degrees."""
+    if c.execute("SELECT 1 FROM app_migrations WHERE name='v10_advisor_names'").fetchone():
+        return
+    existing_cat=[r['name'] for r in c.execute('SELECT name FROM advisor_catalog')]
+    for old_name in existing_cat:
+        canon=canonical_advisor_name(old_name)
+        if canon and canon!=old_name:
+            c.execute('INSERT INTO advisor_catalog(name) VALUES(?) ON CONFLICT(name) DO NOTHING',(canon,))
+            c.execute('UPDATE students SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute("UPDATE users SET ref=? WHERE role='dosen' AND ref=?",(canon,old_name))
+            c.execute('UPDATE mentoring SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE confirmations SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE notes SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE pa_requests SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('DELETE FROM advisor_catalog WHERE name=?',(old_name,))
+    c.execute("INSERT INTO app_migrations(name) VALUES('v10_advisor_names') ON CONFLICT(name) DO NOTHING")
 
 def audit(c,u,action,target,before=None,after=None,reason=None):
     enc=lambda v:json.dumps(v,ensure_ascii=False) if v is not None else None

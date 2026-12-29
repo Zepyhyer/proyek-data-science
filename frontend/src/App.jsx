@@ -1,3 +1,4 @@
+import { duration } from './features/akademik/PredictionStatus.jsx';
 import './features/tugas_akhir/tugas_akhir.css';
 import React from 'react';
 import {
@@ -14,6 +15,7 @@ import {
   motionPreference,
   syncMotion,
   MotionToggle,
+  Loader3D,
   Loading,
   AssistantHistory,
   Icon,
@@ -54,6 +56,11 @@ import {
   Profile360,
   ProfileEdit,
   Achievements,
+  OnboardingView,
+  RingkasanPrediksiView,
+  PrediksiKelulusanHub,
+  MahasiswaBerisikoView,
+  PrediksiSayaMandiriView,
 } from './features/akademik/index.jsx';
 import {
   Reminder,
@@ -111,15 +118,16 @@ class PageErrorBoundary extends React.Component {
 
 function Pages({ app, d }) {
   const ui = { Card, Stat, Table, Icon, Banner, Info, Select, Form, Paging, Brand, fmt, url };
-  if (d.page === 'maba-form') return <React.Suspense fallback={<Card title="Memuat formulir…" />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
-  if (TOPIC1_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Tugas Akhir…" />}><Topic1Pages app={app} d={d} ui={ui} /></React.Suspense>;
-  if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Card title="Memuat modul Riset…" />}><Topic4Pages d={d} app={app} /></React.Suspense>;
-  if (d.page === 'edom') return <React.Suspense fallback={<Card title="Memuat Rekap EDOM…" />}><IntegratedEdom app={app} d={d} ui={ui} /></React.Suspense>;
+  if (d.page === 'lengkapi-data') return <OnboardingView app={app} d={d} />;
+  if (d.page === 'maba-form') return <React.Suspense fallback={<Loading />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
+  if (TOPIC1_PAGES.includes(d.page)) return <React.Suspense fallback={<Loading />}><Topic1Pages app={app} d={d} ui={ui} /></React.Suspense>;
+  if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Loading />}><Topic4Pages d={d} app={app} /></React.Suspense>;
+  if (d.page === 'edom') return <React.Suspense fallback={<Loading />}><IntegratedEdom app={app} d={d} ui={ui} /></React.Suspense>;
   if (['edom-isi', 'edom-saya', 'edom-kelola', 'minat-bimbingan', 'optimasi-pa'].includes(d.page)) {
     return (
       <>
         <Banner title={d.title} sub="Sistem Informasi Akademik Terpadu TI UHO" />
-        <React.Suspense fallback={<Card title="Memuat layanan…" />}>
+        <React.Suspense fallback={<Loading />}>
           {['edom-isi', 'edom-saya', 'edom-kelola'].includes(d.page) ? (
             <EdomPortalPages app={app} d={d} ui={ui} />
           ) : d.page === 'minat-bimbingan' ? (
@@ -135,7 +143,7 @@ function Pages({ app, d }) {
     return (
       <>
         <Banner title={d.title} sub="Pemetaan minat, bakat, dan prestasi mahasiswa" role="MINAT & PRESTASI" />
-        <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={d} ui={ui} /></React.Suspense>
+        <React.Suspense fallback={<Loading />}><Topic3Pages app={app} d={d} ui={ui} /></React.Suspense>
       </>
     );
   }
@@ -155,7 +163,10 @@ function Pages({ app, d }) {
           <Stat name="IPK" v={fmt(s.ipk)} icon="cap" />
           <Stat name="IPS terakhir" v={fmt(s.ips)} />
           <Stat name="SKS" v={fmt(s.sks, 0)} icon="book" />
-          <Stat name="Estimasi studi (bulan)" v={fmt(s.prediction?.lama_studi_perkiraan_bulan, 1)} icon="alert" color="red" />
+          <div className="t2forecast"><Stat name="Estimasi kelulusan"
+            v={s.prediction?.lama_studi_perkiraan_bulan != null ? duration(s.prediction.lama_studi_perkiraan_bulan) : 'Belum tersedia'}
+            icon={s.prediction?.lama_studi_perkiraan_bulan != null ? 'cap' : 'lock'}
+            color={s.prediction?.lama_studi_perkiraan_bulan > 48 ? 'red' : 'blue'} /></div>
         </div>
         <ActionFocus d={d} />
         <div className="two-col">
@@ -196,7 +207,7 @@ function Pages({ app, d }) {
         <Profile360 d={d} />
         {p === 'detail' && <EditAcademicPanel app={app} d={d} s={s} />}
         {student && p === 'profil' && <><ProfileAchievements d={d} /><ProfileEdit app={app} d={d} /></>}
-        {d.u.role === 'kajur' && <a className="btn soft" href={url('/pa', { q: s.NIM })}>Kelola penetapan PA</a>}
+        {['admin', 'kajur'].includes(d.u.role) && <a className="btn soft" href={url('/pa', { q: s.NIM })}>Kelola penetapan PA</a>}
         <div className="v6-tabs">
           {['akademik', 'prediksi', 'bimbingan'].map(t => (
             <a
@@ -240,16 +251,13 @@ function Pages({ app, d }) {
         <Semester s={s} />
       </>
     );
-  } else if (student && p === 'prediksi') {
-    body = (
-      <>
-        <div className="two-col">
-          <Risk s={s} d={d} app={app} />
-          <ManualPredict app={app} d={d} />
-        </div>
-      </>
-    );
-  } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
+  } else if (p === 'ringkasan-prediksi') {
+    body = <RingkasanPrediksiView app={app} d={d} />;
+  } else if (p === 'mahasiswa-berisiko') {
+    body = <MahasiswaBerisikoView app={app} d={d} />;
+  } else if (p === 'prediksi') {
+    body = student ? <PrediksiSayaMandiriView app={app} d={d} /> : <PrediksiKelulusanHub app={app} d={d} />;
+  } else if (['mahasiswa', 'monitoring', 'laporan'].includes(p)) {
     body = (
       <>
         {p === 'prediksi' && (admin ? (
@@ -312,14 +320,14 @@ function Pages({ app, d }) {
     body = <Confirmations app={app} d={d} />;
   } else if (p === 'prestasi') {
     body = student ? (
-      <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={{ ...d, page: 'prestasi-saya' }} ui={ui} /></React.Suspense>
+      <React.Suspense fallback={<Loading />}><Topic3Pages app={app} d={{ ...d, page: 'prestasi-saya' }} ui={ui} /></React.Suspense>
     ) : (
       <Achievements app={app} d={d} />
     );
   } else if (p === 'audit') {
     body = (
       <>
-        {d.u.role === 'kajur' && (
+        {['admin', 'kajur'].includes(d.u.role) && (
           <div className="v6-tabs v8-subtabs">
             <a className="btn soft" href="/audit-model">Audit Metodologi &amp; Model</a>
           </div>
@@ -327,8 +335,8 @@ function Pages({ app, d }) {
         <Audit app={app} d={d} />
       </>
     );
-  } else if (p === 'audit-model' && d.u.role === 'kajur') {
-    body = <React.Suspense fallback={<Card title="Memuat audit model…" />}><AuditMetodologiPage d={d} /></React.Suspense>;
+  } else if (p === 'audit-model' && ['admin', 'kajur'].includes(d.u.role)) {
+    body = <React.Suspense fallback={<Loading />}><AuditMetodologiPage d={d} /></React.Suspense>;
   } else if (p === 'pengaturan') {
     body = <Password app={app} d={d} />;
   } else if (p === 'pengguna') {
@@ -652,7 +660,7 @@ class App extends React.Component {
           <h3>{modalConfirm.title || 'Konfirmasi Tindakan'}</h3>
           <p>{modalConfirm.message}</p>
           <div className="inline-form">
-            <button type="button" className="btn primary" onClick={() => { const fn = modalConfirm.onConfirm; this.setState({ modalConfirm: null }); fn && fn(); }}>{modalConfirm.confirmLabel || 'Lanjutkan'}</button>
+            <button type="button" className={'btn ' + (modalConfirm.danger ? 'v71-btn-danger' : 'primary')} onClick={() => { const fn = modalConfirm.onConfirm; this.setState({ modalConfirm: null }); fn && fn(); }}>{modalConfirm.confirmLabel || 'Lanjutkan'}</button>
             <button type="button" className="btn soft" onClick={() => this.setState({ modalConfirm: null })}>Batal</button>
           </div>
         </div>
@@ -680,7 +688,22 @@ class App extends React.Component {
       if (d.page === 'maba-form') {
         return <React.Suspense fallback={<main className="login-shell"><Loading /></main>}><MabaFormPage app={this} d={d} ui={{ Card, Select, Form, Icon, Brand, fmt }} /></React.Suspense>;
       }
-      return <><Login app={this} d={d} />{modalEl}{toastEl}{error && <div className="v6-toast">{error}</div>}</>;
+      return <><Login app={this} d={d} />{modalEl}{toastEl}{busy && <Loader3D overlay />}{error && <div className="v6-toast">{error}</div>}</>;
+    }
+    if (d.page === 'lengkapi-data' && d.onboarding_required) {
+      return (
+        <>
+          <OnboardingView app={this} d={d} standalone />
+          {modalEl}
+          {toastEl}
+          {busy && (
+            <>
+              <div className="v61-progress" aria-hidden="true" />
+              <Loader3D overlay />
+            </>
+          )}
+        </>
+      );
     }
     const role = d.u.role;
     const roleShort = ROLE[role] || 'Pengguna';
@@ -689,8 +712,8 @@ class App extends React.Component {
     const searchPlaceholder = role === 'mahasiswa'
       ? 'Cari layanan atau tanya…'
       : role === 'dosen'
-        ? 'Cari NIM/nama bimbingan…'
-        : 'Cari NIM/nama atau tanya…';
+        ? 'Cari NIM/nama/HP bimbingan…'
+        : 'Cari NIM/nama/HP atau tanya…';
     return (
       <>
         <a className="v71-skip" href="#main-content">Lewati ke konten utama</a>
@@ -724,7 +747,7 @@ class App extends React.Component {
               >
                 <Icon name="menu" />
               </button>
-              <span className="crumb"><span className="v8-crumb-root">{crumbPrefix}</span><span className="v8-crumb-sep" aria-hidden="true">/</span><b>{d.title}</b></span>
+              {d.demo && <span className="pill warning">Demo</span>}<span className="crumb"><span className="v8-crumb-root">{crumbPrefix}</span><span className="v8-crumb-sep" aria-hidden="true">/</span><b>{d.title}</b></span>
               <div className="top-actions">
                 <form
                   className="global-search"
@@ -736,6 +759,16 @@ class App extends React.Component {
                     if (role !== 'mahasiswa') {
                       const nimM = q.match(/\b(e1e1\d{5})\b/i);
                       if (nimM) { this.go('/detail/' + nimM[1].toUpperCase()); return; }
+                      const cleanPhone = q.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/[–—−]/g, '-').trim();
+                      const isPhoneQ = /^[\d+\-\s().]+$/.test(cleanPhone) && cleanPhone.replace(/\D/g, '').length >= 4;
+                      if (isPhoneQ) {
+                        if (d.page === 'ta-monitoring') {
+                          this.go(url('/ta-monitoring', { q: cleanPhone }));
+                        } else {
+                          this.go(url('/mahasiswa', { q: cleanPhone }));
+                        }
+                        return;
+                      }
                       if (!/^(bagaimana|ringkasan|status|hasil|prediksi|estimasi|apa|kapan|jadwal|peringatan)/i.test(q) && q.split(/\s+/).length <= 3 && !/\?$/.test(q)) {
                         this.go(url('/mahasiswa', { q }));
                         return;
@@ -792,10 +825,7 @@ class App extends React.Component {
         {busy && (
           <>
             <div className="v61-progress" aria-hidden="true" />
-            <div className="v6-loading" role="status">
-              <span className="v61-spinner" aria-hidden="true" />
-              {this.state.pendingAction === '/predict' ? 'Menghitung estimasi…' : this.state.pendingAction === 'navigation' ? 'Memuat halaman…' : 'Memproses…'}
-            </div>
+            <Loader3D overlay />
           </>
         )}
         <button className="v6-ai-launch" aria-expanded={ai} onClick={() => this.setState({ ai: !ai })}>
@@ -809,7 +839,7 @@ class App extends React.Component {
               <header>
                 <div className="v71-ai-brand">
                   <span><Icon name="robot" /></span>
-                  <div><b>TI Academic Assistant</b><small>Groq AI · Portal MCP Terpadu</small></div>
+                  <div><b>TI Academic Assistant</b><small>Asisten Informasi Akademik</small></div>
                 </div>
                 <div className="v71-ai-actions">
                   {messages.length > 0 && (
@@ -829,21 +859,13 @@ class App extends React.Component {
               </header>
               <AssistantHistory messages={messages} busy={this.state.aiBusy}>
                 <p className="ai-bubble">
-                  Halo! Saya <strong>TI Academic Assistant</strong> berbasis <strong>Groq AI + MCP</strong> yang terhubung langsung dengan data Portal TI UHO sesuai hak akses Anda. Tanyakan seputar Tugas Akhir, estimasi kelulusan, bimbingan PA, minat &amp; prestasi, riset, atau EDOM.
+                  Halo! Saya <strong>TI Academic Assistant</strong> yang siap membantu informasi Tugas Akhir, estimasi kelulusan, bimbingan PA, minat &amp; prestasi, riset, dan EDOM sesuai hak akses Anda.
                 </p>
                 {messages.map((m, i) => (
                   <div key={i} className={'v61-message ' + (m.mine ? 'v61-mine' : '')}>
                     <p className={'ai-bubble ' + (m.mine ? 'mine' : '')}>
                       {m.mine ? m.message : this.renderAiText(m.message)}
                     </p>
-                    {!m.mine && m.mode && (
-                      <div className="v71-ai-meta">
-                        <span>{m.mode}</span>
-                        {Array.isArray(m.tools_used) && m.tools_used.length > 0 && (
-                          <span title={'MCP tools: ' + m.tools_used.join(', ')}> · {m.tools_used.length} MCP tool</span>
-                        )}
-                      </div>
-                    )}
                     {m.items?.map((x, j) => <a className="v6-ai-result" key={j} href={x.url}><b>{x.title}</b><small>{x.subtitle}</small></a>)}
                     {m.action?.kind === 'predict' && (
                       <Form app={this} d={d} action="/predict" confirm="Perbarui estimasi masa studi sesuai cakupan akun?">
@@ -853,7 +875,7 @@ class App extends React.Component {
                     )}
                   </div>
                 ))}
-                {this.state.aiBusy && <p className="ai-bubble v61-typing"><span aria-hidden="true"><i /><i /><i /></span> Menganalisis data portal via MCP…</p>}
+                {this.state.aiBusy && <p className="ai-bubble v61-typing"><span aria-hidden="true"><i /><i /><i /></span> Sedang Menjawab…</p>}
               </AssistantHistory>
               <button
                 type="button"
@@ -874,10 +896,10 @@ class App extends React.Component {
                 </div>
               )}
               <form className="filterbar" onSubmit={e => { e.preventDefault(); this.ask(this.state.q); }}>
-                <input name="assistant_q" aria-label="Pertanyaan akademik" maxLength="400" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan apa saja tentang portal & data akademik…" />
+                <input name="assistant_q" aria-label="Pertanyaan akademik" maxLength="400" required value={this.state.q} onChange={e => this.setState({ q: e.target.value })} placeholder="Tanyakan informasi akademik…" />
                 <button className="btn primary" aria-label="Kirim pertanyaan" disabled={this.state.aiBusy}><Icon name="arrow" /></button>
               </form>
-              <small className="v71-ai-disclaimer">Groq AI + Portal MCP · Read-only sesuai hak akses akun</small>
+              <small className="v71-ai-disclaimer">Asisten informasi akademik · Sesuai hak akses akun</small>
             </section>
           );
         })()}

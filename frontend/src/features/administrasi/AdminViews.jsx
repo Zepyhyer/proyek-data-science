@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ROLE } from '../../lib/formatters.js';
-import { Card, Form, Icon, MotionToggle, PageJump, Paging, Select, Stat, Table } from '../../components/CommonUI.jsx';
+import { Card, Form, Icon, Loading, MotionToggle, PageJump, Paging, Select, Stat, Table } from '../../components/CommonUI.jsx';
 import { StyledSelect } from '../../components/StyledSelect.jsx';
 
 const EdomModelAuditView = React.lazy(() => import('../edom/index.jsx').then(m => ({ default: m.EdomModelAuditView })));
@@ -198,7 +198,7 @@ export function CredentialResult({ d, onClose, onCreateAnother }) {
         <button type="button" className="btn primary" onClick={copy}>
           <Icon name="check" /> Salin Username &amp; Password
         </button>
-        {d.u?.role === 'kajur' && onCreateAnother && (
+        {['admin', 'kajur'].includes(d.u?.role) && onCreateAnother && (
           <button type="button" className="btn soft" onClick={onCreateAnother}>
             + Buat Akun Mahasiswa Baru Lagi
           </button>
@@ -563,7 +563,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
 }
 
 function CreateOtherAccountModal({ open, onClose, app, d }) {
-  const isKajur = d.u?.role === 'kajur';
+  const isKajur = ['admin', 'kajur'].includes(d.u?.role);
   const roleChoices = (isKajur ? ['dosen', 'mahasiswa', 'admin', 'kajur'] : ['dosen', 'mahasiswa']).map(r => ({
     value: r,
     label: ROLE[r],
@@ -746,7 +746,7 @@ export function Accounts({ app, d }) {
     setDismissedGen(false);
   }, [genKey]);
 
-  const isKajur = d.u?.role === 'kajur';
+  const isKajur = ['admin', 'kajur'].includes(d.u?.role);
   const accounts = d.accounts || [];
   const totalCount = accounts.length;
   const mhsCount = accounts.filter(a => a.role === 'mahasiswa').length;
@@ -754,14 +754,22 @@ export function Accounts({ app, d }) {
   const staffCount = accounts.filter(a => a.role === 'admin' || a.role === 'kajur').length;
 
   const ql = search.trim().toLowerCase();
+  const qPhoneDigits = search.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').replace(/\D/g, '');
+  const isPhoneSearch = /^[\d+\-\s().–—−]+$/.test(search.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').trim()) && qPhoneDigits.length >= 2;
+  const normHpLocal = d => (d.startsWith('62') ? '0' + d.slice(2) : d.startsWith('8') ? '0' + d : d);
   const filtered = React.useMemo(() => {
     return accounts.filter(a => {
       if (roleFilter && a.role !== roleFilter) return false;
       if (!ql) return true;
-      const hay = [a.name, a.login, a.ref, a.advisor, a.angkatan, ROLE[a.role]].filter(Boolean).join(' ').toLowerCase();
-      return hay.includes(ql);
+      const hay = [a.name, a.login, a.ref, a.phone, a.advisor, a.angkatan, ROLE[a.role]].filter(Boolean).join(' ').toLowerCase();
+      if (hay.includes(ql)) return true;
+      if (isPhoneSearch && a.phone) {
+        const hpD = String(a.phone).replace(/\D/g, '');
+        if (hpD && (hpD.includes(qPhoneDigits) || normHpLocal(hpD).includes(normHpLocal(qPhoneDigits)))) return true;
+      }
+      return false;
     });
-  }, [accounts, roleFilter, ql]);
+  }, [accounts, roleFilter, ql, isPhoneSearch, qPhoneDigits]);
 
   const perPage = 15;
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -798,7 +806,7 @@ export function Accounts({ app, d }) {
         title="Daftar Akun Pengguna"
         sub={
           isKajur
-            ? `Menampilkan ${filtered.length} dari ${totalCount} akun · Ketua Jurusan dapat mendaftarkan akun mahasiswa baru secara langsung.`
+            ? `Menampilkan ${filtered.length} dari ${totalCount} akun · Pengelola prodi dapat mendaftarkan akun mahasiswa baru secara langsung.`
             : `Menampilkan ${filtered.length} dari ${totalCount} akun terdaftar.`
         }
         action={
@@ -829,8 +837,8 @@ export function Accounts({ app, d }) {
                 type="search"
                 value={search}
                 onChange={e => { setSearch(e.target.value); setPg(1); }}
-                placeholder="Cari nama, NIM, ID login, atau Dosen PA…"
-                aria-label="Cari nama, NIM, ID login, atau Dosen PA"
+                placeholder="Cari nama, NIM, No. HP, ID login, atau Dosen PA…"
+                aria-label="Cari nama, NIM, No. HP, ID login, atau Dosen PA"
               />
             </div>
           </label>
@@ -1056,7 +1064,7 @@ export function AuditMetodologiPage({ d }) {
               ])}
             />
           ) : (
-            <p className="muted">Memuat benchmark penjadwalan…</p>
+            <Loading compact />
           )}
           <div className="v75-risk-grid" style={{ marginTop: 12 }}>
             <div><small>Pencocokan Pembimbing</small><b>TF-IDF + BM25 + Reciprocal Rank Fusion (RRF)</b></div>
@@ -1067,11 +1075,11 @@ export function AuditMetodologiPage({ d }) {
       )}
       {tab === 'edom' && (
         edom ? (
-          <React.Suspense fallback={<Card title="Memuat evaluasi model EDOM…" />}>
+          <React.Suspense fallback={<Loading />}>
             <EdomModelAuditView edom={edom} csrf={d.csrf} onEdomUpdate={setEdom} />
           </React.Suspense>
         ) : (
-          <Card title="Memuat evaluasi model EDOM…" />
+          <Loading />
         )
       )}
       {tab === 'prediksi' && (

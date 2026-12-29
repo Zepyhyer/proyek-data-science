@@ -12,9 +12,20 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.app.core.config import DB, MODEL_VERSION, ROOT, SNAPSHOT
-from backend.app.core.database import connect, init, now, reminders, stamp, verify_password, lock_student, audit
+from backend.app.core.database import (
+    connect,
+    init,
+    now,
+    reminders,
+    stamp,
+    student_onboarding_status,
+    verify_password,
+    lock_student,
+    audit,
+)
+from backend.app.core.advisor_names import KAJUR_OFFICIAL_NAME
 from backend.app.core.integration_bridge import init_integration, payload as integrated_payload
-from backend.app.core.navigation import INTEGRATED_PAGES, NAV, ROLES
+from backend.app.core.navigation import EXTRA_ALLOWED_PAGES, INTEGRATED_PAGES, NAV, ROLES
 from backend.app.core.security import (
     csrf,
     flash,
@@ -58,7 +69,10 @@ app = FastAPI(
     openapi_url=None,
 )
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
-app.mount("/assets", StaticFiles(directory=ROOT / "frontend/dist/assets"), name="frontend-assets")
+frontend_dist = ROOT / "frontend/dist-topik2"
+if not (frontend_dist / "index.html").is_file():
+    frontend_dist = ROOT / "frontend/dist"
+app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="frontend-assets")
 env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html"]))
 env.filters["status"] = status
 env.filters["fmt"] = lambda x: "—" if x is None else str(round(x, 2)).replace(".", ",") if isinstance(x, float) else str(x)
@@ -93,6 +107,20 @@ async def account_gate(req: Request, call_next):
         if req.headers.get("x-portal-background") != "1" and not req.url.path.startswith(("/static/", "/assets/")):
             if last_active is None or (now_ts - int(last_active)) >= 30:
                 req.session["last_active"] = now_ts
+        if u["role"] == "mahasiswa":
+            allowed_onb = req.url.path in ("/lengkapi-data", "/logout", "/session/ping") or req.url.path.startswith(
+                ("/static/", "/assets/", "/account-photo/", "/profile-file/")
+            )
+            if not allowed_onb:
+                with connect() as c:
+                    needs_onb = student_onboarding_status(c, u["ref"])["needs_onboarding"]
+                if needs_onb:
+                    if req.method == "GET":
+                        return redirect("/lengkapi-data")
+                    return JSONResponse(
+                        {"detail": "Silakan lengkapi data diri Anda terlebih dahulu.", "redirect": "/lengkapi-data"},
+                        status_code=403,
+                    )
     res = await call_next(req)
     if not req.url.path.startswith("/static/"):
         res.headers["Cache-Control"] = "no-store"
@@ -160,7 +188,7 @@ def render(req: Request, template: str = "page.html", **ctx):
                         base["avatar_url"] = f"/profile-file/{u['ref']}/photo"
                         base["has_photo"] = True
     if u and u["role"] == "kajur":
-        base["display_name"] = "Rizal Adi Saputra, S.T., M.Kom."
+        base["display_name"] = KAJUR_OFFICIAL_NAME
     context = base | ctx
     if req.headers.get("accept") == "application/json" or req.scope.get("portal_api"):
         from backend.app.shared.portal_contract import make_payload
@@ -174,7 +202,7 @@ def render(req: Request, template: str = "page.html", **ctx):
         return JSONResponse(jsonable_encoder(payload))
     if req.query_params.get("classic") == "1" or req.headers.get("x-portal-classic") == "1":
         return HTMLResponse(env.get_template(template).render(**context))
-    return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
+    return HTMLResponse((frontend_dist / "index.html").read_text(encoding="utf-8"))
 
 
 @app.exception_handler(HTTPException)
@@ -268,6 +296,9 @@ async def login(req: Request):
                     "UPDATE students SET reminder_anchor=COALESCE(reminder_anchor,?) WHERE nim=?",
                     (now().date().isoformat(), r["ref"]),
                 )
+            needs_onb = student_onboarding_status(c, r["ref"])["needs_onboarding"]
+        if needs_onb:
+            return redirect("/lengkapi-data")
         if nxt:
             return redirect(nxt)
     return redirect("/dashboard")
@@ -339,6 +370,7 @@ async def read_notifications(req: Request):
 
 
 from backend.app.modules.administrasi.router import create_administrasi_router
+from backend.app.modules.akademik.onboarding import create_onboarding_router
 from backend.app.modules.akademik.router import create_akademik_router
 from backend.app.modules.asisten.router import create_asisten_router
 from backend.app.modules.bimbingan.router import create_bimbingan_router
@@ -347,6 +379,7 @@ from backend.app.modules.minat_prestasi.router import create_topic3_router
 from backend.app.modules.riset.router import router as topik4_router
 from backend.app.modules.tugas_akhir.router import create_topik1_router
 
+app.include_router(create_onboarding_router(render))
 app.include_router(create_akademik_router(render, lambda: now()))
 app.include_router(create_bimbingan_router(render, lambda: now(), keyfile))
 app.include_router(create_administrasi_router(render))
@@ -366,13 +399,14 @@ def page(req: Request, page: str):
     if not u:
         return redirect("/")
     titles = {p: t for p, t, _ in NAV[u["role"]]}
+    titles.update(EXTRA_ALLOWED_PAGES.get(u["role"], {}))
     titles["notifikasi"] = "Notifikasi"
     if page == "nilai" and u["role"] == "mahasiswa":
         return redirect("/monitoring")
     if page not in titles:
         if req.scope.get("portal_api") or req.headers.get("accept") == "application/json" or req.query_params.get("classic") == "1":
             raise HTTPException(404)
-        return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
+        return HTMLResponse((frontend_dist / "index.html").read_text(encoding="utf-8"))
     common = {"u": u, "page": page, "title": titles[page], "query": dict(req.query_params)}
     if page in INTEGRATED_PAGES:
         return render(req, **common)

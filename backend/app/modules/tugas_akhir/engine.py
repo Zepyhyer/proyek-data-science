@@ -8,6 +8,11 @@ from array import array
 from collections import Counter
 from zipfile import ZipFile
 
+NON_KETUA_PENGUJI_KEYS = frozenset({
+    "muhammad irwan syahib",
+    "ryan rinaldi hadistio",
+})
+
 
 def norm(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
@@ -207,6 +212,7 @@ class Engine:
 
             for r in rows:
                 r["Skor_Ketua"] = _ketua_composite(r)
+                r["Bisa_Ketua"] = r["key"] not in NON_KETUA_PENGUJI_KEYS
 
             rows.sort(key=lambda r: (
                 r["Penuh"],
@@ -217,9 +223,13 @@ class Engine:
                 -r["Skor"],
                 r["key"],
             ))
-            top_rows = rows[:top_k]
+            ketua_pick = next((r for r in rows if r["Bisa_Ketua"]), None)
+            if ketua_pick is not None:
+                top_rows = [ketua_pick] + [r for r in rows if r["key"] != ketua_pick["key"]][: max(0, top_k - 1)]
+            else:
+                top_rows = rows[:top_k]
             for idx, r in enumerate(top_rows):
-                r["Peran_Penguji"] = "Ketua Penguji" if idx == 0 else "Anggota Penguji"
+                r["Peran_Penguji"] = "Ketua Penguji" if (idx == 0 and r["Bisa_Ketua"]) else "Anggota Penguji"
             return dict(predicted=predicted, group=group, role=role, capacity=cap_default,
                         rows=top_rows, available=len(rows),
                         weak=not any(max(col)>0 for col in features[:3]))

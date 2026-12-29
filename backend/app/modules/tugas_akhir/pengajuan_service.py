@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 
 from backend.app.core.database import connect
-from .engine import norm
+from backend.app.shared.phone_utils import student_phone_map
+from .engine import NON_KETUA_PENGUJI_KEYS, norm
 from .store_helpers import (
     KOMISI_DOCS,
     KOMISI_DOC_BY_KEY,
@@ -177,6 +178,7 @@ class PengajuanMixin:
             norm_nim(r["nim"]): dict(r)
             for r in c.execute("SELECT * FROM topik1_kelulusan").fetchall()
         }
+        primary_phones, _ = student_phone_map(c)
         jadwal_list_by_nim = {}
         for jr in c.execute("SELECT * FROM topik1_jadwal ORDER BY id DESC").fetchall():
             jn = norm_nim(jr["nim"])
@@ -380,6 +382,7 @@ class PengajuanMixin:
                 bisa_tandai_lulus = True
 
             item.update({
+                "hp": primary_phones.get(nim_k, ""),
                 "kemiripan_skor": m.get("kemiripan_skor"),
                 "kemiripan_status": m.get("kemiripan_status") or "",
                 "acc_pembimbing": bool(m.get("acc_pembimbing")),
@@ -1568,6 +1571,10 @@ class PengajuanMixin:
                     penguji_keys.append(ks)
             if len(penguji_keys) > 3:
                 raise ValueError("Pilih maksimal 3 dosen penguji yang berbeda.")
+            if penguji_keys and penguji_keys[0] in NON_KETUA_PENGUJI_KEYS:
+                raise ValueError(
+                    f"{self.profile_by_key[penguji_keys[0]]['Dosen']} tidak dapat ditetapkan sebagai Ketua Penguji (hanya dapat menjadi Anggota Penguji)."
+                )
         else:
             penguji_keys = None
 
@@ -1848,7 +1855,7 @@ class PengajuanMixin:
                 raise ValueError("Pengajuan judul tidak ditemukan.")
             if row["status"] != "Ditetapkan":
                 raise ValueError("Persetujuan ujian hanya untuk judul TA yang sudah disahkan Prodi.")
-            if role != "kajur":
+            if role not in ("admin", "kajur"):
                 dk = self.dosen_key(dosen_ref)
                 is_p1 = bool(dk and row["p1_key"] == dk) or self.is_person(row["p1_nama"], dk, tokens(dosen_ref))
                 is_p2 = bool(dk and row["p2_key"] == dk) or self.is_person(row["p2_nama"], dk, tokens(dosen_ref))

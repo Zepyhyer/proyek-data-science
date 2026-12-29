@@ -24,6 +24,7 @@ import {
   dateId,
   downloadCsv,
   initials,
+  kategoriKind,
   notifySuccess,
   num,
   pctFmt,
@@ -1370,6 +1371,138 @@ export function Jadwal({app, d, ui, role}) {
 }
 
 /* -------------------------------------------------------- 6. profil dosen */
+function BimbinganTerukurModal({open, onClose, dosenName, summary, students = []}) {
+  const [filter, setFilter] = React.useState('semua');
+
+  React.useEffect(() => {
+    if (!open) return;
+    setFilter('semua');
+    const onKey = e => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const lewatCount = students.filter(x => x.lewat_batas).length;
+  const amanCount = students.length - lewatCount;
+  const shown = students.filter(x =>
+    filter === 'lewat' ? x.lewat_batas : filter === 'aman' ? !x.lewat_batas : true
+  );
+
+  const modal = (
+    <div
+      className="t1-modal-bg t1-bimb-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="t1-bimb-modal-title"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="t1-modal t1-bimb-modal">
+        <div className="t1-modal-head">
+          <div>
+            <span className="t1-prop-eyebrow">PEMANTAUAN BIMBINGAN TERUKUR</span>
+            <h3 id="t1-bimb-modal-title">Daftar Mahasiswa Bimbingan Anda</h3>
+            <p className="t1-prop-sub">
+              {dosenName} · <b>{students.length} mahasiswa</b> terukur
+              {lewatCount > 0 ? ` · ${lewatCount} melewati batas` : ''}
+              {summary?.terlama ? ` · durasi terlama ${num(summary.terlama)} hari` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="t1-modal-close"
+            aria-label="Tutup daftar bimbingan terukur"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+
+        {lewatCount > 0 && amanCount > 0 && (
+          <div className="t1-bimb-tabs" role="tablist" aria-label="Filter status bimbingan">
+            {[
+              ['semua', `Semua (${students.length})`],
+              ['lewat', `Melewati Batas (${lewatCount})`],
+              ['aman', `Dalam Batas (${amanCount})`],
+            ].map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={filter === k}
+                className={'t1-bimb-tab' + (filter === k ? ' is-active' : '') + (k === 'lewat' ? ' is-danger' : '')}
+                onClick={() => setFilter(k)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="t1-bimb-list-wrap">
+          {shown.length === 0 ? (
+            <p className="muted" style={{textAlign: 'center', padding: '18px 0'}}>
+              Tidak ada mahasiswa bimbingan pada kategori ini.
+            </p>
+          ) : (
+            <ul className="t1-bimb-list">
+              {shown.map((m, idx) => {
+                const isOrange = Boolean(m.lewat_batas && (m.lewat_batas_tone === 'warning' || m.tahap === 'Belum Proposal'));
+                const isRed = Boolean(m.lewat_batas && !isOrange);
+                return (
+                  <li
+                    key={m.nim || idx}
+                    className={'t1-bimb-item' + (isOrange ? ' is-orange' : isRed ? ' is-overdue' : '')}
+                    style={{animationDelay: Math.min(idx * 45, 360) + 'ms'}}
+                  >
+                    <div className="t1-bimb-avatar">{initials(m.nama)}</div>
+                    <div className="t1-bimb-body">
+                      <div className="t1-bimb-top">
+                        <a className="t1-bimb-name" href={'/detail/' + encodeURIComponent(m.nim)}>
+                          {m.nama}
+                        </a>
+                        <code className="t1-nim-code">{m.nim}</code>
+                        {m.angkatan && <span className="t1-bimb-meta">Angkatan {m.angkatan}</span>}
+                      </div>
+                      <div className="t1-bimb-badges">
+                        <Pill kind={m.peran === 'Pembimbing 1' ? 'success' : 'pending'}>{m.peran}</Pill>
+                        <span className="t1-bimb-stage">{m.tahap}</span>
+                        <Pill kind={kategoriKind(m.kategori, m.lewat_batas, m.tahap, m.lewat_batas_tone)}>
+                          {m.lewat_batas ? 'Melewati Batas' : 'Dalam Batas'}
+                        </Pill>
+                        {m.hp && <span className="t1-bimb-hp">HP: {m.hp}</span>}
+                      </div>
+                      {m.judul && <p className="t1-bimb-title">{m.judul}</p>}
+                    </div>
+                    <div className={'t1-bimb-days' + (isOrange ? ' is-orange' : isRed ? ' is-overdue' : '')}>
+                      <strong>{num(m.hari_n)}</strong>
+                      <small>hari</small>
+                      {m.batas_hari && <span>Batas {m.batas_hari} hr</span>}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="t1-modal-foot">
+          <button type="button" className="btn primary" onClick={onClose}>
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+}
+
 export function Beban({ui, role, rawRole}) {
   const state = useSection('beban');
   const [pick, setPick] = React.useState('');
@@ -1378,6 +1511,7 @@ export function Beban({ui, role, rawRole}) {
   const [kbkF, setKbkF] = React.useState('');
   const [kuotaF, setKuotaF] = React.useState('');
   const [semesterF, setSemesterF] = React.useState(null);
+  const [monModalOpen, setMonModalOpen] = React.useState(false);
 
   return (
     <Loader state={state}>
@@ -1419,11 +1553,22 @@ export function Beban({ui, role, rawRole}) {
               </ui.Card>
             );
           }
+          const totalBimb = mine.Total_Pembimbing ?? ((mine.P1 || 0) + (mine.P2 || 0));
+          const capBimb = mine.Kapasitas_Pembimbing ?? mine.Kapasitas_P1 ?? 8;
+          const sisaBimb = mine.sisa_pembimbing ?? Math.max(0, capBimb - totalBimb);
+          const overBimb = mine.over_pembimbing ?? Math.max(0, totalBimb - capBimb);
           const bebanRows = [
-            ['Pembimbing 1 (Utama)', mine.P1, mine.Kapasitas_P1, mine.sisa_p1, mine.over_p1 || 0],
-            ['Pembimbing 2 (Pendamping)', mine.P2, mine.Kapasitas_P2, mine.sisa_p2, mine.over_p2 || 0],
-            ['Dosen Penguji', mine.Penguji, mine.Kapasitas_Penguji, mine.sisa_penguji, mine.over_penguji || 0],
+            [
+              'Total Pembimbing (P1 + P2)',
+              totalBimb,
+              capBimb,
+              sisaBimb,
+              overBimb,
+              `P1: ${num(mine.P1)} · P2: ${num(mine.P2)}`,
+            ],
+            ['Dosen Penguji', mine.Penguji, mine.Kapasitas_Penguji, mine.sisa_penguji, mine.over_penguji || 0, ''],
           ];
+          const monStudents = mine.monitoring_students || [];
           return (
             <>
               <ui.Card cls="v71-student-profile">
@@ -1432,12 +1577,10 @@ export function Beban({ui, role, rawRole}) {
                   <div className="v71-person-name">
                     <span className="eyebrow">PROFIL DOSEN</span>
                     <h2>{mine.Dosen}</h2>
-                    <p>
-                      {mine.Status} · {mine.MK} Mata Kuliah · {mine.Pub} Publikasi · {mine.TA} Riwayat TA
-                    </p>
+                    <p>{mine.Status}</p>
                     <div className="t1-cand-meta">
                       <KbkBadge value={mine.KBK} />
-                      <Pill kind="success">Kuota Semester: Maks 8 P1 · 8 P2 · 8 Penguji</Pill>
+                      <Pill kind="success">Kuota Semester: Maks 8 Pembimbing (P1 + P2) · 8 Penguji</Pill>
                       {mine.is_over && <span className="t1-over-pill">OVER KUOTA</span>}
                     </div>
                   </div>
@@ -1449,22 +1592,22 @@ export function Beban({ui, role, rawRole}) {
                   name="Bobot Pembimbing 1"
                   v={num(mine.P1)}
                   icon="users"
-                  color={(mine.over_p1 || 0) > 0 ? 'red' : mine.sisa_p1 === 0 ? 'gold' : 'blue'}
+                  color={overBimb > 0 ? 'red' : sisaBimb === 0 ? 'gold' : 'blue'}
                   sub={
-                    'dari kuota ' +
-                    num(mine.Kapasitas_P1) +
-                    ((mine.over_p1 || 0) > 0 ? ' · OVER +' + mine.over_p1 : ' · sisa ' + mine.sisa_p1)
+                    'dari kuota bersama ' +
+                    num(capBimb) +
+                    (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb)
                   }
                 />
                 <ui.Stat
                   name="Bobot Pembimbing 2"
                   v={num(mine.P2)}
                   icon="users"
-                  color={(mine.over_p2 || 0) > 0 ? 'red' : 'gold'}
+                  color={overBimb > 0 ? 'red' : 'gold'}
                   sub={
-                    'dari kuota ' +
-                    num(mine.Kapasitas_P2) +
-                    ((mine.over_p2 || 0) > 0 ? ' · OVER +' + mine.over_p2 : ' · sisa ' + mine.sisa_p2)
+                    'dari kuota bersama ' +
+                    num(capBimb) +
+                    (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb)
                   }
                 />
                 <ui.Stat
@@ -1489,10 +1632,10 @@ export function Beban({ui, role, rawRole}) {
 
               <ui.Card
                 title={<><ui.Icon name="bars" /> Bobot &amp; Kapasitas Bimbingan Anda</>}
-                sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Melebihi kuota semester diberi tanda OVER. Data dosen lain tidak ditampilkan."
+                sub="Pembimbing 1 dan Pembimbing 2 berbagi kuota gabungan maks. 8 mahasiswa/semester (Penguji maks. 8). Beban aktif otomatis berkurang saat mahasiswa lulus dan diberi tanda OVER jika melebihi kuota."
               >
                 <ul className="t1-load-bars">
-                  {bebanRows.map(([lbl, used, cap, sisa, over]) => {
+                  {bebanRows.map(([lbl, used, cap, sisa, over, detail]) => {
                     const pct = cap ? Math.min(100, Math.round((used / cap) * 100)) : 0;
                     const tone = used >= cap ? 'red' : pct >= 75 ? 'gold' : 'blue';
                     return (
@@ -1503,9 +1646,10 @@ export function Beban({ui, role, rawRole}) {
                             <OverTag used={used} cap={cap} />
                           </span>
                           <small className={over > 0 ? 'red-text' : ''}>
-                            {over > 0
-                              ? 'Melebihi kuota semester (+' + over + ' mahasiswa)'
-                              : 'Terisi ' + pct + '% · Sisa kuota ' + sisa + ' mahasiswa'}
+                            {(detail ? detail + ' · ' : '') +
+                              (over > 0
+                                ? 'Melebihi kuota semester (+' + over + ' mahasiswa)'
+                                : 'Terisi ' + pct + '% · Sisa kuota ' + sisa + ' mahasiswa')}
                           </small>
                         </div>
                         <div className={'progress t1-prog-' + tone}>
@@ -1518,16 +1662,46 @@ export function Beban({ui, role, rawRole}) {
                     );
                   })}
                 </ul>
-                {mine.monitoring && (
-                  <p className="subtle">
-                    Pemantauan bimbingan terukur Anda: <b>{mine.monitoring.terukur} mahasiswa</b>,{' '}
-                    <b className={Number(mine.monitoring.melewati_batas) > 0 ? 'red-text' : ''}>
-                      {mine.monitoring.melewati_batas} melewati batas (90/180 hari)
-                    </b>
-                    , durasi terlama {num(mine.monitoring.terlama)} hari.
-                  </p>
-                )}
+                {mine.monitoring && (() => {
+                  const lewatAll = Number(mine.monitoring.melewati_batas || 0);
+                  const onlyOrange =
+                    lewatAll > 0 &&
+                    Number(mine.monitoring.melewati_batas_red || 0) === 0 &&
+                    Number(mine.monitoring.melewati_batas_orange || 0) > 0;
+                  return (
+                    <button
+                      type="button"
+                      className={
+                        't1-mon-alert-trigger' + (onlyOrange ? ' is-orange' : lewatAll > 0 ? ' is-warn' : '')
+                      }
+                      onClick={() => setMonModalOpen(true)}
+                      aria-label="Lihat daftar mahasiswa bimbingan terukur Anda"
+                    >
+                      <span className="t1-mon-alert-text">
+                        Pemantauan bimbingan terukur Anda: <b>{mine.monitoring.terukur} mahasiswa</b>,{' '}
+                        <b className={onlyOrange ? 't1-orange-text' : lewatAll > 0 ? 'red-text' : ''}>
+                          {mine.monitoring.melewati_batas} melewati batas (90/180 hari)
+                        </b>
+                        , durasi terlama {num(mine.monitoring.terlama)} hari.
+                      </span>
+                      <span className="t1-mon-alert-cta">
+                        Lihat mahasiswa
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="9 18 15 12 9 6" />
+                        </svg>
+                      </span>
+                    </button>
+                  );
+                })()}
               </ui.Card>
+
+              <BimbinganTerukurModal
+                open={monModalOpen}
+                onClose={() => setMonModalOpen(false)}
+                dosenName={mine.Dosen}
+                summary={mine.monitoring}
+                students={monStudents}
+              />
 
               <ui.Card title={<><ui.Icon name="book" /> Bidang Keahlian &amp; Kata Kunci Riset Anda</>}>
                 <div className="v6-profile">
@@ -1702,8 +1876,9 @@ export function Beban({ui, role, rawRole}) {
                   'MK',
                   'Publikasi',
                   'TA',
-                  'P1 (Maks 8)',
-                  'P2 (Maks 8)',
+                  'P1',
+                  'P2',
+                  'Total Pembimbing (Maks 8)',
                   'Penguji (Maks 8)',
                   <ColumnFilter
                     label={lulusColTitle}
@@ -1725,8 +1900,9 @@ export function Beban({ui, role, rawRole}) {
                   p.MK,
                   p.Pub,
                   p.TA,
-                  <Meter used={p.P1} cap={p.Kapasitas_P1} />,
-                  <Meter used={p.P2} cap={p.Kapasitas_P2} />,
+                  num(p.P1),
+                  num(p.P2),
+                  <Meter used={p.Total_Pembimbing ?? ((p.P1 || 0) + (p.P2 || 0))} cap={p.Kapasitas_Pembimbing ?? p.Kapasitas_P1} />,
                   <Meter used={p.Penguji} cap={p.Kapasitas_Penguji} />,
                   <span className="t1-lulus-sem-cell" title={'Total semua semester: ' + num(p.Lulus)}>
                     <b>{num(getLulusCount(p))}</b>
@@ -1735,7 +1911,7 @@ export function Beban({ui, role, rawRole}) {
               />
             </ui.Card>
 
-            {rawRole !== 'kajur' && (
+            {!['admin', 'kajur'].includes(rawRole) && (
               <ui.Card
                 title={<><ui.Icon name="bars" /> Beban Pembimbing 1 per Semester (Kuota Seragam Maks. 8 · Soft Limit)</>}
                 sub="Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Dosen dengan beban > 8 tetap dapat dipilih dan diberi tanda OVER."

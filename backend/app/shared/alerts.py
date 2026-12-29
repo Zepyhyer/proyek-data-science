@@ -57,15 +57,27 @@ def alerts(c,u,rows,base):
         if nim and nim not in active:track=False
         key='t'+str(t)+'-'+str(key)
         out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,urgent=urgent,target=target or topic_link(t,u)['url']))
-    # TA: source rows matched by NIM, use live graduated status from the common directory.
+    # TA: use live scoped_monitor so Admin, Kajur, Dosen, and Mahasiswa see identical thresholds (90/180 hari).
+    if role in ('mahasiswa','dosen'):
+        messages=c.execute('SELECT m.nim,m.advisor,x.id,x.sender_role FROM mentoring_messages x JOIN mentoring m ON m.id=x.mentoring_id WHERE '+('m.nim=?' if role=='mahasiswa' else 'm.advisor=?')+' AND x.sender_role<>? ORDER BY x.created DESC',(u['ref'],role))
+        seen=set()
+        for msg in messages:
+            if msg['nim'] in seen or msg['nim'] not in active:continue
+            seen.add(msg['nim'])
+            add(2,'pesan-'+msg['id'],'Pesan bimbingan baru','Bimbingan',nim=msg['nim'],target='/bimbingan',track=False)
+        if role=='dosen':
+            for rec in c.execute("SELECT id,target AS nim FROM audit_log WHERE action='Rekomendasi pendampingan PA' AND after_value=?",(json.dumps({'pa':u['ref']},ensure_ascii=False),)):
+                if rec['nim'] in active:
+                    add(2,'rekomendasi-'+rec['id'],'Kajur meminta pendampingan akademik','Risiko studi','Tinggi',rec['nim'],'/detail/'+rec['nim']+'#bimbingan')
     if role in ('admin','kajur','dosen','mahasiswa'):
         from backend.app.modules.tugas_akhir.service import store
         ta=store()
-        for m in ta.d['monitor']:
-            nim=m['nim']
+        for v in ta.scoped_monitor('admin' if staff else role,u['ref']):
+            nim=v['nim']
             if nim not in ta_active:continue
-            v=ta.student_view(m,{})
-            if v['lewat_batas']:add(1,nim+'-durasi-'+str(v['tahap']),f"Tahap {v['tahap']} melampaui batas {v['batas_hari']} hari ({v['hari_n']} hari).",'Durasi TA','Tinggi',nim)
+            if v.get('lewat_batas'):
+                prio='Sedang' if v.get('tahap')=='Belum Proposal' else 'Tinggi'
+                add(1,nim+'-durasi-'+str(v['tahap']),f"Tahap {v['tahap']} melampaui batas {v['batas_hari']} hari ({v['hari_n']} hari).",'Durasi TA',prio,nim)
         if staff or role=='mahasiswa':
             for p in ta.list_pengajuan('admin' if staff else role,u['ref']):
                 nim=p.get('nim')
@@ -73,7 +85,9 @@ def alerts(c,u,rows,base):
                 if nim in active and (status.lower() in ('menunggu','otomatis','diajukan')):add(1,'pengajuan-'+str(p.get('id')), 'Pengajuan judul menunggu keputusan.','Pengajuan TA','Sedang',nim,'/ta-rekomendasi' if staff else '/ta-status',track=False)
         if staff:
             for p in ta.live_profiles():
-                over=[k for k in ('P1','P2','Penguji') if isinstance(p.get(k),(int,float)) and p[k]>p.get('Kapasitas_'+k,8)]
+                over=[]
+                if p.get('Total_Pembimbing',0)>p.get('Kapasitas_Pembimbing',8):over.append('Pembimbing (P1+P2)')
+                if p.get('Penguji',0)>p.get('Kapasitas_Penguji',8):over.append('Penguji')
                 if over:
                     name=str(p.get('Dosen') or p.get('nama') or p.get('Nama') or '')
                     if name:add(1,'beban-'+hashlib.sha1(name.encode()).hexdigest()[:14],'Beban melebihi kuota: '+', '.join(over),'Beban dosen','Tinggi',target='/ta-beban',name=name)

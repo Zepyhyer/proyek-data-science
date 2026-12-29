@@ -19,7 +19,7 @@ def csrf(req: Request) -> str:
 
 
 async def form(req: Request):
-    f = await req.form(max_files=3, max_fields=30, max_part_size=6 * 1024 * 1024)
+    f = await req.form(max_files=3, max_fields=60, max_part_size=6 * 1024 * 1024)
     if not secrets.compare_digest(str(f.get("csrf", "")), csrf(req)):
         raise HTTPException(403, "Token formulir tidak valid. Muat ulang halaman.")
     return f

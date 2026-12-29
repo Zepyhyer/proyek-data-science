@@ -5,7 +5,8 @@ const CAPAIAN_OPTS=['Juara 1','Juara 2','Juara 3','Juara Harapan','Juara Favorit
 
 function AdminPrestasiFields({Select,row,jenjang,onJenjangChange,role,nim,nama,angkatan,onNimChange,onNamaChange,onAngkatanChange,stuGroups}){
  const isSma=jenjang==='Saat SMA';
- const statusOpts=role==='kajur'?['Terverifikasi Kajur','Menunggu Verifikasi Kajur','Terverifikasi Admin Prodi','Ditolak']:['Terverifikasi Admin Prodi','Menunggu Verifikasi Kajur','Ditolak'];
+ const isMgr=['admin','kajur'].includes(role);
+ const statusOpts=isMgr?['Terverifikasi Kajur','Menunggu Verifikasi Kajur','Terverifikasi Admin Prodi','Ditolak']:['Terverifikasi Admin Prodi','Menunggu Verifikasi Kajur','Ditolak'];
  return <div className="v71-form-grid">
   <div className="v71-form-sec span-2">1. Identitas Mahasiswa</div>
   <div className="v71-search-field">
@@ -25,7 +26,7 @@ function AdminPrestasiFields({Select,row,jenjang,onJenjangChange,role,nim,nama,a
   <label>Waktu Kegiatan<input name="waktu_kegiatan" required defaultValue={row?.waktu_kegiatan||'2026'} placeholder="YYYY-MM-DD atau 2026"/></label>
   <label>Capaian Prestasi<Select name="prestasi_diraih" options={CAPAIAN_OPTS} value={CAPAIAN_OPTS.includes(row?.prestasi_diraih)?row.prestasi_diraih:'Juara 1'}/></label>
   <label>Nama Pembimbing<input name="nama_pembimbing" defaultValue={row?.nama_pembimbing||''} placeholder="Nama dosen/guru pembimbing"/></label>
-  <label>Status Verifikasi<Select name="status_verifikasi" options={statusOpts} value={row?.status_verifikasi||(role==='kajur'?'Terverifikasi Kajur':'Terverifikasi Admin Prodi')}/></label>
+  <label>Status Verifikasi<Select name="status_verifikasi" options={statusOpts} value={row?.status_verifikasi||(isMgr?'Terverifikasi Kajur':'Terverifikasi Admin Prodi')}/></label>
   <label>Catatan Verifikasi<input name="catatan_verifikasi" defaultValue={row?.catatan_verifikasi||''} placeholder="Opsional"/></label>
   <div className="v71-form-sec span-2">3. Berkas Pendukung (Opsional / Tautan)</div>
   <label>Tautan Bukti Publikasi (URL)<input type="url" name="link_bukti_keikutsertaan" defaultValue={row?.bukti_keikutsertaan?.startsWith('http')?row.bukti_keikutsertaan:''} placeholder="https://..."/></label>
@@ -153,7 +154,7 @@ export class Topic3KajurPrestasi extends React.Component{
      <span className={'pill '+(isVer?'success':r.status_verifikasi==='Ditolak'?'danger':'pending')}>{r.status_verifikasi}</span>,
      <div className="form-stack">
       <Form app={app} d={d} action={'/prestasi-bukti/'+r.id+'/verify'} cls="form-stack">
-       <Select name="status" options={d.u.role==='kajur'?['Terverifikasi Kajur','Ditolak','Menunggu Verifikasi Kajur']:['Terverifikasi Admin Prodi','Ditolak','Menunggu Verifikasi Kajur']} value={r.status_verifikasi}/>
+       <Select name="status" options={['admin','kajur'].includes(d.u.role)?['Terverifikasi Kajur','Ditolak','Menunggu Verifikasi Kajur']:['Terverifikasi Admin Prodi','Ditolak','Menunggu Verifikasi Kajur']} value={r.status_verifikasi}/>
        <input name="catatan" defaultValue={r.catatan_verifikasi||''} placeholder="Catatan verifikasi (opsional)" style={{minHeight:32,padding:'4px 8px',fontSize:11}}/>
        <button className="btn primary small">Simpan</button>
       </Form>

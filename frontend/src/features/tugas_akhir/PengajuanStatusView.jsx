@@ -33,6 +33,7 @@ import {
   downloadCsv,
   initials,
   kategoriKind,
+  matchPhoneQuery,
   notifySuccess,
   num,
   pctFmt,
@@ -96,14 +97,20 @@ export function BerandaTA({app, ui, rawRole}) {
                 onClick={() => goTo('/ta-monitoring?kategori=' + encodeURIComponent('Melewati Batas'))}
               >
                 <ui.Stat
-                  name={rawRole === 'kajur' ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
+                  name={['admin', 'kajur'].includes(rawRole) ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
                   v={num(st.periksa)}
                   icon="alert"
                   color="red"
-                  sub="Perlu verifikasi prodi"
+                  sub={
+                    'Belum Proposal >' +
+                    (data.batas?.['Belum Proposal'] || 90) +
+                    ' hr · Proposal–Skripsi >' +
+                    (data.batas?.Proposal || 180) +
+                    ' hr'
+                  }
                 />
               </button>
-              {rawRole === 'kajur' ? (
+              {['admin', 'kajur'].includes(rawRole) ? (
                 <>
                   <button
                     type="button"
@@ -116,7 +123,7 @@ export function BerandaTA({app, ui, rawRole}) {
                       v={num(st.aktif)}
                       icon="book"
                       color="gold"
-                      sub="Proposal, skripsi, atau TA"
+                      sub="Belum proposal, proposal, atau skripsi"
                     />
                   </button>
                   <button
@@ -186,13 +193,20 @@ export function BerandaTA({app, ui, rawRole}) {
             >
               <ui.Table
                 head={['Mahasiswa / NIM', 'Angkatan', 'Tahap', 'Lama Pengerjaan', 'Status Durasi']}
-                rows={data.top_lewat.map(r => [
-                  <Person name={r.nama} sub={r.nim} />,
-                  r.angkatan,
-                  r.tahap,
-                  <span className="red-text t1-strong">{num(r.hari_n)} hari</span>,
-                  <Pill kind="danger">{r.kategori}</Pill>,
-                ])}
+                rows={data.top_lewat.map(r => {
+                  const isOrange = r.lewat_batas_tone === 'warning' || (r.lewat_batas && r.tahap === 'Belum Proposal');
+                  return [
+                    <Person name={r.nama} sub={r.nim} />,
+                    r.angkatan,
+                    r.tahap,
+                    <span className={(isOrange ? 't1-orange-text' : 'red-text') + ' t1-strong'}>
+                      {num(r.hari_n)} hari
+                    </span>,
+                    <Pill kind={kategoriKind(r.kategori, r.lewat_batas, r.tahap, r.lewat_batas_tone)}>
+                      {r.kategori}
+                    </Pill>,
+                  ];
+                })}
               />
             </ui.Card>
 
@@ -1060,11 +1074,14 @@ export function StatusSaya({app, d, ui}) {
         const p2Display = latestApprovedSub?.p2_nama || (dash(r.P2) !== '—' ? r.P2 : '');
         const pengujiDisplay = latestApprovedSub?.penguji_nama || '';
         const batasLabel =
-          r.tahap === 'Proposal'
-            ? 'Proposal 90 hari'
-            : ['Sidang Komisi', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)
-              ? 'Sidang Komisi 180 hari'
+          r.tahap === 'Belum Proposal'
+            ? 'Belum Proposal 90 hari'
+            : ['Proposal', 'Sidang Komisi', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)
+              ? 'Proposal ke Skripsi 180 hari'
               : r.batas_hari + ' hari';
+        const isOrangeOverdue = Boolean(
+          r.lewat_batas && (r.lewat_batas_tone === 'warning' || r.tahap === 'Belum Proposal')
+        );
         return (
           <>
             <ui.Card cls="v71-student-profile">
@@ -1076,7 +1093,7 @@ export function StatusSaya({app, d, ui}) {
                   <p>
                     {r.nim} · Angkatan {r.angkatan}
                   </p>
-                  <Pill kind={kategoriKind(r.kategori, r.lewat_batas)}>{r.kategori}</Pill>
+                  <Pill kind={kategoriKind(r.kategori, r.lewat_batas, r.tahap, r.lewat_batas_tone)}>{r.kategori}</Pill>
                 </div>
                 <div className="v71-advisor">
                   <ui.Icon name="users" />
@@ -1102,14 +1119,14 @@ export function StatusSaya({app, d, ui}) {
                   name="Lama di tahap ini"
                   v={r.hari_n == null ? '—' : num(r.hari_n)}
                   icon="clock"
-                  color={r.lewat_batas ? 'red' : 'blue'}
+                  color={isOrangeOverdue ? 'gold' : r.lewat_batas ? 'red' : 'blue'}
                   sub={r.batas_hari ? 'hari · batas ' + batasLabel : 'belum ada tanggal tahap'}
                 />
                 <ui.Stat
                   name={r.lewat_batas ? 'Melewati batas' : 'Sisa batas waktu'}
                   v={sisa == null ? '—' : num(Math.abs(sisa))}
                   icon={r.lewat_batas ? 'alert' : 'check'}
-                  color={r.lewat_batas ? 'red' : sisa == null ? 'gold' : 'green'}
+                  color={isOrangeOverdue ? 'gold' : r.lewat_batas ? 'red' : sisa == null ? 'gold' : 'green'}
                   sub={
                     sisa == null
                       ? 'Belum berlaku batas waktu'
@@ -1178,21 +1195,24 @@ export function StatusSaya({app, d, ui}) {
                 <ul className="t1-notes">
                   {r.tahap === 'Belum Proposal' && (
                     <li>
-                      Siapkan rancangan judul dan abstrak singkat, lalu kirim melalui menu{' '}
+                      Siapkan rancangan judul dan naskah proposal melalui menu{' '}
                       <a className="t1-link" href="/ta-pengajuan">
                         Pengajuan Judul TA
                       </a>
-                      . Penetapan pembimbing akan diproses oleh Dosen/Prodi.
+                      . Setelah pembimbing ditetapkan, batas waktu untuk maju Proposal adalah{' '}
+                      <b>{data.batas['Belum Proposal'] || 90} hari</b> (peringatan oranye jika terlewati).
                     </li>
                   )}
                   {r.tahap === 'Proposal' && (
                     <li>
-                      Selesaikan naskah proposal dan ajukan seminar. Batas pemantauan Prodi adalah <b>{data.batas.Proposal} hari</b>.
+                      Selesaikan revisi proposal dan lanjutkan bimbingan menuju Sidang Komisi &amp; Skripsi. Batas waktu dari Proposal ke Skripsi adalah{' '}
+                      <b>{data.batas.Proposal || 180} hari</b> (selama belum melewati 180 hari masih dalam batas aman).
                     </li>
                   )}
                   {['Skripsi', 'Tugas Akhir', 'Sidang Komisi'].includes(r.tahap) && (
                     <li>
-                      Lanjutkan bimbingan menuju Sidang Komisi / Skripsi. Batas waktu pengerjaan adalah <b>{data.batas['Sidang Komisi'] || data.batas.Skripsi || 180} hari</b> (jika lewat akan ditandai Melewati Batas).
+                      Lanjutkan bimbingan menuju Sidang Komisi / Ujian Skripsi. Batas waktu pengerjaan dari Proposal ke Skripsi adalah{' '}
+                      <b>{data.batas['Sidang Komisi'] || data.batas.Skripsi || 180} hari</b> (jika melewati 180 hari akan ditandai Melewati Batas).
                     </li>
                   )}
                   {r.tahap === 'Wisuda' && <li>Seluruh tahapan tugas akhir Anda telah selesai.</li>}
@@ -1810,20 +1830,25 @@ export function TugasAkhirDosen({d, ui}) {
           if (tahapF.startsWith('tahap:') && String(r.tahap || '').trim() !== tahapF.slice(6)) return false;
           if (!q.trim()) return true;
           const ql = q.trim().toLowerCase();
-          return [r.nama, r.nim, r.judul, r.p1, r.p2, r.penguji, r.tahap, r.angkatan, r.peran.join(' ')].some(v =>
-            String(v ?? '')
-              .toLowerCase()
-              .includes(ql)
+          return (
+            [r.nama, r.nim, r.hp, r.judul, r.p1, r.p2, r.penguji, r.tahap, r.angkatan, r.peran.join(' ')].some(v =>
+              String(v ?? '')
+                .toLowerCase()
+                .includes(ql)
+            ) || matchPhoneQuery(r.hp, q)
           );
         });
         const hasFilter = !!(q || angkatanF || peranF || tahapF);
         const pages = Math.max(1, Math.ceil(shown.length / PAGE));
         const p = Math.min(page, pages);
 
+        const totalBimb = s.total_pembimbing_aktif ?? ((s.p1_aktif || 0) + (s.p2_aktif || 0));
+        const capBimb = s.kapasitas_pembimbing ?? s.kapasitas_p1 ?? 8;
+        const sisaBimb = s.sisa_pembimbing ?? Math.max(0, capBimb - totalBimb);
+        const overBimb = s.over_pembimbing ?? Math.max(0, totalBimb - capBimb);
         const barItems = [
-          ['Pembimbing 1 (Utama)', s.p1_aktif, s.kapasitas_p1],
-          ['Pembimbing 2 (Pendamping)', s.p2_aktif, s.kapasitas_p2],
-          ['Dosen Penguji', s.penguji_aktif, s.kapasitas_penguji],
+          ['Total Pembimbing (P1 + P2)', totalBimb, capBimb, `P1: ${num(s.p1_aktif)} · P2: ${num(s.p2_aktif)}`],
+          ['Dosen Penguji', s.penguji_aktif, s.kapasitas_penguji, ''],
         ];
 
         const exportRows = shown.map(r => ({
@@ -1865,11 +1890,11 @@ export function TugasAkhirDosen({d, ui}) {
                 name="Pembimbing 1 (Utama)"
                 v={num(s.p1_aktif)}
                 icon="users"
-                color={s.p1_aktif > s.kapasitas_p1 ? 'red' : s.p1_aktif === s.kapasitas_p1 ? 'gold' : 'blue'}
+                color={overBimb > 0 ? 'red' : sisaBimb === 0 ? 'gold' : 'blue'}
                 sub={
-                  'dari kuota ' +
-                  num(s.kapasitas_p1) +
-                  (s.over_p1 > 0 ? ' · OVER +' + s.over_p1 : ' · sisa ' + Math.max(0, s.kapasitas_p1 - s.p1_aktif)) +
+                  'dari kuota bersama ' +
+                  num(capBimb) +
+                  (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb) +
                   (s.pengajuan_p1 > 0 ? ' · +' + s.pengajuan_p1 + ' baru' : '')
                 }
               />
@@ -1877,11 +1902,11 @@ export function TugasAkhirDosen({d, ui}) {
                 name="Pembimbing 2 (Pendamping)"
                 v={num(s.p2_aktif)}
                 icon="users"
-                color={s.p2_aktif > s.kapasitas_p2 ? 'red' : 'gold'}
+                color={overBimb > 0 ? 'red' : 'gold'}
                 sub={
-                  'dari kuota ' +
-                  num(s.kapasitas_p2) +
-                  (s.over_p2 > 0 ? ' · OVER +' + s.over_p2 : ' · sisa ' + Math.max(0, s.kapasitas_p2 - s.p2_aktif)) +
+                  'dari kuota bersama ' +
+                  num(capBimb) +
+                  (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb) +
                   (s.pengajuan_p2 > 0 ? ' · +' + s.pengajuan_p2 + ' baru' : '')
                 }
               />
@@ -1910,10 +1935,10 @@ export function TugasAkhirDosen({d, ui}) {
 
             <ui.Card
               title={<><ui.Icon name="bars" /> Ringkasan Beban Tugas Akhir · {data.dosen}</>}
-              sub="Jumlah tugas akhir aktif dibanding kuota semester (maks. 8 P1, 8 P2, 8 Penguji). Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
+              sub="Jumlah tugas akhir aktif dibanding kuota semester (maks. 8 bimbingan gabungan P1 + P2 dan 8 Penguji). Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
             >
               <ul className="t1-load-bars">
-                {barItems.map(([lbl, used, cap]) => {
+                {barItems.map(([lbl, used, cap, detail]) => {
                   const pct = cap ? Math.min(100, Math.round((used / cap) * 100)) : 0;
                   const over = Math.max(0, used - cap);
                   const tone = used >= cap ? 'red' : pct >= 75 ? 'gold' : 'blue';
@@ -1925,11 +1950,12 @@ export function TugasAkhirDosen({d, ui}) {
                           <OverTag used={used} cap={cap} />
                         </span>
                         <small className={over > 0 ? 'red-text' : ''}>
-                          {over > 0
-                            ? 'Melebihi kuota semester (+' + over + ' mahasiswa)'
-                            : used === cap
-                              ? 'Kuota semester penuh (0 tersisa)'
-                              : 'Sisa kuota: ' + (cap - used) + ' mahasiswa'}
+                          {(detail ? detail + ' · ' : '') +
+                            (over > 0
+                              ? 'Melebihi kuota semester (+' + over + ' mahasiswa)'
+                              : used === cap
+                                ? 'Kuota semester penuh (0 tersisa)'
+                                : 'Sisa kuota: ' + (cap - used) + ' mahasiswa')}
                         </small>
                       </div>
                       <div className={'progress t1-prog-' + tone}>
@@ -2049,7 +2075,7 @@ export function TugasAkhirDosen({d, ui}) {
                           setQ(e.target.value);
                           setPage(1);
                         }}
-                        placeholder="Nama mahasiswa, NIM, judul, atau dosen…"
+                        placeholder="Nama mahasiswa, NIM, No. HP, judul, atau dosen…"
                         aria-label="Cari mahasiswa TA"
                       />
                     </div>
@@ -2124,7 +2150,13 @@ export function TugasAkhirDosen({d, ui}) {
                     <div>
                       <b>{dash(r.tahap)}</b>
                       {r.judul && <small>{r.judul}</small>}
-                      {r.kategori && <small>{r.kategori}</small>}
+                      {r.kategori && (
+                        <div className="t1-mt-sm">
+                          <Pill kind={kategoriKind(r.kategori, r.lewat_batas, r.tahap, r.lewat_batas_tone)}>
+                            {r.kategori}
+                          </Pill>
+                        </div>
+                      )}
                     </div>,
                     dash(r.p1),
                     dash(r.p2),

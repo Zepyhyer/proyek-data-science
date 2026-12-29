@@ -27,6 +27,12 @@ export {
   CohortReportTable,
   RiskBreakdownCard,
 } from './PrediksiSimulasiView.jsx';
+export {
+  RingkasanPrediksiView,
+  PrediksiKelulusanHub,
+  MahasiswaBerisikoView,
+  PrediksiSayaMandiriView,
+} from './Topik2Views.jsx';
 export { Alerts } from './PeringatanView.jsx';
 export {
   ProfileAchievements,
@@ -35,3 +41,4 @@ export {
   ProfileEdit,
 } from './ProfilBiodataView.jsx';
 export { Achievements } from './PrestasiPAView.jsx';
+export { OnboardingView } from './OnboardingView.jsx';

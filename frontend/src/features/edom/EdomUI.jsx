@@ -1,4 +1,7 @@
 import React from 'react';
+import { StyledSelect } from '../../components/StyledSelect.jsx';
+
+export { StyledSelect };
 
 export const TOPIC_COLORS = ['#2563eb', '#0c947c', '#7c3aed', '#d97706', '#dc2626', '#0891b2'];
 
@@ -552,4 +555,126 @@ export function EdomGroups({ d, ui }) {
       )}
     </Card>
   );
+}
+
+export function EdomSearchInput({ value, onChange, placeholder, ariaLabel }) {
+  return (
+    <label className="t5-search-box">
+      <T5Icon name="search" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel || placeholder}
+      />
+    </label>
+  );
+}
+
+export function EdomSortHeader({ label, sortKey, sortBy, sortDir, onSort }) {
+  const isAsc = sortBy === sortKey && sortDir === 'asc';
+  const isDesc = sortBy === sortKey && sortDir === 'desc';
+  const active = isAsc || isDesc;
+  const toggle = () => {
+    if (!active) onSort(sortKey, 'asc');
+    else if (isAsc) onSort(sortKey, 'desc');
+    else onSort('', '');
+  };
+  const tip = isAsc
+    ? `${label}: Kecil ke Besar (klik untuk Besar ke Kecil)`
+    : isDesc
+      ? `${label}: Besar ke Kecil (klik untuk reset urutan)`
+      : `Urutkan ${label}`;
+  return (
+    <button
+      type="button"
+      className={'t5-th-sort' + (active ? ' active' : '')}
+      aria-label={tip}
+      aria-pressed={active}
+      title={tip}
+      onClick={toggle}
+    >
+      <span>{label}</span>
+      <span className={'t5-sort-toggle' + (active ? ' active' : '')} aria-hidden="true">
+        {isAsc ? (
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+        ) : isDesc ? (
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        ) : (
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m7 15 5 5 5-5" />
+            <path d="m7 9 5-5 5 5" />
+          </svg>
+        )}
+      </span>
+    </button>
+  );
+}
+
+export function EdomPagination({ page, pages, onChange }) {
+  if (!pages || pages <= 1) return null;
+  const numbers = [
+    ...new Set([1, ...Array.from({ length: 5 }, (_, i) => page + i - 2).filter((i) => i > 0 && i <= pages), pages]),
+  ].sort((a, b) => a - b);
+  return (
+    <nav className="pagination v71-pagination" aria-label="Navigasi halaman">
+      <small>
+        Halaman <b>{page}</b> dari {pages}
+      </small>
+      <div className="v71-page-links">
+        <button
+          type="button"
+          className={'v71-page-btn' + (page <= 1 ? ' disabled' : '')}
+          disabled={page <= 1}
+          onClick={() => onChange(page - 1)}
+          aria-label="Halaman sebelumnya"
+        >
+          ‹
+        </button>
+        {numbers.map((i, k) => (
+          <React.Fragment key={i}>
+            {k > 0 && i - numbers[k - 1] > 1 && <span className="v71-page-gap">…</span>}
+            <button
+              type="button"
+              className={'v71-page-btn' + (i === page ? ' current' : '')}
+              onClick={() => onChange(i)}
+              aria-label={'Halaman ' + i}
+              aria-current={i === page ? 'page' : undefined}
+            >
+              {i}
+            </button>
+          </React.Fragment>
+        ))}
+        <button
+          type="button"
+          className={'v71-page-btn' + (page >= pages ? ' disabled' : '')}
+          disabled={page >= pages}
+          onClick={() => onChange(page + 1)}
+          aria-label="Halaman berikutnya"
+        >
+          ›
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+export function sortEdomRows(list, sortKey, sortDir, numericKeys = []) {
+  if (!sortKey || !sortDir) return list;
+  const mul = sortDir === 'desc' ? -1 : 1;
+  const isNum = numericKeys.includes(sortKey);
+  return [...list].sort((a, b) => {
+    const av = typeof sortKey === 'function' ? sortKey(a) : a[sortKey];
+    const bv = typeof sortKey === 'function' ? sortKey(b) : b[sortKey];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    if (isNum) return (Number(av) - Number(bv)) * mul;
+    return String(av).localeCompare(String(bv), 'id', { numeric: true, sensitivity: 'base' }) * mul;
+  });
 }

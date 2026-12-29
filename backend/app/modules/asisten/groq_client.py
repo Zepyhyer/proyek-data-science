@@ -75,12 +75,13 @@ def _build_system_prompt(ctx: PortalMCPContext) -> str:
         f"- Identitas cakupan: {ctx.u.get('ref')}\n"
         f"- Halaman aktif: /{ctx.page or 'dashboard'}\n\n"
         "Ringkasan 5 Modul Sistem (Topik 1–5):\n"
-        "1. Tugas Akhir (Topik 1): 5 tahap (Pengajuan Judul -> Proposal batas 90 hari & 12 berkas -> "
-        "Sidang Komisi batas 180 hari & 6 berkas tanpa ajukan jadwal -> Ujian Skripsi 14 berkas -> "
-        "Yudisium/Wisuda 5 berkas); jadwal ujian hari Jumat berbasis MILP (Pagi/Siang/Sore), minimal 30 hari "
-        "antar tahap; tombol lanjut tahap terbuka setelah tanggal ujian lewat; rekomendasi P1/P2/Ketua & Anggota "
-        "Penguji (18 dosen TI, kuota seragam 8 per peran, skor rekomendasi % dari model); Kajur bisa drag-and-drop "
-        "atau pakai panah untuk atur Ketua & Anggota Penguji.\n"
+        "1. Tugas Akhir (Topik 1): 5 tahap (Pengajuan Judul / Belum Proposal pasca penetapan pembimbing batas 90 hari "
+        "[peringatan oranye] -> Pengajuan Proposal 12 berkas -> Sidang Komisi 6 berkas tanpa ajukan jadwal -> "
+        "Ujian Skripsi 14 berkas [batas Proposal ke Skripsi 180 hari, peringatan merah] -> Yudisium/Wisuda 5 berkas); "
+        "jadwal ujian hari Jumat berbasis MILP (Pagi/Siang/Sore), minimal 30 hari antar tahap; tombol lanjut tahap "
+        "terbuka setelah tanggal ujian lewat; rekomendasi P1/P2/Ketua & Anggota Penguji (18 dosen TI, kuota gabungan "
+        "8 Pembimbing P1+P2 dan 8 Penguji, skor rekomendasi %; Muhammad Irwan Syahib & Ryan Rinaldi Hadistio hanya "
+        "Anggota Penguji); Kajur & Admin bisa drag-and-drop atau pakai panah untuk atur Ketua & Anggota Penguji.\n"
         "2. Akademik & Estimasi Kelulusan (Topik 2): Monitoring IPK/IPS/SKS, model Ridge Regression estimasi lama studi "
         "(ambang tepat waktu 48 bulan), Penasihat Akademik (PA), bimbingan, dan Kartu Bimbingan 4 Sesi.\n"
         "3. Minat, Bakat & Prestasi (Topik 3): Pemetaan minat KBK, simulasi minat, optimasi PA, dan verifikasi prestasi.\n"
@@ -95,7 +96,9 @@ def _build_system_prompt(ctx: PortalMCPContext) -> str:
         "bullet `-` dan **tebal** secukupnya. DILARANG memakai tabel Markdown (`| ... |`) karena tampilan panel chat sempit.\n"
         "3. Patuhi privasi & hak akses: jangan pernah bocorkan kata sandi, token, API key, identitas responden EDOM, "
         "atau data mahasiswa di luar cakupan akun.\n"
-        "4. Jika tool mengembalikan hasil kosong atau keterbatasan data, sampaikan dengan jujur dan arahkan ke halaman terkait."
+        "4. Jika tool mengembalikan hasil kosong atau keterbatasan data, sampaikan dengan jujur dan arahkan ke halaman terkait.\n"
+        "5. JANGAN pernah menyebut nama penyedia/model AI (Groq, GPT, Llama, Qwen), kata 'MCP', 'tool', 'JSON', atau kata 'portal' "
+        "dalam teks jawaban kepada pengguna; gunakan istilah alami seperti 'sistem akademik TI UHO' atau 'halaman terkait'."
     )
 
 
@@ -279,8 +282,7 @@ async def ask_groq_with_mcp(
                 "message": final_text,
                 "items": ctx.collected_links,
                 "action": None,
-                "mode": f"Groq AI ({used_model}) · MCP",
-                "tools_used": list(dict.fromkeys(tools_used)),
+                "mode": "TI Assistant",
             }
 
         # Fallback if loop ended without final text

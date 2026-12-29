@@ -164,7 +164,7 @@ export function Overview({ app, d }) {
         <div className="v71-metric v71-metric-green">
           <div className="v71-metric-top">
             <span className="v71-metric-icon"><Icon name="target" /></span>
-            <Info label="Syarat estimasi">Mahasiswa aktif dengan rekap IPK, SKS, cuti, dan prestasi semester 1–4 yang lengkap.</Info>
+            <Info label="Syarat estimasi">Mahasiswa aktif dengan data akademik semester 1–4 (IPS, IPK, dan SKS kumulatif) yang lengkap.</Info>
           </div>
           <strong><MotionNumber value={o.eligible} /></strong>
           <b>Data lengkap</b>
@@ -189,7 +189,7 @@ export function Rank({ d, short = false }) {
           r.predicted,
           <><b className="red-text">{r.risk}</b><div className="rank-track"><i style={{ width: (r.total ? r.risk / r.total : 0) * 100 + '%' }} /></div></>,
           r.mean_months == null ? '—' : fmt(r.mean_months, 1) + ' bulan',
-          <a className="btn soft small" href={url('/mahasiswa', { advisor: r.name })}>Lihat mahasiswa</a>,
+          <a className="btn soft small" href={url('/mahasiswa', { advisor: r.name, sort: 'risk' })}>Lihat mahasiswa</a>,
         ])}
       />
       <small>Prioritas kebutuhan pendampingan, bukan penilaian kinerja dosen.</small>
@@ -206,7 +206,7 @@ export function Directory({ d }) {
       <Table
         head={['Dosen PA', 'Bimbingan', 'Prioritas', 'Dalam tindak lanjut / belum', 'Selesai', 'Catatan', 'Akun']}
         rows={d.directory.map(r => [
-          <a href={url('/mahasiswa', { advisor: r.name })}><b>{r.name}</b></a>,
+          <a href={url('/mahasiswa', { advisor: r.name, sort: 'risk' })}><b>{r.name}</b></a>,
           r.total,
           r.risk,
           r.open,
@@ -299,14 +299,15 @@ export function ActionFocus({ d }) {
   }
   const pendingApps = (d.appointments || []).filter(a => a.state === 'Menunggu PA').length;
   const pendingCf = (d.confirm || []).filter(c => c.state === 'Menunggu Kajur').length;
+  const isStaff = ['admin', 'kajur'].includes(role);
   const cards = [];
-  if (role === 'dosen' || role === 'kajur') cards.push(['Pengajuan PA Menunggu', d.pa_pending || 0, '/pa', 'Tinjau PA']);
-  if (role === 'dosen' || role === 'kajur') cards.push(['Jadwal Bimbingan Menunggu', pendingApps, '/bimbingan', 'Konfirmasi']);
-  if (role === 'kajur') cards.push(['Kartu 4 Sesi Menunggu Kajur', pendingCf, '/konfirmasi', 'Sahkan PDF']);
-  if (role === 'admin' || role === 'kajur') cards.push(['Bukti Prestasi Menunggu', sum.prestasi_t3_pending || 0, '/prestasi-detail', 'Verifikasi']);
+  if (role === 'dosen' || isStaff) cards.push(['Pengajuan PA Menunggu', d.pa_pending || 0, '/pa', 'Tinjau PA']);
+  if (role === 'dosen' || isStaff) cards.push(['Jadwal Bimbingan Menunggu', pendingApps, '/bimbingan', 'Konfirmasi']);
+  if (isStaff) cards.push(['Kartu 4 Sesi Menunggu', pendingCf, '/konfirmasi', 'Sahkan PDF']);
+  if (isStaff) cards.push(['Bukti Prestasi Menunggu', sum.prestasi_t3_pending || 0, '/prestasi-detail', 'Verifikasi']);
   else cards.push(['Prestasi PA Menunggu', sum.prestasi_t2_pending || 0, '/prestasi', 'Lihat Prestasi']);
-  if (role === 'admin' || role === 'kajur') cards.push(['Pengajuan Judul TA', sum.ta_pending || 0, '/ta-rekomendasi', 'Tinjau Judul']);
-  if (role === 'admin') cards.push(['Periode EDOM Aktif', sum.edom_open || 0, '/edom-kelola', 'Kelola EDOM']);
+  if (isStaff) cards.push(['Pengajuan Judul TA', sum.ta_pending || 0, '/ta-rekomendasi', 'Tinjau Judul']);
+  if (isStaff) cards.push(['Periode EDOM Aktif', sum.edom_open || 0, '/edom-kelola', 'Kelola EDOM']);
   return (
     <Card title="Yang Perlu Tindakan Hari Ini" sub="Ringkasan antrean tugas yang menunggu keputusan atau verifikasi Anda.">
       <div className="v8-action-grid">
@@ -325,11 +326,9 @@ export function ActionFocus({ d }) {
 export function QuickStart({ app, d }) {
   const role = d.u.role;
   if (role === 'mahasiswa') return null;
-  const links = role === 'kajur'
-    ? [['pa', 'users', 'Kelola PA'], ['konfirmasi', 'file', 'Konfirmasi bimbingan'], ['audit', 'file', 'Pantau perubahan']]
-    : role === 'admin'
-      ? [['ta-rekomendasi', 'users', 'Seleksi judul TA'], ['ta-jadwal', 'file', 'Jadwal ujian'], ['prestasi-detail', 'cap', 'Verifikasi prestasi'], ['edom-kelola', 'settings', 'Kelola EDOM']]
-      : [['mahasiswa', 'users', 'Mahasiswa bimbingan'], ['peringatan', 'bell', 'Lihat prioritas'], ['bimbingan', 'message', 'Catat bimbingan']];
+  const links = ['admin', 'kajur'].includes(role)
+    ? [['ta-rekomendasi', 'users', 'Seleksi judul TA'], ['ta-jadwal', 'file', 'Jadwal ujian'], ['pa', 'users', 'Kelola PA'], ['konfirmasi', 'file', 'Konfirmasi bimbingan'], ['prestasi-detail', 'cap', 'Verifikasi prestasi'], ['edom-kelola', 'settings', 'Kelola EDOM']]
+    : [['mahasiswa', 'users', 'Mahasiswa bimbingan'], ['peringatan', 'bell', 'Lihat prioritas'], ['bimbingan', 'message', 'Catat bimbingan']];
   return (
     <section className="card v71-quickstart">
       <div className="v71-quick-heading">

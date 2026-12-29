@@ -1,12 +1,18 @@
 import React from 'react';
 import {
   EdomGroups,
+  EdomPagination,
+  EdomSearchInput,
+  EdomSortHeader,
   SeedStabilityChart,
   SensitivityChart,
+  StyledSelect,
   T5Card,
   T5Icon,
+  T5Stat,
   exportUrl,
   fNum,
+  sortEdomRows,
 } from './EdomUI.jsx';
 
 export function SemesterUploadPanel({ currentSemester, onSuccess, onClose, csrf }) {
@@ -297,104 +303,315 @@ export function EdomModelAuditView({ edom, csrf, onEdomUpdate }) {
 export function EdomKelolaView({ app, d, ui }) {
   const { Card, Form, Table, Select } = ui;
   const periods = d.edom_periods || [];
+  const submissions = d.edom_submissions || [];
   const assignablePeriods = periods.filter((r) => r.is_open || !r.submitted);
+
+  const [q, setQ] = React.useState('');
+  const [periodFilter, setPeriodFilter] = React.useState('');
+  const [cohortFilter, setCohortFilter] = React.useState('');
+  const [lecturerFilter, setLecturerFilter] = React.useState('');
+  const [colSort, setColSort] = React.useState({ by: '', dir: '' });
+  const [page, setPage] = React.useState(1);
+
+  const totalAssigned = periods.reduce((acc, p) => acc + (p.total || 0), 0);
+  const totalSubmitted = periods.reduce((acc, p) => acc + (p.submitted || 0), 0);
+  const totalPending = Math.max(0, totalAssigned - totalSubmitted);
+  const uniqueStudents = new Set(submissions.map((s) => s.nim)).size;
+
+  const periodOpts = [...new Map(submissions.map((s) => [s.code, s.period_label || s.code])).entries()];
+  const cohortOpts = [...new Set(submissions.map((s) => s.cohort).filter(Boolean))].sort((a, b) => b - a);
+  const lecturerOpts = [...new Set(submissions.map((s) => s.lecturer).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, 'id')
+  );
+
+  const filteredBase = submissions.filter((s) => {
+    if (periodFilter && s.code !== periodFilter) return false;
+    if (cohortFilter && String(s.cohort || '') !== cohortFilter) return false;
+    if (lecturerFilter && s.lecturer !== lecturerFilter) return false;
+    if (!q.trim()) return true;
+    const needle = q.trim().toLowerCase();
+    return (
+      String(s.nama || '').toLowerCase().includes(needle) ||
+      String(s.nim || '').toLowerCase().includes(needle) ||
+      String(s.course || '').toLowerCase().includes(needle) ||
+      String(s.lecturer || '').toLowerCase().includes(needle)
+    );
+  });
+  const filtered = sortEdomRows(filteredBase, colSort.by, colSort.dir, ['cohort']);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / 10));
+  const curPage = Math.min(page, totalPages);
+  const paged = filtered.slice((curPage - 1) * 10, curPage * 10);
+
   return (
     <>
-      <div className="v71-guide-strip">
-        <span>
-          <b>Alur Pengisian EDOM:</b> 1. Buat periode → 2. Tambah penugasan mahasiswa (satuan atau per angkatan, bisa sebelum maupun saat periode terbuka) → 3. Klik <b>Buka</b> agar mahasiswa mengisi → 4. Klik <b>Tutup</b> jika pengisian sudah selesai untuk mempublikasikan hasil (minimal 5 responden).
-        </span>
+      <div className="stats">
+        <T5Stat
+          name="Kuesioner Terisi"
+          v={String(totalSubmitted)}
+          icon="check"
+          color="green"
+          sub={`${uniqueStudents} mahasiswa telah mengisi`}
+        />
+        <T5Stat
+          name="Total Penugasan"
+          v={String(totalAssigned)}
+          icon="file"
+          color="blue"
+          sub={`${totalPending} belum diisi`}
+        />
+        <T5Stat
+          name="Periode EDOM"
+          v={String(periods.length)}
+          icon="clock"
+          color="blue"
+          sub={`${periods.filter((p) => p.is_open).length} periode terbuka`}
+        />
+        <T5Stat
+          name="Rekap Anonim Siap"
+          v={String((d.edom_aggregates || []).length)}
+          icon="bars"
+          color="gold"
+          sub="Minimal 5 responden per kelas"
+        />
       </div>
-      <Card title="Periode EDOM">
-        <Table
-          head={['Periode', 'Kategori', 'Status', 'Terisi', 'Tindakan']}
-          rows={periods.map((r) => [
-            r.label,
-            r.demo ? 'Periode Uji' : 'Reguler',
-            <span className={'pill ' + (r.is_open ? 'success' : 'pending')}>{r.is_open ? 'Terbuka' : 'Ditutup'}</span>,
-            r.submitted + ' / ' + r.total,
-            <Form
-              key={r.code}
-              app={app}
-              d={d}
-              action="/edom/toggle"
-              confirm={
-                r.is_open
-                  ? 'Tutup periode EDOM ini? Periode yang sudah memiliki pengisian tidak dapat dibuka kembali demi menjaga kerahasiaan hasil.'
-                  : undefined
+
+      <T5Card
+        title="Daftar Kuesioner EDOM yang Telah Diisi Mahasiswa"
+        sub="Menampilkan status pengisian dari role Mahasiswa. Isi jawaban dan komentar tetap anonim dan tidak ditampilkan per individu."
+      >
+        <div className="t5-filter-row">
+          <EdomSearchInput
+            value={q}
+            onChange={(v) => {
+              setQ(v);
+              setPage(1);
+            }}
+            placeholder="Cari nama mahasiswa, NIM, mata kuliah, atau dosen..."
+            ariaLabel="Cari kuesioner terisi mahasiswa"
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter periode"
+            menuTitle="Filter Periode"
+            value={periodFilter}
+            options={[
+              { value: '', label: 'Semua periode' },
+              ...periodOpts.map(([code, lbl]) => ({ value: code, label: lbl })),
+            ]}
+            onChange={(v) => {
+              setPeriodFilter(v);
+              setPage(1);
+            }}
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter angkatan"
+            menuTitle="Filter Angkatan"
+            value={cohortFilter}
+            options={[
+              { value: '', label: 'Semua angkatan' },
+              ...cohortOpts.map((c) => ({ value: String(c), label: 'Angkatan ' + c })),
+            ]}
+            onChange={(v) => {
+              setCohortFilter(v);
+              setPage(1);
+            }}
+          />
+          <StyledSelect
+            variant="filter"
+            ariaLabel="Filter dosen"
+            menuTitle="Filter Dosen"
+            value={lecturerFilter}
+            options={[
+              { value: '', label: 'Semua dosen' },
+              ...lecturerOpts.map((l) => ({ value: l, label: l })),
+            ]}
+            onChange={(v) => {
+              setLecturerFilter(v);
+              setPage(1);
+            }}
+          />
+          {(q || periodFilter || cohortFilter || lecturerFilter || colSort.by) && (
+            <button
+              type="button"
+              className="btn soft"
+              onClick={() => {
+                setQ('');
+                setPeriodFilter('');
+                setCohortFilter('');
+                setLecturerFilter('');
+                setColSort({ by: '', dir: '' });
+                setPage(1);
+              }}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        <div className="table-scroll v71-table" tabIndex={0} role="region" aria-label="Tabel kuesioner terisi mahasiswa">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">
+                  <EdomSortHeader label="Mahasiswa" sortKey="nama" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="NIM" sortKey="nim" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Angkatan" sortKey="cohort" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Mata Kuliah" sortKey="course" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Dosen Pengampu" sortKey="lecturer" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">
+                  <EdomSortHeader label="Periode" sortKey="period_label" sortBy={colSort.by} sortDir={colSort.dir} onSort={(by, dir) => setColSort({ by, dir })} />
+                </th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paged.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <div className="t5-person-cell">
+                      <span className="t5-avatar" aria-hidden="true">
+                        {(s.nama || '?').trim().charAt(0).toUpperCase()}
+                      </span>
+                      <b>{s.nama}</b>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="t5-code-pill">{s.nim}</span>
+                  </td>
+                  <td>{s.cohort || '—'}</td>
+                  <td style={{ minWidth: 180 }}>
+                    <b>{s.course}</b>
+                  </td>
+                  <td style={{ minWidth: 190 }}>{s.lecturer}</td>
+                  <td>{s.period_label || s.code}</td>
+                  <td>
+                    <span className="t5-badge ok">✓ Sudah diisi</span>
+                  </td>
+                </tr>
+              ))}
+              {!paged.length && (
+                <tr>
+                  <td colSpan={7} className="empty">
+                    {submissions.length
+                      ? 'Tidak ada kuesioner terisi yang sesuai filter.'
+                      : 'Belum ada mahasiswa yang mengisi kuesioner EDOM.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <EdomPagination page={curPage} pages={totalPages} onChange={setPage} />
+      </T5Card>
+
+      <details className="card v6-card" style={{ padding: '14px 18px' }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--deep)', fontSize: 14 }}>
+          Pengaturan Periode &amp; Penugasan Mahasiswa ({periods.length} periode)
+        </summary>
+        <div style={{ display: 'grid', gap: 16, marginTop: 14 }}>
+          <Card title="Periode EDOM">
+            <Table
+              head={['Periode', 'Kategori', 'Status', 'Terisi', 'Tindakan']}
+              rows={periods.map((r) => [
+                r.label,
+                r.demo ? 'Periode Uji' : 'Reguler',
+                <span className={'pill ' + (r.is_open ? 'success' : 'pending')}>{r.is_open ? 'Terbuka' : 'Ditutup'}</span>,
+                r.submitted + ' / ' + r.total,
+                <Form
+                  key={r.code}
+                  app={app}
+                  d={d}
+                  action="/edom/toggle"
+                  confirm={
+                    r.is_open
+                      ? 'Tutup periode EDOM ini? Periode yang sudah memiliki pengisian tidak dapat dibuka kembali demi menjaga kerahasiaan hasil.'
+                      : undefined
+                  }
+                >
+                  <input type="hidden" name="code" value={r.code} />
+                  <button className="btn soft">{r.is_open ? 'Tutup' : 'Buka'}</button>
+                </Form>,
+              ])}
+            />
+          </Card>
+          <div className="two-col">
+            <Card title="Buat periode">
+              <Form app={app} d={d} action="/edom/period" cls="form-stack">
+                <label>
+                  Kode semester
+                  <input name="code" placeholder="2026.1" required />
+                </label>
+                <label>
+                  Nama periode
+                  <input name="label" placeholder="EDOM Semester Ganjil 2026/2027" required />
+                </label>
+                <button className="btn primary">Buat periode</button>
+              </Form>
+            </Card>
+            <Card
+              title="Tambah penugasan per angkatan (Massal)"
+              sub={
+                assignablePeriods.length
+                  ? 'Tugaskan ke seluruh mahasiswa aktif pada satu angkatan sekaligus.'
+                  : 'Buat periode baru terlebih dahulu sebelum menambah penugasan.'
               }
             >
-              <input type="hidden" name="code" value={r.code} />
-              <button className="btn soft">{r.is_open ? 'Tutup' : 'Buka'}</button>
-            </Form>,
-          ])}
-        />
-      </Card>
-      <div className="two-col">
-        <Card title="Buat periode">
-          <Form app={app} d={d} action="/edom/period" cls="form-stack">
-            <label>
-              Kode semester
-              <input name="code" placeholder="2026.1" required />
-            </label>
-            <label>
-              Nama periode
-              <input name="label" placeholder="EDOM Semester Ganjil 2026/2027" required />
-            </label>
-            <button className="btn primary">Buat periode</button>
-          </Form>
-        </Card>
-        <Card
-          title="Tambah penugasan per angkatan (Massal)"
-          sub={
-            assignablePeriods.length
-              ? 'Tugaskan ke seluruh mahasiswa aktif pada satu angkatan sekaligus.'
-              : 'Buat periode baru terlebih dahulu sebelum menambah penugasan.'
-          }
-        >
-          <Form app={app} d={d} action="/edom/assign-cohort" cls="form-stack">
-            <label>
-              Periode
+              <Form app={app} d={d} action="/edom/assign-cohort" cls="form-stack">
+                <label>
+                  Periode
+                  <Select
+                    name="code"
+                    options={assignablePeriods.map((r) => [r.code, r.label + (r.is_open ? ' (Terbuka)' : '')])}
+                  />
+                </label>
+                <label>
+                  Angkatan
+                  <Select name="cohort" options={d.edom_cohorts || [2024, 2025, 2023, 2022]} />
+                </label>
+                <label>
+                  Mata kuliah
+                  <input name="course" placeholder="Contoh: Data Science" required />
+                </label>
+                <label>
+                  Dosen
+                  <Select name="lecturer" options={d.edom_lecturers || []} />
+                </label>
+                <button className="btn primary" disabled={!assignablePeriods.length}>
+                  Tugaskan Angkatan
+                </button>
+              </Form>
+            </Card>
+          </div>
+          <Card
+            title="Tambah penugasan satuan (Per NIM)"
+            sub={assignablePeriods.length ? undefined : 'Buat periode baru terlebih dahulu sebelum menambah penugasan.'}
+          >
+            <Form app={app} d={d} action="/edom/assign" cls="filterbar">
               <Select
                 name="code"
                 options={assignablePeriods.map((r) => [r.code, r.label + (r.is_open ? ' (Terbuka)' : '')])}
               />
-            </label>
-            <label>
-              Angkatan
-              <Select name="cohort" options={d.edom_cohorts || [2024, 2025, 2023, 2022]} />
-            </label>
-            <label>
-              Mata kuliah
-              <input name="course" placeholder="Contoh: Data Science" required />
-            </label>
-            <label>
-              Dosen
+              <input name="nim" placeholder="NIM (mis. E1E124001)" required />
+              <input name="course" placeholder="Nama mata kuliah" required />
               <Select name="lecturer" options={d.edom_lecturers || []} />
-            </label>
-            <button className="btn primary" disabled={!assignablePeriods.length}>
-              Tugaskan Angkatan
-            </button>
-          </Form>
-        </Card>
-      </div>
-      <Card
-        title="Tambah penugasan satuan (Per NIM)"
-        sub={assignablePeriods.length ? undefined : 'Buat periode baru terlebih dahulu sebelum menambah penugasan.'}
-      >
-        <Form app={app} d={d} action="/edom/assign" cls="filterbar">
-          <Select
-            name="code"
-            options={assignablePeriods.map((r) => [r.code, r.label + (r.is_open ? ' (Terbuka)' : '')])}
-          />
-          <input name="nim" placeholder="NIM (mis. E1E124001)" required />
-          <input name="course" placeholder="Nama mata kuliah" required />
-          <Select name="lecturer" options={d.edom_lecturers || []} />
-          <button className="btn primary" disabled={!assignablePeriods.length}>
-            Tambah
-          </button>
-        </Form>
-      </Card>
+              <button className="btn primary" disabled={!assignablePeriods.length}>
+                Tambah
+              </button>
+            </Form>
+          </Card>
+        </div>
+      </details>
+
       <EdomGroups d={d} ui={ui} />
     </>
   );

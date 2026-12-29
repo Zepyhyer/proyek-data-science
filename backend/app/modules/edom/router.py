@@ -284,8 +284,35 @@ def edom_payload(c, u, p, q) -> dict:
             )
         ]
         cohorts = [r['cohort'] for r in c.execute("SELECT DISTINCT cohort FROM students ORDER BY cohort DESC")]
+        submissions = []
+        for r in c.execute(
+            """
+            SELECT a.id, a.code, a.nim, a.course, a.lecturer,
+                   p.label AS period_label, p.is_open,
+                   s.cohort, s.data AS student_data
+            FROM edom_assignments a
+            JOIN edom_periods p ON p.code = a.code
+            LEFT JOIN students s ON s.nim = a.nim
+            WHERE a.submitted = 1
+            ORDER BY a.code DESC, s.cohort DESC, a.nim ASC, a.course ASC
+            """
+        ):
+            sd = json.loads(r['student_data']) if r['student_data'] else {}
+            submissions.append({
+                'id': r['id'],
+                'code': r['code'],
+                'period_label': r['period_label'],
+                'is_open': r['is_open'],
+                'nim': r['nim'],
+                'nama': sd.get('Nama_Mahasiswa') or r['nim'],
+                'cohort': r['cohort'],
+                'course': r['course'],
+                'lecturer': r['lecturer'],
+                'status': 'Sudah diisi',
+            })
         return {
             'edom_periods': periods,
+            'edom_submissions': submissions,
             'edom_aggregates': aggregates(c),
             'questions': QUESTIONS,
             'edom_lecturers': [r['name'] for r in c.execute("SELECT name FROM advisor_catalog ORDER BY name")],

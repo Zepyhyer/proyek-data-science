@@ -901,6 +901,9 @@ def create_topik1_router(user, csrf):
                     angkatan=r["angkatan"],
                     tahap=r["tahap"],
                     hari_n=r["hari_n"],
+                    batas_hari=r.get("batas_hari"),
+                    lewat_batas=bool(r.get("lewat_batas")),
+                    lewat_batas_tone=r.get("lewat_batas_tone") or "",
                     kategori=r["kategori"],
                     tahun_lulus=r.get("tahun_lulus") or "",
                     P1=r.get("P1") or "",
@@ -918,7 +921,7 @@ def create_topik1_router(user, csrf):
                 key=lambda r: -(r["hari_n"] or 0),
             )
             aktif_rows = sorted(
-                [r for r in rows if r["tahap"] in ("Proposal", "Skripsi", "Tugas Akhir", "Sidang Komisi")],
+                [r for r in rows if r["tahap"] in ("Belum Proposal", "Proposal", "Sidang Komisi", "Skripsi")],
                 key=lambda r: (r["tahap"], -(r["hari_n"] or 0), r["nama"].casefold()),
             )
             lulus_rows = sorted(
@@ -927,6 +930,7 @@ def create_topik1_router(user, csrf):
             )
             out.update(
                 stats=st.stats(rows),
+                batas=BATAS_HARI,
                 q75=q75_live,
                 jadwal_total=len(sched),
                 jadwal_riil_total=len(real),
@@ -942,14 +946,19 @@ def create_topik1_router(user, csrf):
                         Homebase=p["Homebase"],
                         P1=p["P1"],
                         P2=p["P2"],
+                        Total_Pembimbing=p["Total_Pembimbing"],
                         Penguji=p["Penguji"],
+                        Kapasitas_Pembimbing=p["Kapasitas_Pembimbing"],
                         Kapasitas_P1=p["Kapasitas_P1"],
                         Kapasitas_P2=p["Kapasitas_P2"],
                         Kapasitas_Penguji=p["Kapasitas_Penguji"],
+                        sisa_pembimbing=p["sisa_pembimbing"],
+                        over_pembimbing=p["over_pembimbing"],
                         over_p1=p["over_p1"],
                         over_p2=p["over_p2"],
                         over_penguji=p["over_penguji"],
                         is_over=p["is_over"],
+                        bisa_ketua_penguji=p["bisa_ketua_penguji"],
                     )
                     for p in live
                 ],

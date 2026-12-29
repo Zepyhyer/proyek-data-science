@@ -470,7 +470,7 @@ def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", syn
         status = (low_map.get("status_verifikasi") or "Menunggu Verifikasi Kajur").strip()
         if status not in valid_status:
             status = "Menunggu Verifikasi Kajur"
-        if status == "Terverifikasi Kajur" and actor_role != "kajur":
+        if status == "Terverifikasi Kajur" and actor_role not in ("admin", "kajur"):
             status = "Terverifikasi Admin Prodi"
 
         dup = c.execute(
@@ -615,6 +615,7 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         if rec_filter and rec_filter not in [x.get("name", "") for x in recs_list] and rec["kategori_utama"] != rec_filter:
             continue
         if q:
+            from backend.app.shared.phone_utils import match_phone_query
             hay = " ".join(
                 [
                     rec["nim"],
@@ -627,7 +628,7 @@ def build_topic3_kajur_context(c, query_params) -> dict:
                     " ".join(x.get("name", "") for x in recs_list),
                 ]
             ).lower()
-            if q not in hay:
+            if q not in hay and not match_phone_query(rec["no_hp"], q):
                 continue
         records.append(rec)
 
@@ -717,8 +718,11 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
             continue
         if tahun_f and str(r.get("tahun", "")) != tahun_f:
             continue
-        if q and q not in f"{r['nim']} {r['nama_mahasiswa']} {r['nama_kegiatan']} {r['prestasi_diraih']} {r['nama_pembimbing']}".lower():
-            continue
+        if q:
+            from backend.app.shared.phone_utils import match_phone_query
+            hay_p = f"{r['nim']} {r['nama_mahasiswa']} {r.get('no_hp') or ''} {r['nama_kegiatan']} {r['prestasi_diraih']} {r['nama_pembimbing']}".lower()
+            if q not in hay_p and not match_phone_query(r.get("no_hp"), q):
+                continue
         filtered.append(r)
 
     invites = [

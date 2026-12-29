@@ -8,6 +8,7 @@ import {
   KbkBadge,
   KomisiDocsChecklist,
   Loader,
+  Loader3D,
   NoteStrip,
   PAGE,
   Pagination,
@@ -26,6 +27,7 @@ import {
   dateTimeId,
   downloadCsv,
   initials,
+  isRestrictedKetuaPenguji,
   kategoriKind,
   matchPhoneQuery,
   notifySuccess,
@@ -184,8 +186,22 @@ export function Rekomendasi({d, ui}) {
       };
       setEditForm(next);
     } else if (editTab === 'Penguji') {
+      if (isRestrictedKetuaPenguji(key) && editForm.penguji.length === 0) {
+        setSaveErr('Dosen ini hanya dapat bertugas sebagai Anggota Penguji — pilih Ketua Penguji terlebih dahulu.');
+        return;
+      }
       setEditForm(prev => {
-        if (prev.penguji.includes(key)) return {...prev, penguji: prev.penguji.filter(k => k !== key)};
+        if (prev.penguji.includes(key)) {
+          const rest = prev.penguji.filter(k => k !== key);
+          if (rest.length > 0 && isRestrictedKetuaPenguji(rest[0])) {
+            const eligIdx = rest.findIndex(k => !isRestrictedKetuaPenguji(k));
+            if (eligIdx > 0) {
+              const promoted = rest.splice(eligIdx, 1)[0];
+              rest.unshift(promoted);
+            }
+          }
+          return {...prev, penguji: rest};
+        }
         if (prev.penguji.length >= 3) return {...prev, penguji: [...prev.penguji.slice(0, 2), key]};
         return {...prev, penguji: [...prev.penguji, key]};
       });
@@ -378,10 +394,12 @@ export function Rekomendasi({d, ui}) {
           if (kbkSub && (item.kbk_pilihan || item.kbk_prediksi) !== kbkSub) return false;
           if (!qSub.trim()) return true;
           const ql = qSub.trim().toLowerCase();
-          return [item.nama, item.nim, item.judul, item.p1_nama, item.p2_nama, item.penguji_nama, item.catatan].some(v =>
-            String(v ?? '')
-              .toLowerCase()
-              .includes(ql)
+          return (
+            [item.nama, item.nim, item.hp, item.judul, item.p1_nama, item.p2_nama, item.penguji_nama, item.catatan].some(v =>
+              String(v ?? '')
+                .toLowerCase()
+                .includes(ql)
+            ) || matchPhoneQuery(item.hp, qSub)
           );
         });
         const hasSubFilter = !!(qSub || kbkSub || subFilter !== 'Semua');
@@ -399,8 +417,9 @@ export function Rekomendasi({d, ui}) {
         };
 
         const dosenOptLabel = (p, roleKey) => {
-          const cap = roleKey === 'P1' ? p.Kapasitas_P1 : roleKey === 'P2' ? p.Kapasitas_P2 : p.Kapasitas_Penguji;
-          const used = roleKey === 'P1' ? p.P1 : roleKey === 'P2' ? p.P2 : p.Penguji;
+          const isBimb = roleKey === 'P1' || roleKey === 'P2';
+          const cap = isBimb ? (p.Kapasitas_Pembimbing ?? p.Kapasitas_P1) : p.Kapasitas_Penguji;
+          const used = isBimb ? (p.Total_Pembimbing ?? ((p.P1 || 0) + (p.P2 || 0))) : p.Penguji;
           const over = Math.max(0, used - cap);
           const sisa = Math.max(0, cap - used);
           const suffix =
@@ -419,8 +438,9 @@ export function Rekomendasi({d, ui}) {
             if (!key) return;
             const prof = profiles.find(p => p.key === key);
             if (!prof) return;
-            const cap = roleKey === 'P1' ? prof.Kapasitas_P1 : roleKey === 'P2' ? prof.Kapasitas_P2 : prof.Kapasitas_Penguji;
-            const used = roleKey === 'P1' ? prof.P1 : roleKey === 'P2' ? prof.P2 : prof.Penguji;
+            const isBimb = roleKey === 'P1' || roleKey === 'P2';
+            const cap = isBimb ? (prof.Kapasitas_Pembimbing ?? prof.Kapasitas_P1) : prof.Kapasitas_Penguji;
+            const used = isBimb ? (prof.Total_Pembimbing ?? ((prof.P1 || 0) + (prof.P2 || 0))) : prof.Penguji;
             const nextUsed = prevAssigned && editing.status !== 'Ditolak' ? used : used + 1;
             if (nextUsed > cap) {
               warns.push(label + ': ' + prof.Dosen + ' (' + nextUsed + '/' + cap + ' · OVER +' + (nextUsed - cap) + ')');
@@ -609,7 +629,7 @@ export function Rekomendasi({d, ui}) {
                                   options={[
                                     {value: '', label: '(Kosongkan)'},
                                     ...profiles
-                                      .filter(p => !taken.has(p.key))
+                                      .filter(p => !taken.has(p.key) && (idx !== 0 || (p.bisa_ketua_penguji !== false && !isRestrictedKetuaPenguji(p.key || p.Dosen))))
                                       .map(p => ({value: p.key, label: dosenOptLabel(p, 'Penguji')})),
                                   ]}
                                   onChange={v => setEditPengujiSlot(idx, v)}
@@ -755,9 +775,7 @@ export function Rekomendasi({d, ui}) {
                   </div>
 
                   {editRec.busy ? (
-                    <div className="v61-skeleton" role="status">
-                      <b>Menghitung saran rekomendasi…</b>
-                    </div>
+                    <Loader3D compact />
                   ) : editRec.error ? (
                     <div className="error" role="alert">{editRec.error}</div>
                   ) : editRec.data ? (
@@ -790,7 +808,7 @@ export function Rekomendasi({d, ui}) {
                         setQSub(e.target.value);
                         setSubPage(1);
                       }}
-                      placeholder="Cari nama mahasiswa, NIM, judul, atau dosen…"
+                      placeholder="Cari nama, NIM, No. HP, judul, atau dosen…"
                       aria-label="Cari pengajuan judul"
                     />
                   </div>
@@ -1350,7 +1368,13 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
 const EMPTY_MHS_FORM = {nim: '', nama: '', hp: '', pa: '', angkatan: '', tahap: 'Belum Proposal', tgl_mulai: '', p1: '', p2: ''};
 const MHS_TAHAP = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'];
 const MHS_TAHAP_EDIT = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi', 'Wisuda'];
-const MHS_TAHAP_DOTS = {'Belum Proposal': '#d69213', Proposal: '#2563eb', 'Sidang Komisi': '#6d28d9', Skripsi: '#7c3aed', Wisuda: '#12a775'};
+const MHS_TAHAP_DOTS = {
+  'Belum Proposal': '#d69213',
+  Proposal: '#2563eb',
+  'Sidang Komisi': '#6d28d9',
+  Skripsi: '#7c3aed',
+  Wisuda: '#12a775',
+};
 
 function angkatanFromNim(nim) {
   const clean = String(nim || '').trim().toUpperCase().replace(/^EIE/, 'E1E');
@@ -1358,7 +1382,7 @@ function angkatanFromNim(nim) {
   return m ? '20' + m[1] : '';
 }
 
-const TAHAP_ORDER = {'Belum Proposal': 1, Proposal: 2, Skripsi: 3, 'Tugas Akhir': 4, Wisuda: 5, DO: 6};
+const TAHAP_ORDER = {'Belum Proposal': 1, Proposal: 2, 'Sidang Komisi': 3, Skripsi: 4, Wisuda: 5, DO: 6};
 
 function readInitialMonQuery(d) {
   const q = d?.query || {};
@@ -1527,14 +1551,11 @@ export function Monitoring({app, d, ui, role}) {
     setLulusErr('');
     setDelNim('');
     if (row) {
-      const normalizedTahap =
-        row.tahap === 'Tugas Akhir'
-          ? 'Skripsi'
-          : MHS_TAHAP_EDIT.includes(row.tahap)
-            ? row.tahap
-            : row.tahap_dasar || 'Proposal';
+      const normalizedTahap = MHS_TAHAP_EDIT.includes(row.tahap)
+        ? row.tahap
+        : row.tahap_dasar || 'Proposal';
       let tglInit = row.tgl_mulai || '';
-      if (!tglInit && row.hari_n != null && ['Proposal', 'Sidang Komisi', 'Skripsi'].includes(normalizedTahap)) {
+      if (!tglInit && row.hari_n != null && ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'].includes(normalizedTahap)) {
         const dBase = new Date(Date.now() - Number(row.hari_n) * 86400000);
         if (!Number.isNaN(dBase.getTime())) tglInit = dBase.toISOString().slice(0, 10);
       }
@@ -1620,6 +1641,61 @@ export function Monitoring({app, d, ui, role}) {
     } finally {
       setFormBusy(false);
     }
+  }
+
+  function confirmAction(message, onConfirm, opts = {}) {
+    if (app?.askConfirm) {
+      app.askConfirm(message, onConfirm, opts);
+      return;
+    }
+    if (typeof window !== 'undefined' && window.confirm(message)) {
+      onConfirm();
+    }
+  }
+
+  function confirmRemoveMhs(row) {
+    confirmAction(
+      `Yakin ingin menghapus data Tugas Akhir ${row.nama} (${row.nim}) dari tabel Monitoring TA? Tindakan ini tidak dapat dibatalkan.`,
+      () => removeMhs(row),
+      { title: 'Konfirmasi Hapus Data TA', confirmLabel: 'Ya, Hapus Data', danger: true }
+    );
+  }
+
+  function confirmToggleLulus(row, undo = false) {
+    if (undo) {
+      confirmAction(
+        `Kembalikan status kelulusan ${row.nama} (${row.nim}) menjadi belum lulus? Beban aktif pembimbing akan dikembalikan.`,
+        () => toggleLulus(row, true),
+        { title: 'Konfirmasi Kembalikan Lulus', confirmLabel: 'Ya, Kembalikan Lulus' }
+      );
+      return;
+    }
+    confirmAction(
+      `Tandai ${row.nama} (${row.nim}) sebagai Lulus / Wisuda? Beban aktif pembimbing akan otomatis berkurang 1.`,
+      () => toggleLulus(row, false),
+      { title: 'Konfirmasi Tandai Lulus', confirmLabel: 'Ya, Tandai Lulus' }
+    );
+  }
+
+  function requestChangeTahap(row, nextTahap) {
+    if (!nextTahap || nextTahap === row.tahap) return;
+    if (nextTahap === 'Wisuda') {
+      confirmAction(
+        `Ubah tahap ${row.nama} (${row.nim}) menjadi Wisuda (Lulus)? Beban aktif pembimbing akan otomatis berkurang 1.`,
+        () => changeTahap(row, nextTahap),
+        { title: 'Konfirmasi Tandai Lulus', confirmLabel: 'Ya, Tandai Lulus' }
+      );
+      return;
+    }
+    if (row.tahap === 'Wisuda') {
+      confirmAction(
+        `Kembalikan status kelulusan ${row.nama} (${row.nim}) dari Wisuda ke tahap ${nextTahap}? Beban aktif pembimbing akan dikembalikan.`,
+        () => changeTahap(row, nextTahap),
+        { title: 'Konfirmasi Kembalikan Lulus', confirmLabel: 'Ya, Kembalikan Lulus' }
+      );
+      return;
+    }
+    changeTahap(row, nextTahap);
   }
 
   async function removeMhs(row) {
@@ -1747,27 +1823,9 @@ export function Monitoring({app, d, ui, role}) {
           return hit(r.P1) || hit(r.P2) || uParts.some(hit);
         };
 
-        const filteredRows = allRows.filter(r => {
-          if (f.fokus === 'aktif' && !['Proposal', 'Sidang Komisi', 'Skripsi', 'Tugas Akhir'].includes(r.tahap)) return false;
-          if (f.kategori && r.kategori !== f.kategori) return false;
-          if (f.tahap && r.tahap !== f.tahap) return false;
-          if (f.angkatan && r.angkatan !== f.angkatan) return false;
-          if (f.tahun_lulus && String(r.tahun_lulus || '') !== String(f.tahun_lulus)) return false;
-          if (f.p1 && r.P1 !== f.p1) return false;
-          if (f.p2 && r.P2 !== f.p2) return false;
-          const uParts = splitPengujiList(r.penguji);
-          if (f.penguji && !uParts.includes(f.penguji)) return false;
-          if (f.dosen) {
-            if (!matchesRoleField(r, f.dosen, f.peran_dosen)) return false;
-          } else if (f.peran_dosen) {
-            if (f.peran_dosen === 'pembimbing' && !r.P1 && !r.P2) return false;
-            if (f.peran_dosen === 'p1' && !r.P1) return false;
-            if (f.peran_dosen === 'p2' && !r.P2) return false;
-            if (f.peran_dosen === 'penguji' && !uParts.length) return false;
-            if (f.peran_dosen === 'ketua_penguji' && !uParts[0]) return false;
-            if (f.peran_dosen === 'anggota_penguji' && uParts.length < 2) return false;
-          }
+        const matchesQuery = r => {
           if (!f.q.trim()) return true;
+          const uParts = splitPengujiList(r.penguji);
           const ql = f.q.trim().toLowerCase();
           // Pencarian HANYA mencocokkan data TA (bukan Dosen PA)
           const roleFields =
@@ -1791,15 +1849,56 @@ export function Monitoring({app, d, ui, role}) {
                 .includes(ql)
             ) || matchPhoneQuery(r.hp, f.q)
           );
+        };
+
+        const filteredRows = allRows.filter(r => {
+          if (f.fokus === 'aktif' && !['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'].includes(r.tahap)) return false;
+          if (f.kategori && r.kategori !== f.kategori) return false;
+          if (f.tahap && r.tahap !== f.tahap) return false;
+          if (f.angkatan && r.angkatan !== f.angkatan) return false;
+          if (f.tahun_lulus && String(r.tahun_lulus || '') !== String(f.tahun_lulus)) return false;
+          if (f.p1 && r.P1 !== f.p1) return false;
+          if (f.p2 && r.P2 !== f.p2) return false;
+          const uParts = splitPengujiList(r.penguji);
+          if (f.penguji && !uParts.includes(f.penguji)) return false;
+          if (f.dosen) {
+            if (!matchesRoleField(r, f.dosen, f.peran_dosen)) return false;
+          } else if (f.peran_dosen) {
+            if (f.peran_dosen === 'pembimbing' && !r.P1 && !r.P2) return false;
+            if (f.peran_dosen === 'p1' && !r.P1) return false;
+            if (f.peran_dosen === 'p2' && !r.P2) return false;
+            if (f.peran_dosen === 'penguji' && !uParts.length) return false;
+            if (f.peran_dosen === 'ketua_penguji' && !uParts[0]) return false;
+            if (f.peran_dosen === 'anggota_penguji' && uParts.length < 2) return false;
+          }
+          return matchesQuery(r);
         });
+        const hasScopeFilter = !!(f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji);
+        const unscopedMatches =
+          filteredRows.length === 0 && f.q.trim() && hasScopeFilter ? allRows.filter(matchesQuery).length : 0;
         const rows = sortMonitorRows(filteredRows, sortBy, sortDir);
+        const aktifBreakdown =
+          f.fokus === 'aktif'
+            ? Object.entries(
+                rows.reduce((acc, r) => {
+                  const k = r.tahap || 'Lainnya';
+                  acc[k] = (acc[k] || 0) + 1;
+                  return acc;
+                }, {})
+              )
+                .sort((a, b) => (TAHAP_ORDER[a[0]] || 99) - (TAHAP_ORDER[b[0]] || 99))
+                .map(([k, v]) => num(v) + ' ' + k)
+                .join(' · ')
+            : '';
         const st = liveStats ?? data.stats;
         const lulusPerTahun = st?.lulus_per_tahun || {};
         const tahunLulusList = Object.keys(lulusPerTahun).sort((a, b) => b.localeCompare(a));
         const pages = Math.max(1, Math.ceil(rows.length / PAGE));
         const p = Math.min(page, pages);
         const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji || sortBy);
-        const tahapColOptions = unique(allRows, 'tahap').map(x => [x, x, allRows.filter(r => r.tahap === x).length]);
+        const tahapColOptions = unique(allRows, 'tahap')
+          .sort((a, b) => (TAHAP_ORDER[a] || 99) - (TAHAP_ORDER[b] || 99))
+          .map(x => [x, x, allRows.filter(r => r.tahap === x).length]);
         const kategoriColOptions = unique(allRows, 'kategori').map(x => [x, x, allRows.filter(r => r.kategori === x).length]);
         const p1ColOptions = unique(allRows, 'P1')
           .filter(x => x && x !== '-' && x !== '—')
@@ -1901,7 +2000,7 @@ export function Monitoring({app, d, ui, role}) {
                   v={num(st.aktif)}
                   icon="book"
                   color="gold"
-                  sub="Proposal, skripsi, atau TA"
+                  sub="Belum proposal, proposal, atau skripsi"
                 />
               </button>
               <button
@@ -1915,7 +2014,13 @@ export function Monitoring({app, d, ui, role}) {
                   v={num(st.periksa)}
                   icon="alert"
                   color="red"
-                  sub={'Proposal >' + data.batas.Proposal + ' hr · Skripsi >' + data.batas.Skripsi + ' hr'}
+                  sub={
+                    'Belum Proposal >' +
+                    (data.batas['Belum Proposal'] || 90) +
+                    ' hr · Proposal–Skripsi >' +
+                    (data.batas.Proposal || 180) +
+                    ' hr'
+                  }
                 />
               </button>
               <button
@@ -1943,7 +2048,9 @@ export function Monitoring({app, d, ui, role}) {
                 ' dari ' +
                 num(allRows.length) +
                 ' mahasiswa' +
-                (f.fokus === 'aktif' ? ' · Filter aktif: Sedang mengerjakan TA' : '') +
+                (f.fokus === 'aktif'
+                  ? ' · Filter aktif: Sedang mengerjakan TA' + (aktifBreakdown ? ' (' + aktifBreakdown + ')' : '')
+                  : '') +
                 (f.tahun_lulus ? ' · Lulus tahun ' + f.tahun_lulus : '') +
                 (role === 'admin' ? ' · Klik ikon wisuda untuk menandai lulus dan mengurangi beban pembimbing.' : '')
               }
@@ -2063,12 +2170,14 @@ export function Monitoring({app, d, ui, role}) {
                         type="date"
                         value={form.tgl_mulai}
                         onChange={e => setField('tgl_mulai', e.target.value)}
-                        disabled={form.tahap === 'Belum Proposal' || form.tahap === 'Wisuda'}
+                        disabled={form.tahap === 'Wisuda'}
                       />
                       <small className="muted">
-                        {form.tahap === 'Belum Proposal' || form.tahap === 'Wisuda'
-                          ? 'Tidak diperlukan pada tahap ' + form.tahap + '.'
-                          : 'Dipakai menghitung jumlah hari. Kosong = hari ini.'}
+                        {form.tahap === 'Wisuda'
+                          ? 'Tidak diperlukan pada tahap Wisuda.'
+                          : form.tahap === 'Belum Proposal'
+                            ? 'Tanggal penetapan pembimbing (batas 90 hari, peringatan oranye jika lewat). Kosong = belum dihitung.'
+                            : 'Dipakai menghitung jumlah hari (batas 180 hari). Kosong = hari ini.'}
                       </small>
                     </label>
                     <div className="t1-field">
@@ -2164,6 +2273,43 @@ export function Monitoring({app, d, ui, role}) {
                 )}
               </div>
 
+              {rows.length === 0 && f.q.trim() && unscopedMatches > 0 && (
+                <div
+                  className="flash t1-mb"
+                  role="status"
+                  style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap'}}
+                >
+                  <span>
+                    Tidak ditemukan pada filter aktif, namun ditemukan <b>{num(unscopedMatches)}</b> mahasiswa dengan
+                    pencarian &ldquo;{f.q.trim()}&rdquo; di seluruh data Monitoring TA.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn primary small"
+                    onClick={() => {
+                      const next = {
+                        q: f.q,
+                        kategori: '',
+                        tahap: '',
+                        angkatan: '',
+                        fokus: '',
+                        tahun_lulus: '',
+                        dosen: '',
+                        peran_dosen: '',
+                        p1: '',
+                        p2: '',
+                        penguji: '',
+                      };
+                      setF(next);
+                      syncUrl(next);
+                      setPage(1);
+                    }}
+                  >
+                    Tampilkan dari semua data
+                  </button>
+                </div>
+              )}
+
               <div
                 className={'t1-mon-table-wrap' + (sortBy ? ' is-sorted' : '') + (sortDir ? ' dir-' + sortDir : '') + pulseCls}
                 data-sort-col={activeSortCol}
@@ -2235,28 +2381,51 @@ export function Monitoring({app, d, ui, role}) {
                   dash(r.hp),
                   role === 'admin' ? dash(r.pa) : <Pill kind="pending">{r.peran.join(', ') || '—'}</Pill>,
                   r.angkatan,
-                  role === 'admin' && r.tahap !== 'DO' && (r.tahap !== 'Wisuda' || r.lulus_manual) ? (
+                  role === 'admin' && r.tahap !== 'DO' ? (
                     <StyledSelect
                       ariaLabel={'Ubah tahap ' + r.nim}
                       menuTitle="Ubah Tahap TA"
-                      value={['Belum Proposal', 'Proposal', 'Skripsi', 'Sidang Komisi', 'Wisuda'].includes(r.tahap) ? r.tahap : 'Proposal'}
-                      options={['Belum Proposal', 'Proposal', 'Skripsi', 'Sidang Komisi', 'Wisuda']}
-                      dotColors={{
-                        'Belum Proposal': '#d69213',
-                        Proposal: '#2563eb',
-                        Skripsi: '#7c3aed',
-                        'Sidang Komisi': '#6d28d9',
-                        Wisuda: '#12a775',
-                      }}
+                      value={MHS_TAHAP_EDIT.includes(r.tahap) ? r.tahap : 'Proposal'}
+                      options={MHS_TAHAP_EDIT}
+                      dotColors={MHS_TAHAP_DOTS}
                       disabled={busyNim === r.nim}
-                      onChange={v => changeTahap(r, v)}
+                      onChange={v => requestChangeTahap(r, v)}
                     />
                   ) : (
                     r.tahap
                   ),
-                  r.hari_n == null ? '—' : <span className={r.lewat_batas ? 'red-text t1-strong' : ''}>{num(r.hari_n)}</span>,
+                  r.hari_n == null ? (
+                    '—'
+                  ) : (
+                    <span
+                      className={
+                        r.lewat_batas
+                          ? r.lewat_batas_tone === 'warning' || r.tahap === 'Belum Proposal'
+                            ? 't1-orange-text t1-strong'
+                            : 'red-text t1-strong'
+                          : ''
+                      }
+                    >
+                      {num(r.hari_n)}
+                    </span>
+                  ),
                   <div className="t1-status-cell">
-                    <Pill kind={kategoriKind(r.kategori, r.lewat_batas)}>{r.kategori}</Pill>
+                    <Pill kind={kategoriKind(r.kategori, r.lewat_batas, r.tahap, r.lewat_batas_tone)}>
+                      {r.kategori}
+                    </Pill>
+                    {r.lewat_batas && (
+                      <small
+                        className={
+                          r.lewat_batas_tone === 'warning' || r.tahap === 'Belum Proposal'
+                            ? 't1-orange-text'
+                            : 'red-text'
+                        }
+                      >
+                        {r.tahap === 'Belum Proposal'
+                          ? '>' + (r.batas_hari || 90) + ' hr · Belum Proposal'
+                          : '>' + (r.batas_hari || 180) + ' hr'}
+                      </small>
+                    )}
                     {r.kategori === 'Lulus' && r.tahun_lulus && <small className="t1-year-sub">Tahun {r.tahun_lulus}</small>}
                   </div>,
                   dash(r.P1),
@@ -2288,128 +2457,96 @@ export function Monitoring({app, d, ui, role}) {
                   ...(role === 'admin'
                     ? [
                         <div className="t1-icon-actions">
-                          {delNim === r.nim ? (
-                            <>
-                              <button
-                                type="button"
-                                className="t1-icon-btn is-danger-solid"
-                                disabled={busyNim === r.nim}
-                                title={busyNim === r.nim ? 'Menghapus…' : 'Konfirmasi Hapus'}
-                                aria-label={'Konfirmasi hapus ' + r.nim}
-                                onClick={() => removeMhs(r)}
-                              >
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                              </button>
-                              <button
-                                type="button"
-                                className="t1-icon-btn is-neutral"
-                                disabled={busyNim === r.nim}
-                                title="Batal Hapus"
-                                aria-label={'Batal hapus ' + r.nim}
-                                onClick={() => setDelNim('')}
-                              >
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <line x1="18" y1="6" x2="6" y2="18" />
-                                  <line x1="6" y1="6" x2="18" y2="18" />
-                                </svg>
-                              </button>
-                            </>
+                          {r.lulus_manual ? (
+                            <button
+                              type="button"
+                              className="t1-icon-btn is-warn"
+                              disabled={busyNim === r.nim}
+                              title={busyNim === r.nim ? 'Memproses…' : 'Kembalikan Lulus'}
+                              aria-label={'Kembalikan lulus ' + r.nim}
+                              onClick={() => confirmToggleLulus(r, true)}
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M3 7v6h6" />
+                                <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                              </svg>
+                            </button>
+                          ) : r.tahap === 'Wisuda' ? (
+                            <span
+                              className="t1-icon-badge is-done"
+                              title="Sudah Wisuda / Lulus"
+                              aria-label="Sudah Wisuda"
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                              </svg>
+                            </span>
                           ) : (
-                            <>
-                              {r.lulus_manual ? (
+                            (() => {
+                              const lockedByPortal = Boolean(r.has_portal_pengajuan && !r.bisa_tandai_lulus);
+                              const titleText =
+                                busyNim === r.nim
+                                  ? 'Memproses…'
+                                  : lockedByPortal
+                                    ? r.alasan_belum_lulus || 'Belum memenuhi syarat kelulusan (Ujian Skripsi & Berkas Yudisium).'
+                                    : r.tahap === 'Belum Proposal'
+                                      ? 'Mahasiswa masih tahap Belum Proposal'
+                                      : (data.min_selesai_hari ?? 0) > 0 && r.hari_n != null && r.hari_n < data.min_selesai_hari
+                                        ? 'Tandai Lulus (minimal ' + data.min_selesai_hari + ' hari setelah Proposal/Skripsi)'
+                                        : r.has_portal_pengajuan
+                                          ? 'Berkas Yudisium lengkap (' +
+                                            (r.berkas_yudisium_count || 0) +
+                                            '/' +
+                                            (r.berkas_yudisium_total || 5) +
+                                            ') & Ujian Skripsi selesai — Klik untuk Tandai Lulus / Wisuda'
+                                          : 'Tandai Lulus / Wisuda';
+                              return (
                                 <button
                                   type="button"
-                                  className="t1-icon-btn is-warn"
-                                  disabled={busyNim === r.nim}
-                                  title={busyNim === r.nim ? 'Memproses…' : 'Batalkan Lulus'}
-                                  aria-label={'Batalkan lulus ' + r.nim}
-                                  onClick={() => toggleLulus(r, true)}
+                                  className="t1-icon-btn is-success"
+                                  disabled={busyNim === r.nim || lockedByPortal}
+                                  title={titleText}
+                                  aria-label={'Tandai lulus ' + r.nim}
+                                  onClick={() => confirmToggleLulus(r, false)}
                                 >
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <path d="M3 7v6h6" />
-                                    <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="m2 9 10-5 10 5-10 5L2 9Z" />
+                                    <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
+                                    <path d="M22 9v6" />
                                   </svg>
                                 </button>
-                              ) : r.tahap === 'Wisuda' ? (
-                                <span
-                                  className="t1-icon-badge is-done"
-                                  title="Sudah Wisuda / Lulus"
-                                  aria-label="Sudah Wisuda"
-                                >
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                    <polyline points="20 6 9 17 4 12" />
-                                  </svg>
-                                </span>
-                              ) : (
-                                (() => {
-                                  const lockedByPortal = Boolean(r.has_portal_pengajuan && !r.bisa_tandai_lulus);
-                                  const titleText =
-                                    busyNim === r.nim
-                                      ? 'Memproses…'
-                                      : lockedByPortal
-                                        ? r.alasan_belum_lulus || 'Belum memenuhi syarat kelulusan (Ujian Skripsi & Berkas Yudisium).'
-                                        : r.tahap === 'Belum Proposal'
-                                          ? 'Mahasiswa masih tahap Belum Proposal'
-                                          : (data.min_selesai_hari ?? 0) > 0 && r.hari_n != null && r.hari_n < data.min_selesai_hari
-                                            ? 'Tandai Lulus (minimal ' + data.min_selesai_hari + ' hari setelah Proposal/Skripsi)'
-                                            : r.has_portal_pengajuan
-                                              ? 'Berkas Yudisium lengkap (' +
-                                                (r.berkas_yudisium_count || 0) +
-                                                '/' +
-                                                (r.berkas_yudisium_total || 5) +
-                                                ') & Ujian Skripsi selesai — Klik untuk Tandai Lulus / Wisuda'
-                                              : 'Tandai Lulus / Wisuda';
-                                  return (
-                                    <button
-                                      type="button"
-                                      className="t1-icon-btn is-success"
-                                      disabled={busyNim === r.nim || lockedByPortal}
-                                      title={titleText}
-                                      aria-label={'Tandai lulus ' + r.nim}
-                                      onClick={() => toggleLulus(r, false)}
-                                    >
-                                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                        <path d="m2 9 10-5 10 5-10 5L2 9Z" />
-                                        <path d="M6 12v5c3 2.5 9 2.5 12 0v-5" />
-                                        <path d="M22 9v6" />
-                                      </svg>
-                                    </button>
-                                  );
-                                })()
-                              )}
-                              <button
-                                type="button"
-                                className="t1-icon-btn is-edit"
-                                disabled={busyNim === r.nim}
-                                title="Ubah Data Mahasiswa TA"
-                                aria-label={'Ubah data ' + r.nim}
-                                onClick={() => openForm(r)}
-                              >
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <path d="M12 20h9" />
-                                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                                </svg>
-                              </button>
-                              <button
-                                type="button"
-                                className="t1-icon-btn is-danger"
-                                disabled={busyNim === r.nim}
-                                title="Hapus Data TA"
-                                aria-label={'Hapus ' + r.nim}
-                                onClick={() => setDelNim(r.nim)}
-                              >
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <polyline points="3 6 5 6 21 6" />
-                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                                  <path d="M10 11v6" />
-                                  <path d="M14 11v6" />
-                                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                                </svg>
-                              </button>
-                            </>
+                              );
+                            })()
                           )}
+                          <button
+                            type="button"
+                            className="t1-icon-btn is-edit"
+                            disabled={busyNim === r.nim}
+                            title="Ubah Data Mahasiswa TA"
+                            aria-label={'Ubah data ' + r.nim}
+                            onClick={() => openForm(r)}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="t1-icon-btn is-danger"
+                            disabled={busyNim === r.nim}
+                            title="Hapus Data TA"
+                            aria-label={'Hapus ' + r.nim}
+                            onClick={() => confirmRemoveMhs(r)}
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                              <path d="M10 11v6" />
+                              <path d="M14 11v6" />
+                              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                            </svg>
+                          </button>
                         </div>,
                       ]
                     : []),
@@ -2420,9 +2557,11 @@ export function Monitoring({app, d, ui, role}) {
             </ui.Card>
             </div>
 
-            <NoteStrip ui={ui}>
-              Kolom PA dan No. HP dilengkapi dari dataset mahasiswa PA berdasarkan NIM. Tanda “—” berarti NIM belum ditemukan atau nilainya kosong pada sumber. Data tanggal ujian angkatan 2023 belum tersedia pada berkas monitoring.
-            </NoteStrip>
+            {role !== 'admin' && (
+              <NoteStrip ui={ui}>
+                Kolom PA dan No. HP dilengkapi dari dataset mahasiswa PA berdasarkan NIM. Tanda “—” berarti NIM belum ditemukan atau nilainya kosong pada sumber. Data tanggal ujian angkatan 2023 belum tersedia pada berkas monitoring.
+              </NoteStrip>
+            )}
 
             {role === 'admin' && allSummary.length > 0 && (
               <ui.Card
@@ -2453,13 +2592,19 @@ export function Monitoring({app, d, ui, role}) {
                     'Melewati Batas (90/180 hr)',
                     'Terlama (hr)',
                   ]}
-                  rows={summaryRows.map(s => [
-                    <b>{s.Dosen}</b>,
-                    s.Status,
-                    s.terukur,
-                    <b className={Number(s.melewati_batas) > 0 ? 'red-text' : ''}>{s.melewati_batas}</b>,
-                    num(s.terlama),
-                  ])}
+                  rows={summaryRows.map(s => {
+                    const lewatTotal = Number(s.melewati_batas || 0);
+                    const onlyOrange = lewatTotal > 0 && Number(s.melewati_batas_red || 0) === 0 && Number(s.melewati_batas_orange || 0) > 0;
+                    return [
+                      <b>{s.Dosen}</b>,
+                      s.Status,
+                      s.terukur,
+                      <b className={onlyOrange ? 't1-orange-text' : lewatTotal > 0 ? 'red-text' : ''}>
+                        {s.melewati_batas}
+                      </b>,
+                      num(s.terlama),
+                    ];
+                  })}
                 />
               </ui.Card>
             )}

@@ -890,12 +890,10 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         if not u or u["role"] not in ("admin","kajur"):
             raise HTTPException(403)
         f = await form(req)
-        status = str(f.get("status", "Terverifikasi Kajur" if u["role"]=="kajur" else "Terverifikasi Admin Prodi")).strip()
+        status = str(f.get("status", "Terverifikasi Kajur")).strip()
         catatan = str(f.get("catatan", "")).strip()
         if status not in ("Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak", "Menunggu Verifikasi Kajur"):
             raise HTTPException(400)
-        if status == "Terverifikasi Kajur" and u["role"] != "kajur":
-            status = "Terverifikasi Admin Prodi"
         with connect() as c:
             ensure_topic_tables(c)
             row=c.execute("SELECT * FROM topic3_prestasi WHERE id=?",(pid,)).fetchone()
@@ -920,11 +918,9 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         if not nim or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
             raise HTTPException(400, "NIM tidak valid (minimal 4 karakter huruf/angka tanpa spasi).")
         pdata = _parse_prestasi_common(f)
-        status = str(f.get("status_verifikasi", "Terverifikasi Kajur" if u["role"] == "kajur" else "Terverifikasi Admin Prodi")).strip()
+        status = str(f.get("status_verifikasi", "Terverifikasi Kajur")).strip()
         if status not in ("Menunggu Verifikasi Kajur", "Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak"):
             status = "Menunggu Verifikasi Kajur"
-        if status == "Terverifikasi Kajur" and u["role"] != "kajur":
-            status = "Terverifikasi Admin Prodi"
         catatan = str(f.get("catatan_verifikasi", "")).strip()
 
         st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST")
@@ -987,8 +983,6 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             final_cohort = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else row["angkatan"]
             if not status or status not in ("Menunggu Verifikasi Kajur", "Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Ditolak"):
                 status = row["status_verifikasi"]
-            if status == "Terverifikasi Kajur" and u["role"] != "kajur":
-                status = "Terverifikasi Admin Prodi"
 
             st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST") or row["surat_tugas"]
             bk_file = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")

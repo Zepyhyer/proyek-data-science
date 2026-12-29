@@ -34,3 +34,11 @@ Thumbs.db
 # V5 private configuration
 *.local.json
 frontend/node_modules/
+
+# Topik 2 - data lokal dan arsip privat
+data/topik2/*
+!data/topik2/demo.csv
+model/topik2/final*.json
+runtime312/
+AKUN_LOKAL.txt
+frontend/dist-topik2/

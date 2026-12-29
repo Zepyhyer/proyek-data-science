@@ -4,9 +4,16 @@ session.key
 __pycache__/
 *.pyc
 .venv/
+model/*.joblib
+!model/kmeans_topik.joblib
 model/original_model.json
 
 # Kredensial, akun uji, dan database lokal (jangan unggah ke publik)
+/data/*
+!/data/README.md
+!/data/*.csv
+!/data/*.xlsx
+/data/data_ds_terisi_*.csv
 .env
 .env.*
 !.env.example
@@ -25,6 +32,10 @@ docs/PETUNJUK_AKUN*.txt
 *.pfx
 *.log
 *.zip
+*.pkl
+*.pickle
+*.joblib
+!model/kmeans_topik.joblib
 .pytest_cache/
 .coverage
 htmlcov/
@@ -34,7 +45,6 @@ Thumbs.db
 # V5 private configuration
 *.local.json
 frontend/node_modules/
-
 # Topik 2 - data lokal dan arsip privat
 data/topik2/*
 !data/topik2/demo.csv

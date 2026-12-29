@@ -8,6 +8,7 @@ import secrets
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from backend.app.core.advisor_names import KAJUR_OFFICIAL_NAME, canonical_advisor_name
 from backend.app.core.config import ROOT, TZ
 from backend.app.core.database import (
     audit,
@@ -73,18 +74,19 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
 
     @router.post("/bimbingan/{mid}/action")
     async def mentoring_action(req: Request, mid: str):
-        u = need(req, "dosen", "mahasiswa", "kajur")
+        u = need(req, "dosen", "mahasiswa", "admin", "kajur")
         f = await form(req)
         action = str(f.get("action", ""))
         note = text_field(f, "response", 500, False)
         cur_now = now_fn()
+        is_mgr = u["role"] in ("admin", "kajur")
         with connect() as c:
             r = c.execute("SELECT * FROM mentoring WHERE id=?", (mid,)).fetchone()
             if not r:
                 raise HTTPException(404)
-            if u["role"] == "kajur" and not note:
-                raise HTTPException(400, "Alasan tindakan Kajur wajib diisi.")
-            if u["role"] in ("dosen", "kajur"):
+            if is_mgr and not note:
+                raise HTTPException(400, "Alasan tindakan pengelola prodi wajib diisi.")
+            if u["role"] == "dosen" or is_mgr:
                 if u["role"] == "dosen" and r["advisor"] != u["ref"]:
                     raise HTTPException(404)
                 for nim in sorted(
@@ -101,7 +103,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
                 raise HTTPException(403, "Pembatalan dan perubahan status hanya dilakukan oleh dosen PA.")
             if action == "cancel" and u["role"] == "dosen" and old in ("Menunggu PA", "Disetujui"):
                 state = "Dibatalkan"
-            elif u["role"] in ("dosen", "kajur") and action == "approve" and old == "Menunggu PA":
+            elif (u["role"] == "dosen" or is_mgr) and action == "approve" and old == "Menunggu PA":
                 if cur_now >= datetime.fromisoformat(r["start_at"]):
                     raise HTTPException(400, "Waktu permintaan telah lewat, minta jadwal baru.")
                 if c.execute(
@@ -110,9 +112,9 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
                 ).fetchone():
                     raise HTTPException(409, "Waktu bentrok dengan jadwal PA yang dikonfirmasi.")
                 state = "Disetujui"
-            elif u["role"] in ("dosen", "kajur") and action == "reject" and old == "Menunggu PA":
+            elif (u["role"] == "dosen" or is_mgr) and action == "reject" and old == "Menunggu PA":
                 state = "Ditolak"
-            elif u["role"] in ("dosen", "kajur") and action == "complete" and old == "Disetujui":
+            elif (u["role"] == "dosen" or is_mgr) and action == "complete" and old == "Disetujui":
                 state = "Selesai"
             else:
                 raise HTTPException(409, "Perubahan status ini tidak diizinkan.")
@@ -131,15 +133,128 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
             )
             if early_demo:
                 c.execute("INSERT INTO mentoring_demo(id) VALUES(?) ON CONFLICT(id) DO NOTHING", (mid,))
-            audit(c, u, "Status bimbingan", mid, old, state, note if state == "Ditolak" or u["role"] == "kajur" else None)
+            audit(c, u, "Status bimbingan", mid, old, state, note if state == "Ditolak" or is_mgr else None)
             if state == "Selesai":
                 sync_confirmation(c, r["nim"])
         flash(req, "Status bimbingan diperbarui. Empat sesi selesai akan otomatis diteruskan ke Kajur.")
         return redirect("/bimbingan")
 
+    @router.post("/bimbingan/{mid}/messages")
+    async def add_mentoring_message(req: Request, mid: str):
+        u = need(req, "dosen", "mahasiswa", "admin", "kajur")
+        f = await form(req)
+        body = text_field(f, "body", 2000)
+        with connect() as c:
+            r = c.execute("SELECT * FROM mentoring WHERE id=?", (mid,)).fetchone()
+            if not r:
+                raise HTTPException(404, "Sesi bimbingan tidak ditemukan.")
+            if u["role"] == "mahasiswa" and r["nim"] != u["ref"]:
+                raise HTTPException(404)
+            if u["role"] == "dosen" and r["advisor"] != u["ref"]:
+                raise HTTPException(404)
+            if r["state"] not in ("Disetujui", "Selesai"):
+                raise HTTPException(
+                    409,
+                    "Catatan dua arah hanya tersedia setelah jadwal bimbingan dikonfirmasi oleh Dosen PA.",
+                )
+            lock_student(c, r["nim"])
+            s = owned(c, u, r["nim"])
+            if u["role"] == "mahasiswa":
+                sender_name = s["nama_mahasiswa"]
+            elif u["role"] == "kajur":
+                sender_name = KAJUR_OFFICIAL_NAME
+            elif u["role"] == "admin":
+                sender_name = "Administrator"
+            else:
+                sender_name = canonical_advisor_name(u["ref"]) or u["ref"]
+            msg_id = secrets.token_hex(12)
+            created_ts = stamp()
+            c.execute(
+                "INSERT INTO mentoring_messages(id,mentoring_id,sender_role,sender_login,sender_name,body,created) VALUES(?,?,?,?,?,?,?)",
+                (msg_id, mid, u["role"], u["login"], sender_name, body, created_ts),
+            )
+            audit(
+                c,
+                u,
+                "Kirim catatan sesi bimbingan",
+                mid,
+                None,
+                {"nim": r["nim"], "pengirim": sender_name},
+            )
+        flash(req, "Catatan sesi bimbingan terkirim.")
+        return redirect("/bimbingan")
+
+    @router.post("/konfirmasi/bulk-decision")
+    async def bulk_decision(req: Request):
+        u = need(req, "admin", "kajur")
+        f = await form(req)
+        mode = str(f.get("mode", "selected")).strip().lower()
+        if mode not in ("selected", "all"):
+            raise HTTPException(400, "Mode pengesahan massal tidak valid.")
+        raw_ids = []
+        if hasattr(f, "getlist"):
+            for item in f.getlist("ids"):
+                raw_ids.extend([x.strip() for x in str(item).split(",") if x.strip()])
+        elif f.get("ids"):
+            raw_ids.extend([x.strip() for x in str(f.get("ids")).split(",") if x.strip()])
+        approved = []
+        skipped = 0
+        with connect() as c:
+            if mode == "all":
+                candidates = [
+                    dict(r)
+                    for r in c.execute(
+                        "SELECT * FROM confirmations WHERE state='Menunggu Kajur' ORDER BY created ASC"
+                    )
+                ]
+            else:
+                if not raw_ids:
+                    raise HTTPException(400, "Pilih minimal satu kartu bimbingan untuk disetujui.")
+                placeholders = ",".join("?" for _ in raw_ids)
+                candidates = [
+                    dict(r)
+                    for r in c.execute(
+                        f"SELECT * FROM confirmations WHERE id IN ({placeholders}) ORDER BY created ASC",
+                        raw_ids,
+                    )
+                ]
+            ts = stamp()
+            for item in candidates:
+                lock_student(c, item["nim"])
+                fresh = c.execute("SELECT * FROM confirmations WHERE id=?", (item["id"],)).fetchone()
+                if not fresh or fresh["state"] != "Menunggu Kajur":
+                    skipped += 1
+                    continue
+                try:
+                    completed_meetings(c, fresh)
+                except HTTPException:
+                    skipped += 1
+                    continue
+                c.execute(
+                    "UPDATE confirmations SET state='Disetujui Kajur',decided=?,decision_by=?,note='' WHERE id=?",
+                    (ts, u["login"], fresh["id"]),
+                )
+                audit(
+                    c,
+                    u,
+                    "Pengesahan massal kartu bimbingan",
+                    fresh["id"],
+                    fresh["state"],
+                    "Disetujui Kajur",
+                    f"Pengesahan massal ({'Setujui semua' if mode == 'all' else 'Setujui terpilih'}) untuk {fresh['nim']}",
+                )
+                approved.append(fresh["nim"])
+        if not approved:
+            raise HTTPException(409, "Tidak ada kartu yang memenuhi syarat 4 sesi selesai untuk disahkan.")
+        msg = f"{len(approved)} kartu bimbingan berhasil disahkan. PDF kini dapat diunduh."
+        if skipped:
+            msg += f" ({skipped} kartu dilewati.)"
+        flash(req, msg)
+        return redirect("/konfirmasi")
+
     @router.post("/konfirmasi/{cid}/decision")
     async def decision(req: Request, cid: str):
-        u = need(req, "kajur")
+        u = need(req, "admin", "kajur")
         f = await form(req)
         action = str(f.get("action", ""))
         note = text_field(f, "note", 500, False)
@@ -163,7 +278,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
 
     @router.post("/konfirmasi/{cid}/resubmit")
     async def resubmit(req: Request, cid: str):
-        u = need(req, "dosen", "kajur")
+        u = need(req, "dosen", "admin", "kajur")
         f = await form(req)
         note = text_field(f, "note", 500)
         with connect() as c:
@@ -193,7 +308,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
                 c.execute("SELECT 1 FROM mentoring_demo WHERE id=?", (m["id"],)).fetchone()
                 for m in meetings
             )
-        token = verification_token(keyfile.read_text(), r, meetings)
+        token = verification_token(keyfile.read_text(encoding="utf-8"), r, meetings)
         base = str(req.base_url).rstrip("/")
         verify_url = base + "/verifikasi-kartu/" + r["id"] + "?token=" + token
         document = draw_control_card(ROOT, r, meetings, verify_url, contains_demo)
@@ -217,7 +332,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
                     try:
                         meetings = completed_meetings(c, r)
                         valid = secrets.compare_digest(
-                            token, verification_token(keyfile.read_text(), r, meetings)
+                            token, verification_token(keyfile.read_text(encoding="utf-8"), r, meetings)
                         )
                         decided = r["decided"] if valid else None
                     except HTTPException:
@@ -242,7 +357,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
             req,
             u=u,
             page="pa",
-            title="Penetapan & Pengajuan PA" if u["role"] == "kajur" else "Pengajuan PA",
+            title="Penetapan Dosen PA" if u["role"] in ("admin", "kajur") else "Informasi Dosen PA",
             query=dict(req.query_params),
             **context,
         )
@@ -323,11 +438,12 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
 
     @router.post("/pa/{rid}/decision")
     async def decide_pa(req: Request, rid: str):
-        u = need(req, "mahasiswa", "dosen", "kajur")
+        u = need(req, "mahasiswa", "dosen", "admin", "kajur")
         f = await form(req)
         action = str(f.get("action", ""))
         note = text_field(f, "note", 500, False)
-        if action not in ("approve", "reject", "cancel") or (action == "reject" and not note) or (u["role"] == "kajur" and not note):
+        is_mgr = u["role"] in ("admin", "kajur")
+        if action not in ("approve", "reject", "cancel") or (action == "reject" and not note) or (is_mgr and not note):
             raise HTTPException(400, "Tindakan tidak valid atau alasan belum diisi.")
         with connect() as c:
             r = c.execute("SELECT * FROM pa_requests WHERE id=?", (rid,)).fetchone()
@@ -339,11 +455,11 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
             participant = (u["role"] == "mahasiswa" and u["ref"] == r["nim"]) or (
                 u["role"] == "dosen" and u["ref"] == r["advisor"]
             )
-            if not participant and u["role"] != "kajur":
+            if not participant and not is_mgr:
                 raise HTTPException(404)
-            if is_transfer and u["role"] != "kajur" and not (u["role"] == "mahasiswa" and action == "cancel"):
-                raise HTTPException(403, "Permohonan pindah PA hanya dapat disetujui atau ditolak oleh Ketua Jurusan.")
-            if u["role"] != "kajur":
+            if is_transfer and not is_mgr and not (u["role"] == "mahasiswa" and action == "cancel"):
+                raise HTTPException(403, "Permohonan pindah PA hanya dapat disetujui atau ditolak oleh Ketua Jurusan / Admin.")
+            if not is_mgr:
                 sender = u["role"] == r["initiator"]
                 if (action == "cancel" and not sender) or (action != "cancel" and sender):
                     raise HTTPException(403, "Hanya pihak penerima dapat menyetujui/menolak; pengirim dapat membatalkan.")
@@ -353,7 +469,7 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
             if action == "approve":
                 if s["status_mahasiswa"] != "aktif" or (s["pembimbing_akademik"] and not is_transfer):
                     raise HTTPException(409, "Mahasiswa bukan lagi aktif tanpa PA.")
-                source = "Penetapan Kajur" if u["role"] == "kajur" else "Pengajuan disetujui"
+                source = "Penetapan Kajur" if u["role"] == "kajur" else ("Penetapan Admin" if u["role"] == "admin" else "Pengajuan disetujui")
                 change_pa(c, u, s, r["advisor"], source, note or "Persetujuan pihak tujuan", rid)
             state = {"approve": "Disetujui", "reject": "Ditolak", "cancel": "Dibatalkan"}[action]
             c.execute(
@@ -366,16 +482,16 @@ def create_bimbingan_router(render, now_fn, keyfile) -> APIRouter:
 
     @router.post("/pa/assign")
     async def assign_pa(req: Request):
-        u = need(req, "kajur")
+        u = need(req, "admin", "kajur")
         f = await form(req)
         nim = text_field(f, "nim", 30)
-        advisor = text_field(f, "advisor", 160, False) or None
+        advisor = canonical_advisor_name(text_field(f, "advisor", 160, False)) or None
         reason = text_field(f, "reason", 500)
-        expected = text_field(f, "expected_pa", 160, False) or None
+        expected = canonical_advisor_name(text_field(f, "expected_pa", 160, False)) if "expected_pa" in f else "__SKIP__"
         with connect() as c:
             lock_student(c, nim)
             s = owned(c, u, nim)
-            if s["pembimbing_akademik"] != expected:
+            if expected != "__SKIP__" and s["pembimbing_akademik"] != expected:
                 raise HTTPException(409, "PA sudah berubah. Muat ulang halaman sebelum menetapkan.")
             if advisor and not c.execute("SELECT 1 FROM advisor_catalog WHERE name=?", (advisor,)).fetchone():
                 raise HTTPException(400, "PA harus dari daftar dosen terdaftar berdasarkan SK.")

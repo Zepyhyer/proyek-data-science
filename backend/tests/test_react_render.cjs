@@ -34,7 +34,7 @@ for(const {path:p,d} of data){
       if(d.kajur_login){assert(!html.includes('role-choice'));assert(html.includes('Portal Ketua Jurusan'))}
       else{assert(html.includes('role-choice'));assert(html.includes('Portal Ketua Jurusan'))}
     }else{
-      const html=render(Pages,{app,d});if(d.page!=='edom')assert(html.includes('v7-banner'));assert(!html.includes('Halaman tidak tersedia'));
+      const html=render(Pages,{app,d});if(d.page!=='edom')assert(html.includes('v7-banner'));assert(!html.includes('Halaman tidak tersedia'));assert(!html.includes('Halaman gagal ditampilkan'),`Render error boundary triggered on page "${d.page}" for role "${d.u.role}"`);
       const navHtml=render(Navigation,{d});
       const allowed=new Set([...(d.nav||[]).map(([k])=>'/'+k),'/dashboard','/notifikasi','/pa','/panduan','/export']);
       const staffRole=['admin','kajur','dosen'].includes(d.u.role);

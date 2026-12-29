@@ -273,37 +273,14 @@ class DataRepository:
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
                 }
 
-        if not self.pub_df.empty:
-            for _, r in self.pub_df.iterrows():
-                key = r["nama_key"]
-                if not key:
-                    continue
-                if key not in dosen_map:
-                    vp = VERIFIED_PROFILES.get(key, {})
-                    dosen_map[key] = {
-                        "nip": r["nip"],
-                        "nama_key": key,
-                        "nama_dosen": r["nama_dosen"],
-                        "status_aktif": "aktif",
-                        "asal_prodi": vp.get("asal_prodi", "Teknik Informatika / Mitra"),
-                        "bidang_keilmuan": vp.get("bidang_keilmuan"),
-                        "kelompok_keahlian": vp.get("kelompok_keahlian"),
-                        "kode_kk": vp.get("kode_kk"),
-                        "is_internal": bool(r["nip"]),
-                        "is_penguji": False,
-                        "frekuensi_menguji": 0,
-                        "frekuensi_membimbing": 0,
-                        "tahun_menguji_min": None,
-                        "tahun_menguji_max": None,
-                        "jumlah_publikasi": 0,
-                        "sinta_id": vp.get("sinta_id"),
-                        "sinta_score_3yr": vp.get("sinta_score_3yr"),
-                        "google_scholar_url": build_scholar_search_url(r["nama_dosen"]),
-                        "sinta_url": build_sinta_search_url(r["nama_dosen"]),
-                        "catatan_verifikasi": vp.get("catatan_verifikasi"),
-                    }
-                elif not dosen_map[key]["nip"] and r["nip"]:
-                    dosen_map[key]["nip"] = r["nip"]
+        # Saring publikasi agar hanya dosen internal (dosen.csv) dan sinkronkan NIP & nama bergelar
+        if not self.pub_df.empty and dosen_map:
+            self.pub_df = self.pub_df[self.pub_df["nama_key"].isin(dosen_map)].copy().reset_index(drop=True)
+            for idx in range(len(self.pub_df)):
+                k = self.pub_df.at[idx, "nama_key"]
+                if k in dosen_map:
+                    self.pub_df.at[idx, "nip"] = dosen_map[k]["nip"]
+                    self.pub_df.at[idx, "nama_dosen"] = dosen_map[k]["nama_dosen"]
 
         known_keys = list(dosen_map.keys())
 
@@ -427,7 +404,7 @@ class DataRepository:
                         dosen_map[resolved_key] = {
                             "nip": None,
                             "nama_key": resolved_key,
-                            "nama_dosen": p_name,
+                            "nama_dosen": vp.get("nama_dosen", p_name),
                             "status_aktif": "penguji",
                             "asal_prodi": vp.get("asal_prodi", "Penguji Eksternal / Lintas Prodi (Perlu Verifikasi)"),
                             "bidang_keilmuan": vp.get("bidang_keilmuan"),

@@ -66,14 +66,22 @@ export function Profile({ s, d }) {
         <summary>Informasi mahasiswa lainnya</summary>
         <div className="v6-profile">
           {[
-            ['Jenis kelamin', s.Jenis_Kelamin],
+            ['Jenis kelamin', s.Jenis_Kelamin === 'L' ? 'Laki-laki' : s.Jenis_Kelamin === 'P' ? 'Perempuan' : s.Jenis_Kelamin],
+            ['Agama', s.Agama],
             ['Jalur masuk', s.Jalur_Masuk],
             ['Asal daerah', s.Asal_Daerah],
             ['UKT', s.Golongan_UKT],
             ['Telepon', d.profile?.phone],
             ['Email', d.profile?.email],
+            ...(s.Tempat_Lahir || s.Tanggal_Lahir ? [['Tempat, Tanggal Lahir', [s.Tempat_Lahir, s.Tanggal_Lahir].filter(Boolean).join(', ')]] : []),
+            ...(s.Alamat_Domisili ? [['Alamat domisili', s.Alamat_Domisili]] : []),
           ].map(([k, v]) => <div key={k}><small>{k}</small><b>{val(v)}</b></div>)}
         </div>
+        {d.page === 'profil' && d.u?.role === 'mahasiswa' && (
+          <div style={{ marginTop: 12 }}>
+            <a className="btn soft small" href="/lengkapi-data">Perbarui Biodata, Riwayat IPK &amp; Minat →</a>
+          </div>
+        )}
       </details>
     </Card>
   );

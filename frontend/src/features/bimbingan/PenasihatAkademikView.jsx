@@ -63,27 +63,29 @@ export function PA({ app, d }) {
           <small>PA baru ditetapkan setelah persetujuan pihak tujuan. Perubahan PA yang sudah ada melalui Kajur.</small>
         </Card>
       )}
-      {['dosen', 'kajur'].includes(role) && (
+      {['dosen', 'admin', 'kajur'].includes(role) && (
         <Card
-          title={role === 'kajur' ? 'Penetapan PA mahasiswa' : 'Cari calon mahasiswa bimbingan'}
+          title={['admin', 'kajur'].includes(role) ? 'Penetapan, Penggantian & Pencabutan Dosen PA' : 'Cari calon mahasiswa bimbingan'}
+          sub={['admin', 'kajur'].includes(role) ? 'Cari mahasiswa berdasarkan nama atau NIM, atau tetapkan langsung mahasiswa tanpa Dosen PA.' : undefined}
+          action={['admin', 'kajur'].includes(role) ? <a className="btn soft small" href="/optimasi-pa">Lihat Rekomendasi PA →</a> : undefined}
         >
-          {suggest && role === 'kajur' && (
+          {suggest && ['admin', 'kajur'].includes(role) && (
             <div className="flash" role="status">Rekomendasi dosen terpilih sesuai minat mahasiswa: <b>{suggest}</b>. Isi alasan perubahan lalu klik <b>Simpan penetapan</b>.</div>
           )}
           <Form app={app} d={d} action="/pa" method="get" cls="filterbar">
-            <input name="q" defaultValue={d.query?.q} required placeholder="Nama atau NIM" />
+            <input name="q" defaultValue={d.query?.q || ''} placeholder="Nama atau NIM (kosong = tampilkan yang belum punya PA)" />
             <button className="btn primary">Cari mahasiswa</button>
           </Form>
-          {d.query?.q && (
+          {(d.query?.q || (['admin', 'kajur'].includes(role) && (d.candidates || []).length > 0)) && (
             <>
-              <p>{d.candidate_count} hasil (maks. 30 ditampilkan)</p>
+              <p className="muted" style={{ margin: '10px 0' }}>{d.candidate_count} mahasiswa ditemukan (maks. 50 ditampilkan)</p>
               <Table
                 head={['Mahasiswa', 'PA saat ini', 'Status', 'Tindakan']}
                 rows={(d.candidates || []).map(c => [
                   <>{c.name}<small>{c.nim}</small></>,
-                  <>{c.pa || 'Belum ditetapkan'}</>,
+                  <b>{c.pa || 'Belum ditetapkan'}</b>,
                   c.status,
-                  role === 'kajur' ? (
+                  ['admin', 'kajur'].includes(role) ? (
                     <Form app={app} d={d} action="/pa/assign" cls="form-stack" confirm="Tetapkan atau kosongkan PA?">
                       <input type="hidden" name="nim" value={c.nim} />
                       <input type="hidden" name="expected_pa" value={c.pa || ''} />
@@ -113,13 +115,11 @@ export function PA({ app, d }) {
           head={['Mahasiswa', 'Dosen PA', 'Pengaju', 'Status', 'Keputusan']}
           rows={requests.map(r => {
             const sender = role === r.initiator;
-            const actions = role === 'kajur'
+            const actions = ['admin', 'kajur'].includes(role)
               ? [['approve', 'Setujui'], ['reject', 'Tolak'], ['cancel', 'Batalkan']]
-              : role === 'admin'
-                ? []
-                : sender
-                  ? [['cancel', 'Batalkan']]
-                  : [['approve', 'Setujui'], ['reject', 'Tolak']];
+              : sender
+                ? [['cancel', 'Batalkan']]
+                : [['approve', 'Setujui'], ['reject', 'Tolak']];
             return [
               <>{r.name}<small>{r.nim}</small></>,
               r.advisor,
@@ -128,7 +128,7 @@ export function PA({ app, d }) {
               r.state === 'Menunggu' && actions.length ? (
                 <Form app={app} d={d} action={'/pa/' + r.id + '/decision'} cls="form-stack">
                   <Select name="action" options={actions} />
-                  <input name="note" required={role === 'kajur'} placeholder="Alasan (wajib jika menolak)" maxLength={500} />
+                  <input name="note" required={['admin', 'kajur'].includes(role)} placeholder="Alasan (wajib jika menolak)" maxLength={500} />
                   <button className="btn primary small">Simpan keputusan</button>
                 </Form>
               ) : r.decision_by || '—',

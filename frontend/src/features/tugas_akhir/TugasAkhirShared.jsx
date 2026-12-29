@@ -1,9 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { PageJump } from '../../components/CommonUI.jsx';
+import { Loader3D, PageJump } from '../../components/CommonUI.jsx';
 import { StyledSelect, usePopoverMenu } from '../../components/StyledSelect.jsx';
 
-export { StyledSelect };
+export { Loader3D, StyledSelect };
 
 export const TOPIC1_PAGES = [
   'ta-status',
@@ -43,8 +43,8 @@ export const SUB_BY_ROLE = {
       : 'Lihat pengajuan judul mahasiswa dan simulasikan rekomendasi pembimbing atau penguji. Perubahan resmi hanya dilakukan oleh Admin Prodi.',
   'ta-monitoring': role =>
     role === 'dosen'
-      ? 'Pemantauan progres tugas akhir mahasiswa terkait Anda. Batas wajar: Proposal ≤90 hari dan Skripsi ≤180 hari.'
-      : 'Pemantauan progres tugas akhir angkatan 2020–2023. Batas wajar: Proposal ≤90 hari dan Skripsi ≤180 hari.',
+      ? 'Pemantauan progres tugas akhir mahasiswa terkait Anda. Batas wajar: Belum Proposal (pasca penetapan pembimbing) ≤90 hari (peringatan oranye) dan Proposal ke Skripsi ≤180 hari (peringatan merah).'
+      : 'Pemantauan progres tugas akhir mahasiswa. Batas wajar: Belum Proposal (pasca penetapan pembimbing) ≤90 hari (peringatan oranye) dan Proposal ke Skripsi ≤180 hari (peringatan merah).',
   'ta-jadwal': role =>
     role === 'mahasiswa'
       ? 'Lihat jadwal ujian proposal, hasil, atau sidang tugas akhir Anda yang ditetapkan oleh Admin Prodi (khusus hari Jumat).'
@@ -53,8 +53,8 @@ export const SUB_BY_ROLE = {
         : 'Tentukan jadwal ujian resmi khusus hari Jumat pada 3 sesi (Pagi 08:00–10:00 · Siang 13:00–15:00 · Sore 15:30–17:30). Setiap dosen maksimal 2 mahasiswa di jam yang sama.',
   'ta-beban': role =>
     role === 'dosen'
-      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 P1, 8 P2, 8 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
-      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 P1, 8 P2, 8 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
+      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 bimbingan gabungan P1 + P2 dan 8 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
+      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 bimbingan gabungan (P1 + P2) dan 8 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
 };
 
 export const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -85,22 +85,53 @@ export const pctFmt = (val, d = 1) =>
 
 export const dash = v => (v == null || v === '' ? '—' : v);
 
+const NON_KETUA_PENGUJI_TOKENS = ['muhammad irwan syahib', 'ryan rinaldi hadistio'];
+
+export function isRestrictedKetuaPenguji(nameOrKey) {
+  const s = String(nameOrKey || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return false;
+  return NON_KETUA_PENGUJI_TOKENS.some(tok => s.includes(tok));
+}
+
 export function matchPhoneQuery(hpValue, query) {
-  const qRaw = String(query ?? '').trim();
-  if (!qRaw || !/^[\d+\-\s().]+$/.test(qRaw)) return false;
-  const hpDigits = String(hpValue ?? '').replace(/\D/g, '');
-  const qDigits = qRaw.replace(/\D/g, '');
-  if (!hpDigits || qDigits.length < 3) return false;
+  const cleanedQ = String(query ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[–—−]/g, '-')
+    .replace(/^(?:no\.?\s*hp|hp|wa|whatsapp|telp|telepon|phone)\s*[:\-]?\s*/i, '')
+    .trim();
+  if (!cleanedQ || !/^[\d+\-\s().]+$/.test(cleanedQ)) return false;
+  const hpDigits = String(hpValue ?? '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '')
+    .replace(/\D/g, '');
+  const qDigits = cleanedQ.replace(/\D/g, '');
+  if (hpDigits.length < 3 || qDigits.length < 2) return false;
   const toLocal = d => (d.startsWith('62') ? '0' + d.slice(2) : d.startsWith('8') ? '0' + d : d);
   const toIntl = d => (d.startsWith('0') ? '62' + d.slice(1) : d.startsWith('8') ? '62' + d : d);
+  const toCore = d => (d.startsWith('628') ? d.slice(2) : d.startsWith('08') ? d.slice(1) : d);
   const hpLocal = toLocal(hpDigits);
   const qLocal = toLocal(qDigits);
-  return (
+  const hpIntl = toIntl(hpDigits);
+  const qIntl = toIntl(qDigits);
+  if (
     hpDigits.includes(qDigits) ||
     hpLocal.includes(qLocal) ||
-    toIntl(hpDigits).includes(toIntl(qDigits)) ||
-    hpLocal.includes(qDigits)
-  );
+    hpIntl.includes(qIntl) ||
+    hpLocal.includes(qDigits) ||
+    hpIntl.includes(qDigits)
+  ) {
+    return true;
+  }
+  if (/^(?:\+?62|0|8)/.test(cleanedQ)) {
+    const qCore = toCore(qDigits);
+    const hpCore = toCore(hpDigits);
+    if (qCore.length >= 2 && hpCore.includes(qCore)) return true;
+  }
+  return false;
 }
 
 export const unique = (rows, k) => [...new Set(rows.map(r => r[k]).filter(Boolean))].sort();
@@ -136,12 +167,13 @@ export const initials = name => {
 
 export const adaIrisan = s => !!s.Konflik && s.Konflik !== 'Aman';
 
-export const kategoriKind = (k, lewat) =>
-  lewat || k === 'Melewati Batas' || String(k || '').startsWith('Periksa')
-    ? 'danger'
-    : ['Lulus', 'Dalam batas'].includes(k)
-      ? 'success'
-      : 'pending';
+export const kategoriKind = (k, lewat, tahap = '', tone = '') => {
+  const isOver = Boolean(lewat || k === 'Melewati Batas' || String(k || '').startsWith('Periksa'));
+  if (isOver) {
+    return tone === 'warning' || tahap === 'Belum Proposal' ? 'orange' : 'danger';
+  }
+  return ['Lulus', 'Dalam batas'].includes(k) ? 'success' : 'pending';
+};
 
 export const stepIndex = t =>
   t === 'Belum Proposal'
@@ -285,17 +317,7 @@ export function AnimNum({value}) {
 
 export function Loader({state, children}) {
   if (state.loading) {
-    return (
-      <div className="v61-skeleton t1-skeleton" role="status">
-        <b>Memuat data tugas akhir…</b>
-        <div className="v61-skeleton-grid">
-          {[0, 1, 2, 3].map(i => (
-            <div key={i} />
-          ))}
-        </div>
-        <div className="v61-skeleton-body" />
-      </div>
-    );
+    return <Loader3D />;
   }
   if (state.error) return <div className="error" role="alert">{state.error}</div>;
   return children(state.data);
@@ -1503,16 +1525,21 @@ function DosenListEyeButton({
 
   const moveItem = (fromIdx, toIdx) => {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    let blockedMsg = '';
     setDraftList(prev => {
       if (fromIdx >= prev.length || toIdx >= prev.length) return prev;
       const next = [...prev];
       const [item] = next.splice(fromIdx, 1);
       next.splice(toIdx, 0, item);
+      if (showModelScore && next.length > 0 && isRestrictedKetuaPenguji(next[0])) {
+        blockedMsg = next[0] + ' tidak dapat ditetapkan sebagai Ketua Penguji (hanya dapat menjadi Anggota Penguji).';
+        return prev;
+      }
       setMovedKey(item);
       window.setTimeout(() => setMovedKey(cur => (cur === item ? '' : cur)), 380);
       return next;
     });
-    setOrderErr('');
+    setOrderErr(blockedMsg);
   };
 
   const saveOrder = async () => {
@@ -1597,6 +1624,11 @@ function DosenListEyeButton({
             const isMe = hl && nm.toLowerCase().includes(hl);
             const rLbl = roleLabel(idx);
             const isKetua = rLbl === 'Ketua Penguji';
+            const noKetua = showModelScore && isRestrictedKetuaPenguji(nm);
+            const cannotMoveUp = idx === 0 || (showModelScore && idx === 1 && noKetua);
+            const cannotMoveDown =
+              idx === shownList.length - 1 ||
+              (showModelScore && idx === 0 && shownList[1] && isRestrictedKetuaPenguji(shownList[1]));
             const isDragging = dragIdx === idx;
             const isOver = overIdx === idx && dragIdx !== null && dragIdx !== idx;
             const justMoved = movedKey === nm;
@@ -1623,6 +1655,13 @@ function DosenListEyeButton({
                 onDragEnter={e => {
                   if (!reorderEnabled || dragIdx === null || dragIdx === idx) return;
                   e.preventDefault();
+                  const testNext = [...shownList];
+                  const [moved] = testNext.splice(dragIdx, 1);
+                  testNext.splice(idx, 0, moved);
+                  if (showModelScore && testNext.length > 0 && isRestrictedKetuaPenguji(testNext[0])) {
+                    setOrderErr(testNext[0] + ' tidak dapat ditetapkan sebagai Ketua Penguji (hanya dapat menjadi Anggota Penguji).');
+                    return;
+                  }
                   moveItem(dragIdx, idx);
                   setDragIdx(idx);
                   setOverIdx(idx);
@@ -1661,6 +1700,7 @@ function DosenListEyeButton({
                   <small>
                     {rLbl}
                     {isKetua && <span className="t1-ketua-tag">Utama</span>}
+                    {noKetua && <span className="t1-non-ketua-tag">Hanya Anggota</span>}
                   </small>
                   <b className={isMe ? 'blue-text' : ''}>{nm}</b>
                 </div>
@@ -1704,8 +1744,14 @@ function DosenListEyeButton({
                     <button
                       type="button"
                       className="t1-move-btn"
-                      disabled={idx === 0 || savingOrder}
-                      title={idx === 1 ? 'Jadikan Ketua Penguji' : 'Naikkan urutan'}
+                      disabled={cannotMoveUp || savingOrder}
+                      title={
+                        showModelScore && idx === 1 && noKetua
+                          ? 'Dosen ini hanya dapat bertugas sebagai Anggota Penguji'
+                          : idx === 1
+                            ? 'Jadikan Ketua Penguji'
+                            : 'Naikkan urutan'
+                      }
                       aria-label={'Naikkan ' + nm}
                       onClick={() => moveItem(idx, idx - 1)}
                     >
@@ -1716,8 +1762,12 @@ function DosenListEyeButton({
                     <button
                       type="button"
                       className="t1-move-btn"
-                      disabled={idx === shownList.length - 1 || savingOrder}
-                      title="Turunkan urutan"
+                      disabled={cannotMoveDown || savingOrder}
+                      title={
+                        showModelScore && idx === 0 && shownList[1] && isRestrictedKetuaPenguji(shownList[1])
+                          ? 'Dosen di posisi berikutnya hanya dapat menjadi Anggota Penguji'
+                          : 'Turunkan urutan'
+                      }
                       aria-label={'Turunkan ' + nm}
                       onClick={() => moveItem(idx, idx + 1)}
                     >

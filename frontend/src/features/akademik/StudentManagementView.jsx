@@ -1,18 +1,37 @@
+import { PredictionStatus } from './PredictionStatus.jsx';
 import React from 'react';
-import { STATES, fmt, monthName, pct, url, val } from '../../lib/formatters.js';
-import { Card, Form, Icon, Info, MotionNumber, Paging, Pill, Select, Stat, Table } from '../../components/CommonUI.jsx';
+import { fmt, val } from '../../lib/formatters.js';
+import { Card, Form, Icon, Pill, Select, Table } from '../../components/CommonUI.jsx';
 
 export function StudentTable({ rows = [], monitor = false }) {
+  const head = [
+    'Mahasiswa / NIM',
+    'Angkatan',
+    'Dosen PA',
+    ...(monitor ? ['IPS semester', 'Perubahan IPS'] : []),
+    'IPK & SKS',
+    'Kelengkapan Data',
+    'Prediksi Kelulusan',
+    'Aksi',
+  ];
   return (
     <Table
-      head={['Mahasiswa / NIM', 'Angkatan', 'Dosen PA', ...(monitor ? ['IPS semester', 'Perubahan IPS'] : []), 'IPK & SKS', 'Risiko Akademik', 'Status & Estimasi', 'Aksi']}
+      head={head}
       rows={rows.map(s => {
-        const p = s.prediction || {};
-        const topFactor = (s.delay_factors || [])[0];
         const ipsSem = monitor ? s.selected_ips : s.ips;
         const delta = monitor ? s.delta : null;
+        const completeLabel = s.is_complete_sem4 ? null : (s.completeness_label || '').replace(' dari 4', '/4');
+        const personCell = (
+          <div className="person">
+            <span className="avatar">{(s.Nama_Mahasiswa || '?')[0]}</span>
+            <div>
+              <b>{s.Nama_Mahasiswa}</b>
+              <small>{s.NIM} · {s.status_mahasiswa === 'lulus' ? 'Lulus' : s.status_mahasiswa === 'do' ? 'DO' : 'Aktif'}</small>
+            </div>
+          </div>
+        );
         return [
-          <div className="person"><span className="avatar">{s.Nama_Mahasiswa[0]}</span><div><b>{s.Nama_Mahasiswa}</b><small>{s.NIM} · {s.status_mahasiswa === 'lulus' ? 'Lulus' : s.status_mahasiswa === 'do' ? 'DO' : 'Aktif'}</small></div></div>,
+          personCell,
           s.Angkatan,
           s.Dosen_PA || 'Belum ditetapkan',
           ...(monitor ? [
@@ -21,16 +40,10 @@ export function StudentTable({ rows = [], monitor = false }) {
           ] : []),
           <><b>{fmt(monitor ? s.selected_ipk : s.ipk)}</b><small>SKS: {fmt(monitor ? s.selected_sks : s.sks, 0)}</small></>,
           <>
-            <span>MK ulang: <b>{val(s.Jml_MK_Mengulang)}</b></span>
-            <small>Cuti: {val(s.n_cuti)} · Prestasi: {val(s.jumlah_prestasi)}</small>
+            <Pill s={s.is_complete_sem4 ? 'Lengkap' : 'Belum Lengkap'} />
+            {completeLabel && <small>{completeLabel}</small>}
           </>,
-          <>
-            <Pill s={s.status_label || s.pred} />
-            {p.lama_studi_perkiraan_bulan != null && (
-              <small>{p.perkiraan_bulan_lulus ? 'Est. ' + monthName(p.perkiraan_bulan_lulus) : 'Estimasi'} ({fmt(p.lama_studi_perkiraan_bulan, 0)} bln)</small>
-            )}
-            {topFactor ? <small>Pemicu: {topFactor.label} (+{fmt(topFactor.months, 1)} bln)</small> : (s.delay_reason ? <small>{s.delay_reason}</small> : (s.eligible_reason && s.status_mahasiswa === 'aktif' ? <small>{s.eligible_reason}</small> : null))}
-          </>,
+          <PredictionStatus s={s} />,
           <a className="btn soft small" href={'/detail/' + s.NIM}>Lihat profil <Icon name="arrow" /></a>,
         ];
       })}
@@ -40,44 +53,89 @@ export function StudentTable({ rows = [], monitor = false }) {
 
 export function Filters({ app, d, monitor = false }) {
   const q = d.query || {};
-  const hasAdv = Boolean(q.status || q.sort || q.condition || (monitor && d.sem && String(d.sem) !== '4'));
-  const hasFilter = Boolean(q.q || q.year || q.advisor || q.student_status || q.condition || q.status || q.sort);
-  const [more, setMore] = React.useState(hasAdv);
-  const advCount = [q.status, q.sort, monitor ? q.condition : null, monitor && d.sem && String(d.sem) !== '4' ? d.sem : null].filter(Boolean).length;
+  const hasFilter = Boolean(q.lengkap || q.q || q.year || q.advisor || q.student_status || q.condition || q.status || q.risk_cat || q.sort);
   return (
-    <Form app={app} d={d} action={'/' + d.page} method="get" cls="v8-filter-toolbar">
-      <div className={'v8-filter-row' + (d.advisors ? '' : ' no-advisor')}>
-        <label className="v71-search-field">
+    <Form app={app} d={d} action={'/' + d.page} method="get" cls="v8-filter-toolbar v10-filter-always">
+      <div className="v10-filter-grid">
+        <label className="v71-search-field v10-filter-search">
           <span>Pencarian mahasiswa</span>
           <div className="v71-search-input">
             <Icon name="search" />
-            <input name="q" defaultValue={q.q || ''} placeholder="Cari nama atau NIM..." aria-label="Cari nama atau NIM" />
+            <input name="q" defaultValue={q.q || ''} placeholder="Cari nama, NIM, atau No. HP..." aria-label="Cari nama, NIM, atau No. HP" />
           </div>
         </label>
-        <label className="v71-filter-field"><span>Angkatan</span><Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit /></label>
-        <label className="v71-filter-field"><span>Status studi</span><Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status" autoSubmit /></label>
-        {d.advisors && <label className="v71-filter-field"><span>Dosen PA</span><Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit /></label>}
-        <div className="v8-filter-actions">
-          <button type="button" className={'btn small ' + (more || advCount > 0 ? 'primary' : 'soft')} onClick={() => setMore(v => !v)} aria-expanded={more}>
-            {more ? 'Tutup Filter ▴' : `Filter Lainnya${advCount ? ' (' + advCount + ')' : ''} ▾`}
-          </button>
+        <label className="v71-filter-field">
+          <span>Angkatan</span>
+          <Select name="year" options={d.years || []} value={q.year} all="Semua angkatan" autoSubmit />
+        </label>
+        {d.advisors && (
+          <label className="v71-filter-field">
+            <span>Dosen PA</span>
+            <Select name="advisor" options={d.advisors} value={q.advisor} all="Semua dosen PA" autoSubmit />
+          </label>
+        )}
+        <label className="v71-filter-field">
+          <span>Status akademik</span>
+          <Select name="student_status" options={[['aktif', 'Aktif'], ['lulus', 'Lulus'], ['do', 'DO']]} value={q.student_status} all="Semua status" autoSubmit />
+        </label>
+        <label className="v71-filter-field">
+          <span>Kelengkapan</span>
+          <Select name="lengkap" options={[['ya', 'Lengkap'], ['tidak', 'Belum lengkap']]} value={q.lengkap} all="Semua data" autoSubmit />
+        </label>
+        {monitor ? (
+          <>
+            <label className="v71-filter-field">
+              <span>Semester</span>
+              <Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit />
+            </label>
+            <label className="v71-filter-field">
+              <span>Perubahan IPS</span>
+              <Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit />
+            </label>
+          </>
+        ) : (
+          <>
+            <label className="v71-filter-field">
+              <span>Prediksi kelulusan</span>
+              <Select name="status" options={['Telat Lulus', 'Tepat Waktu', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit />
+            </label>
+            <label className="v71-filter-field">
+              <span>Risiko keterlambatan</span>
+              <Select
+                name="risk_cat"
+                options={[
+                  ['high', 'Tinggi (>12 bulan)'],
+                  ['moderate', 'Sedang (7–12 bulan)'],
+                  ['rendah', 'Rendah (1–6 bulan)'],
+                  ['ontime', 'Tepat waktu (≤48 bln)'],
+                  ['pending', 'Belum diprediksi'],
+                ]}
+                value={q.risk_cat}
+                all="Semua risiko"
+                autoSubmit
+              />
+            </label>
+          </>
+        )}
+        <label className="v71-filter-field">
+          <span>Urutan</span>
+          <Select
+            name="sort"
+            options={[
+              ['risk', 'Terlambat dulu (Prioritas)'],
+              ['low', 'IPK terendah'],
+              ['high', 'IPK tertinggi'],
+            ]}
+            value={q.sort}
+            all="Urutan awal"
+            autoSubmit
+          />
+        </label>
+        <div className="v8-filter-actions v10-filter-btns">
           <button className="btn primary small">Terapkan</button>
           {hasFilter && <a className="btn soft small" href={'/' + d.page}>Reset</a>}
         </div>
       </div>
-      {(more || hasAdv) && (
-        <div className="v8-filter-adv">
-          {monitor ? (
-            <>
-              <label className="v71-filter-field"><span>Semester</span><Select name="sem" options={[1, 2, 3, 4].map(i => [i, 'Semester ' + i])} value={d.sem} autoSubmit /></label>
-              <label className="v71-filter-field"><span>Perubahan IPS</span><Select name="condition" options={[['up', 'IPS meningkat'], ['down', 'IPS menurun'], ['stable', 'IPS stabil'], ['missing', 'Belum tersedia']]} value={q.condition} all="Semua kondisi" autoSubmit /></label>
-            </>
-          ) : (
-            <label className="v71-filter-field"><span>Prediksi kelulusan</span><Select name="status" options={['Tepat Waktu', 'Telat Lulus', 'Belum Diprediksi', 'Lulus', 'DO']} value={q.status} all="Semua prediksi" autoSubmit /></label>
-          )}
-          <label className="v71-filter-field"><span>Urutan</span><Select name="sort" options={[['low', 'IPK terendah'], ['high', 'IPK tertinggi']]} value={q.sort} all="Urutan awal" autoSubmit /></label>
-        </div>
-      )}
     </Form>
   );
 }
@@ -119,7 +177,7 @@ export function ManageStudentsPanel({ app, d }) {
       sub="Tambahkan mahasiswa baru (Maba/pindahan) atau impor pembaruan nilai semester secara massal via CSV."
       action={
         <div className="inline-form">
-          {d.u?.role === 'kajur' && (
+          {['admin', 'kajur'].includes(d.u?.role) && (
             <a className="btn soft small" href="/pengguna">
               Buat Akun Mahasiswa Baru →
             </a>
@@ -219,9 +277,9 @@ export function EditAcademicPanel({ app, d, s }) {
             <label>Alasan Perubahan (wajib untuk Riwayat Audit)<input name="reason" required maxLength={500} placeholder="Contoh: Sinkronisasi nilai KHS Semester 4 dari SIAKAD" /></label>
             <button className="btn primary" disabled={app.state.busy}>Simpan &amp; Hitung Ulang Estimasi</button>
           </Form>
-          {d.u.role === 'kajur' && (
+          {['admin', 'kajur'].includes(d.u?.role) && (
             <details className="v75-details" style={{ marginTop: 8 }}>
-              <summary className="btn soft small">Hapus Data Salah Input (Khusus Kajur · Belum Ada Aktivitas)</summary>
+              <summary className="btn soft small">Hapus Data Salah Input (Belum Ada Aktivitas)</summary>
               <Form app={app} d={d} action={'/detail/' + s.NIM + '/delete'} confirm={'Hapus data ' + s.NIM + ' secara permanen? Hanya diizinkan bila mahasiswa belum punya akun atau riwayat aktivitas.'} cls="form-stack" style={{ marginTop: 10 }}>
                 <label>Ketik ulang NIM ({s.NIM})<input name="confirm_nim" required placeholder={s.NIM} /></label>
                 <label>Alasan Penghapusan<input name="reason" required maxLength={500} placeholder="Salah input data mahasiswa baru" /></label>

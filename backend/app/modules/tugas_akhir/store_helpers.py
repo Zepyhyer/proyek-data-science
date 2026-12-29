@@ -5,18 +5,20 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from backend.app.core.config import ROOT
-from .engine import norm
+from .engine import NON_KETUA_PENGUJI_KEYS, norm
 
 DATA_DIR = Path(os.environ.get("TOPIK1_DATA", ROOT / "data" / "tugas_akhir"))
 
-# Ambang monitoring: Proposal 90 hari, Proposal->Skripsi/TA 180 hari.
-# Default 0 untuk mode demo agar alur Proposal -> Skripsi -> Lulus bisa diuji di hari yang sama;
-# set TA_MIN_SELESAI_HARI=30 (atau ubah default ke 30) untuk mengaktifkan kembali batas minimal 30 hari.
+# Ambang monitoring:
+# - Sudah penetapan pembimbing namun Belum Proposal: maks. 90 hari (peringatan oranye)
+# - Sudah Proposal menuju Sidang Komisi / Skripsi: maks. 180 hari (peringatan merah)
+# Default MIN_SELESAI_HARI=0 untuk mode demo agar alur Proposal -> Skripsi -> Lulus bisa diuji di hari yang sama.
 BATAS_HARI = {
-    "Proposal": 90,
+    "Belum Proposal": 90,
+    "Proposal": 180,
+    "Sidang Komisi": 180,
     "Skripsi": 180,
     "Tugas Akhir": 180,
-    "Sidang Komisi": 180,
     "Ujian Skripsi": 180,
     "Yudisium / Kelulusan": 180,
 }
@@ -248,7 +250,8 @@ def semester_sort_key(label):
     return (0, 0, 0, s)
 
 # Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
-UNIFORM_CAPACITY = {"P1": 8, "P2": 8, "Penguji": 8}
+# Pembimbing 1 & Pembimbing 2 berbagi kuota gabungan maks. 8 mahasiswa; Penguji terpisah maks. 8 mahasiswa.
+UNIFORM_CAPACITY = {"Pembimbing": 8, "P1": 8, "P2": 8, "Penguji": 8}
 
 # Batas keras penjadwalan ujian: khusus hari Jumat, 3 sesi resmi, maks. 2 mahasiswa/jam per dosen.
 MAX_SESI_PER_JAM = 2
@@ -264,14 +267,14 @@ CATATAN = [
     "Alur TA mengikuti 2 tahap: saat mahasiswa mengajukan judul, sistem menyiapkan rekomendasi Pembimbing 1 & Pembimbing 2 di sisi Ketua Jurusan / Admin Prodi (belum tampil di akun mahasiswa hingga ditetapkan). Ketua Jurusan / Prodi menetapkan Pembimbing 1 & 2 terlebih dahulu tanpa Tim Penguji.",
     "Setelah Pembimbing disahkan dan proposal disetujui pembimbing (ACC Layak Ujian), Ketua Jurusan / Admin Prodi menetapkan 1-3 Dosen Penguji pada menu Seleksi & Penetapan sehingga mahasiswa siap dijadwalkan ujian pada hari Jumat.",
     (
-        f"Batas durasi pemantauan TA: Proposal maks. 90 hari dan Proposal ke Skripsi/TA maks. 180 hari. "
+        f"Batas durasi pemantauan TA: sudah penetapan pembimbing namun Belum Proposal maks. 90 hari (peringatan oranye), dan Proposal menuju Skripsi maks. 180 hari (peringatan merah). "
         f"Mahasiswa tidak dapat menyelesaikan TA / ditandai Lulus jika lama pengerjaan kurang dari {MIN_SELESAI_HARI} hari."
         if MIN_SELESAI_HARI > 0
-        else "Batas durasi pemantauan TA: Proposal maks. 90 hari dan Proposal ke Skripsi/TA maks. 180 hari (batas minimal hari penyelesaian sedang dilonggarkan untuk mode demo)."
+        else "Batas durasi pemantauan TA: sudah penetapan pembimbing namun Belum Proposal maks. 90 hari (peringatan oranye), dan Proposal menuju Skripsi maks. 180 hari (peringatan merah)."
     ),
     "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
     "Jadwal ujian hari Jumat disusun saat mahasiswa menekan tombol Ajukan Jadwal pada tahap Pengajuan Proposal maupun Ujian Skripsi dengan aturan bebas bentrok jadwal mengajar Jumat, jeda minimal 30 hari, dan maksimal 2 mahasiswa/jam per dosen, serta dapat diubah dan dikonfirmasi (Fix) oleh Ketua Jurusan.",
-    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun Nonbase): maks. 8 Pembimbing 1, 8 Pembimbing 2, dan 8 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
+    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun Nonbase): maks. 8 bimbingan gabungan (Pembimbing 1 + Pembimbing 2) dan 8 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
 ]
 
 LIMITS = dict(title=300, abstract=5000, role=10, p1=150, p2=150, kbk=20)

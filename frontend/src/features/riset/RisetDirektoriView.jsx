@@ -149,10 +149,10 @@ export function T4ArsipPage() {
       >
         {dataset === 'ta' && (
           <T4Table
-            head={['NIM / Angk.', 'Mahasiswa', 'Judul TA', 'Pembimbing', 'Penguji', 'Thn Ujian', 'Roadmap']}
+            head={['Nama Mahasiswa', 'NIM / Angk.', 'Judul TA', 'Pembimbing', 'Penguji', 'Thn Ujian', 'Roadmap']}
             rows={(data.items || []).map((r) => [
-              <small><b>{r.nim || '—'}</b><br />Angk. {r.tahun_angkatan || '—'}</small>,
               r.nama_mahasiswa || '—',
+              <small><b>{r.nim || '—'}</b><br />Angk. {r.tahun_angkatan || '—'}</small>,
               r.judul_asli,
               <small>{[r.pembimbing_1, r.pembimbing_2].filter(Boolean).join('; ') || '—'}</small>,
               <small>{[r.penguji_1, r.penguji_2, r.penguji_3].filter(Boolean).join('; ') || '—'}</small>,

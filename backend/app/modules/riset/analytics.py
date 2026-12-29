@@ -76,6 +76,19 @@ def resolve_fuzzy_key(raw_key: str, known_keys: List[str]) -> str:
 
 
 def build_derived_analytics(repo) -> None:
+    if not repo.pub_df.empty and not repo.dosen_df.empty:
+        internal_df = repo.dosen_df[repo.dosen_df["is_internal"] == True]
+        internal_map = {
+            r["nama_key"]: (r.get("nip"), r.get("nama_dosen"))
+            for _, r in internal_df.iterrows()
+        }
+        if internal_map:
+            repo.pub_df = repo.pub_df[repo.pub_df["nama_key"].isin(internal_map)].copy().reset_index(drop=True)
+            for i in range(len(repo.pub_df)):
+                k = repo.pub_df.at[i, "nama_key"]
+                repo.pub_df.at[i, "nip"] = internal_map[k][0]
+                repo.pub_df.at[i, "nama_dosen"] = internal_map[k][1]
+
     if not repo.roadmap_df.empty:
         tema_texts = []
         for _, r in repo.roadmap_df.iterrows():
@@ -242,6 +255,7 @@ def build_derived_analytics(repo) -> None:
                     "jumlah_publikasi": int(cnt),
                 }
                 for dk, cnt in dosen_counts.most_common(6)
+                if dk in dosen_name_map
             ]
 
             n_ta = len(ta_match)
@@ -415,6 +429,19 @@ def compute_dashboard_summary(repo, kk: str = "ALL") -> Dict[str, Any]:
                 })
 
     kk_options = [{"kode": "ALL", "nama": "Semua Kelompok Keahlian"}]
+    if not repo.pub_df.empty and not repo.dosen_df.empty:
+        internal_df = repo.dosen_df[repo.dosen_df["is_internal"] == True]
+        internal_map = {
+            r["nama_key"]: (r.get("nip"), r.get("nama_dosen"))
+            for _, r in internal_df.iterrows()
+        }
+        if internal_map:
+            repo.pub_df = repo.pub_df[repo.pub_df["nama_key"].isin(internal_map)].copy().reset_index(drop=True)
+            for i in range(len(repo.pub_df)):
+                k = repo.pub_df.at[i, "nama_key"]
+                repo.pub_df.at[i, "nip"] = internal_map[k][0]
+                repo.pub_df.at[i, "nama_dosen"] = internal_map[k][1]
+
     if not repo.roadmap_df.empty:
         for kk_code, grp in repo.roadmap_df.groupby("kode_kk"):
             kk_options.append({"kode": kk_code, "nama": str(grp["kelompok_keahlian"].iloc[0])})

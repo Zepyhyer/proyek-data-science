@@ -12,17 +12,6 @@ from .ml_service import SimilarityService
 from .schemas import SimilarityRequest
 
 
-def anonymize(value):
-    if isinstance(value, list):
-        return [anonymize(x) for x in value]
-    if isinstance(value, dict):
-        return {
-            k: (None if k.casefold() in ("nim", "nama_mahasiswa", "nama_mhs") else anonymize(v))
-            for k, v in value.items()
-        }
-    return value
-
-
 def guard(req: Request):
     return need(req, "mahasiswa", "dosen", "admin", "kajur")
 
@@ -72,14 +61,14 @@ def health():
 @router.get("/tren")
 def get_tren(kk: str = Query("ALL", description="Kode Kelompok Keahlian atau ALL")):
     repo, _ = _get_services()
-    return anonymize(repo.get_dashboard_summary(kk=kk))
+    return repo.get_dashboard_summary(kk=kk)
 
 
 @router.get("/topik")
 def get_topik(kk: str = Query("ALL")):
     repo, _ = _get_services()
     data = repo.get_dashboard_summary(kk=kk)
-    return anonymize({"topics": data["topics"], "scatter_points": data["scatter_points"]})
+    return {"topics": data["topics"], "scatter_points": data["scatter_points"]}
 
 
 @router.post("/kemiripan")
@@ -94,13 +83,13 @@ def check_kemiripan(payload: SimilarityRequest, req: Request):
     if secrets.compare_digest(req.headers.get("x-csrf-token", ""), csrf(req)):
         with connect() as c:
             record_title(c, need(req), result)
-    return anonymize(result)
+    return result
 
 
 @router.get("/keselarasan")
 def get_keselarasan():
     repo, _ = _get_services()
-    return anonymize(repo.get_roadmap_alignment())
+    return repo.get_roadmap_alignment()
 
 
 @router.get("/peluang")

@@ -1,0 +1,875 @@
+nim,nama,angkatan,pa,status,ips_sem1,ips_sem2,ips_sem3,ips_sem4,sks_sem1,sks_sem2,sks_sem3,sks_sem4,ipk_sem4
+E1E124900,Mahasiswa Demo 001,2024,PA Demo 01,aktif,3.14,2.8,2.9,3.17,18,17,20,19,3.0
+E1E123900,Mahasiswa Demo 002,2023,PA Demo 02,aktif
+E1E122900,Mahasiswa Demo 003,2022,PA Demo 03,aktif,3.6,3.43,3.78,3.47,18,24,22,15,3.57
+E1E121900,Mahasiswa Demo 004,2021,PA Demo 04,lulus
+E1E120900,Mahasiswa Demo 005,2020,PA Demo 05,lulus
+E1E119900,Mahasiswa Demo 006,2019,PA Demo 06,lulus
+E1E118900,Mahasiswa Demo 007,2018,PA Demo 07,lulus
+E1E124901,Mahasiswa Demo 008,2024,PA Demo 08,aktif,2.61,2.41,2.75,2.42,23,23,16,21,2.53
+E1E123901,Mahasiswa Demo 009,2023,PA Demo 09,aktif,3.75,3.54,3.72,3.51,17,19,17,23,3.62
+E1E122901,Mahasiswa Demo 010,2022,PA Demo 10,aktif
+E1E121901,Mahasiswa Demo 011,2021,PA Demo 11,lulus
+E1E120901,Mahasiswa Demo 012,2020,PA Demo 12,lulus
+E1E119901,Mahasiswa Demo 013,2019,PA Demo 13,lulus
+E1E118901,Mahasiswa Demo 014,2018,PA Demo 14,lulus
+E1E124902,Mahasiswa Demo 015,2024,PA Demo 15,aktif,2.89,2.75,2.96,2.92,18,22,21,23,2.88
+E1E123902,Mahasiswa Demo 016,2023,PA Demo 01,aktif,2.43,2.44,2.43,2.23,24,19,16,18,2.39
+E1E122902,Mahasiswa Demo 017,2022,PA Demo 02,aktif,3.55,3.4,3.75,3.74,20,24,22,19,3.6
+E1E121902,Mahasiswa Demo 018,2021,PA Demo 03,lulus
+E1E120902,Mahasiswa Demo 019,2020,PA Demo 04,lulus
+E1E119902,Mahasiswa Demo 020,2019,PA Demo 05,lulus
+E1E118902,Mahasiswa Demo 021,2018,PA Demo 06,lulus
+E1E124903,Mahasiswa Demo 022,2024,PA Demo 07,aktif
+E1E123903,Mahasiswa Demo 023,2023,PA Demo 08,aktif,3.73,3.76,3.47,3.75,17,24,21,17,3.67
+E1E122903,Mahasiswa Demo 024,2022,PA Demo 09,aktif,3.58,3.34,3.59,3.37,15,21,22,23,3.46
+E1E121903,Mahasiswa Demo 025,2021,PA Demo 10,lulus
+E1E120903,Mahasiswa Demo 026,2020,PA Demo 11,lulus
+E1E119903,Mahasiswa Demo 027,2019,PA Demo 12,lulus
+E1E118903,Mahasiswa Demo 028,2018,PA Demo 13,lulus
+E1E124904,Mahasiswa Demo 029,2024,PA Demo 14,aktif,3.83,3.64,3.78,3.54,17,19,19,16,3.7
+E1E123904,Mahasiswa Demo 030,2023,PA Demo 15,aktif
+E1E122904,Mahasiswa Demo 031,2022,PA Demo 01,aktif,2.49,2.67,2.38,2.43,23,18,18,21,2.49
+E1E121904,Mahasiswa Demo 032,2021,PA Demo 02,lulus
+E1E120904,Mahasiswa Demo 033,2020,PA Demo 03,lulus
+E1E119904,Mahasiswa Demo 034,2019,PA Demo 04,lulus
+E1E118904,Mahasiswa Demo 035,2018,PA Demo 05,lulus
+E1E124905,Mahasiswa Demo 036,2024,PA Demo 06,aktif,3.51,3.23,3.31,3.12,21,15,17,17,3.31
+E1E123905,Mahasiswa Demo 037,2023,PA Demo 07,aktif,2.89,2.69,2.73,2.84,21,20,23,15,2.78
+E1E122905,Mahasiswa Demo 038,2022,PA Demo 08,aktif
+E1E121905,Mahasiswa Demo 039,2021,PA Demo 09,lulus
+E1E120905,Mahasiswa Demo 040,2020,PA Demo 10,lulus
+E1E119905,Mahasiswa Demo 041,2019,PA Demo 11,lulus
+E1E118905,Mahasiswa Demo 042,2018,PA Demo 12,lulus
+E1E124906,Mahasiswa Demo 043,2024,PA Demo 13,aktif,3.26,3.11,3.13,3.0,23,15,23,18,3.13
+E1E123906,Mahasiswa Demo 044,2023,PA Demo 14,aktif,3.0,3.13,3.27,3.03,24,23,23,24,3.11
+E1E122906,Mahasiswa Demo 045,2022,PA Demo 15,aktif,3.71,3.7,3.64,3.9,24,24,15,15,3.73
+E1E121906,Mahasiswa Demo 046,2021,PA Demo 01,lulus
+E1E120906,Mahasiswa Demo 047,2020,PA Demo 02,lulus
+E1E119906,Mahasiswa Demo 048,2019,PA Demo 03,lulus
+E1E118906,Mahasiswa Demo 049,2018,PA Demo 04,lulus
+E1E124907,Mahasiswa Demo 050,2024,PA Demo 05,aktif
+E1E123907,Mahasiswa Demo 051,2023,PA Demo 06,aktif,3.5,3.44,3.73,3.53,15,17,19,15,3.56
+E1E122907,Mahasiswa Demo 052,2022,PA Demo 07,aktif,2.92,3.0,3.02,3.19,22,18,22,24,3.04
+E1E121907,Mahasiswa Demo 053,2021,PA Demo 08,lulus
+E1E120907,Mahasiswa Demo 054,2020,PA Demo 09,lulus
+E1E119907,Mahasiswa Demo 055,2019,PA Demo 10,lulus
+E1E118907,Mahasiswa Demo 056,2018,PA Demo 11,lulus
+E1E124908,Mahasiswa Demo 057,2024,PA Demo 12,aktif,3.41,3.67,3.65,3.46,22,15,18,21,3.53
+E1E123908,Mahasiswa Demo 058,2023,PA Demo 13,aktif
+E1E122908,Mahasiswa Demo 059,2022,PA Demo 14,aktif,3.6,3.4,3.5,3.36,18,24,15,15,3.46
+E1E121908,Mahasiswa Demo 060,2021,PA Demo 15,lulus
+E1E120908,Mahasiswa Demo 061,2020,PA Demo 01,lulus
+E1E119908,Mahasiswa Demo 062,2019,PA Demo 02,lulus
+E1E118908,Mahasiswa Demo 063,2018,PA Demo 03,lulus
+E1E124909,Mahasiswa Demo 064,2024,PA Demo 04,aktif,3.4,3.4,3.34,3.09,23,20,21,24,3.3
+E1E123909,Mahasiswa Demo 065,2023,PA Demo 05,aktif,3.31,3.69,3.67,3.61,17,24,21,24,3.59
+E1E122909,Mahasiswa Demo 066,2022,PA Demo 06,aktif
+E1E121909,Mahasiswa Demo 067,2021,PA Demo 07,lulus
+E1E120909,Mahasiswa Demo 068,2020,PA Demo 08,lulus
+E1E119909,Mahasiswa Demo 069,2019,PA Demo 09,lulus
+E1E118909,Mahasiswa Demo 070,2018,PA Demo 10,lulus
+E1E124910,Mahasiswa Demo 071,2024,PA Demo 11,aktif,2.31,2.45,2.31,2.66,19,19,15,18,2.44
+E1E123910,Mahasiswa Demo 072,2023,PA Demo 12,aktif,3.04,3.0,3.06,2.86,17,16,24,15,3.0
+E1E122910,Mahasiswa Demo 073,2022,PA Demo 13,aktif,3.25,3.21,3.18,3.42,16,19,22,24,3.27
+E1E121910,Mahasiswa Demo 074,2021,PA Demo 14,lulus
+E1E120910,Mahasiswa Demo 075,2020,PA Demo 15,lulus
+E1E119910,Mahasiswa Demo 076,2019,PA Demo 01,lulus
+E1E118910,Mahasiswa Demo 077,2018,PA Demo 02,lulus
+E1E124911,Mahasiswa Demo 078,2024,PA Demo 03,aktif
+E1E123911,Mahasiswa Demo 079,2023,PA Demo 04,aktif,2.99,3.05,3.0,3.11,21,18,24,15,3.03
+E1E122911,Mahasiswa Demo 080,2022,PA Demo 05,aktif,2.5,2.33,2.37,2.54,22,19,18,24,2.44
+E1E121911,Mahasiswa Demo 081,2021,PA Demo 06,lulus
+E1E120911,Mahasiswa Demo 082,2020,PA Demo 07,lulus
+E1E119911,Mahasiswa Demo 083,2019,PA Demo 08,lulus
+E1E118911,Mahasiswa Demo 084,2018,PA Demo 09,lulus
+E1E124912,Mahasiswa Demo 085,2024,PA Demo 10,aktif,2.98,2.78,2.87,2.82,15,17,16,21,2.86
+E1E123912,Mahasiswa Demo 086,2023,PA Demo 11,aktif
+E1E122912,Mahasiswa Demo 087,2022,PA Demo 12,aktif,3.88,3.7,3.74,3.83,18,20,20,24,3.79
+E1E121912,Mahasiswa Demo 088,2021,PA Demo 13,lulus
+E1E120912,Mahasiswa Demo 089,2020,PA Demo 14,lulus
+E1E119912,Mahasiswa Demo 090,2019,PA Demo 15,lulus
+E1E118912,Mahasiswa Demo 091,2018,PA Demo 01,lulus
+E1E124913,Mahasiswa Demo 092,2024,PA Demo 02,aktif,3.61,3.39,3.28,3.51,16,19,15,15,3.45
+E1E123913,Mahasiswa Demo 093,2023,PA Demo 03,aktif,3.35,3.29,3.44,3.57,21,16,23,23,3.42
+E1E122913,Mahasiswa Demo 094,2022,PA Demo 04,aktif
+E1E121913,Mahasiswa Demo 095,2021,PA Demo 05,lulus
+E1E120913,Mahasiswa Demo 096,2020,PA Demo 06,lulus
+E1E119913,Mahasiswa Demo 097,2019,PA Demo 07,lulus
+E1E118913,Mahasiswa Demo 098,2018,PA Demo 08,lulus
+E1E124914,Mahasiswa Demo 099,2024,PA Demo 09,aktif,3.03,2.99,2.96,3.08,22,18,20,18,3.01
+E1E123914,Mahasiswa Demo 100,2023,PA Demo 10,aktif,2.91,2.69,2.96,2.72,23,17,24,15,2.84
+E1E122914,Mahasiswa Demo 101,2022,PA Demo 11,aktif,2.53,2.6,2.47,2.43,21,17,17,24,2.5
+E1E121914,Mahasiswa Demo 102,2021,PA Demo 12,lulus
+E1E120914,Mahasiswa Demo 103,2020,PA Demo 13,lulus
+E1E119914,Mahasiswa Demo 104,2019,PA Demo 14,lulus
+E1E118914,Mahasiswa Demo 105,2018,PA Demo 15,lulus
+E1E124915,Mahasiswa Demo 106,2024,PA Demo 01,aktif
+E1E123915,Mahasiswa Demo 107,2023,PA Demo 02,aktif,2.64,2.91,2.91,2.64,21,17,24,19,2.78
+E1E122915,Mahasiswa Demo 108,2022,PA Demo 03,aktif,2.34,2.24,2.59,2.44,20,22,17,24,2.39
+E1E121915,Mahasiswa Demo 109,2021,PA Demo 04,lulus
+E1E120915,Mahasiswa Demo 110,2020,PA Demo 05,lulus
+E1E119915,Mahasiswa Demo 111,2019,PA Demo 06,lulus
+E1E118915,Mahasiswa Demo 112,2018,PA Demo 07,lulus
+E1E124916,Mahasiswa Demo 113,2024,PA Demo 08,aktif,3.74,3.45,3.78,3.51,15,21,23,15,3.62
+E1E123916,Mahasiswa Demo 114,2023,PA Demo 09,aktif
+E1E122916,Mahasiswa Demo 115,2022,PA Demo 10,aktif,2.65,2.4,2.68,2.67,23,18,15,22,2.6
+E1E121916,Mahasiswa Demo 116,2021,PA Demo 11,lulus
+E1E120916,Mahasiswa Demo 117,2020,PA Demo 12,lulus
+E1E119916,Mahasiswa Demo 118,2019,PA Demo 13,lulus
+E1E118916,Mahasiswa Demo 119,2018,PA Demo 14,lulus
+E1E124917,Mahasiswa Demo 120,2024,PA Demo 15,aktif,3.22,3.07,3.09,3.21,17,22,17,19,3.14
+E1E123917,Mahasiswa Demo 121,2023,PA Demo 01,aktif,3.54,3.64,3.69,3.57,23,23,23,24,3.61
+E1E122917,Mahasiswa Demo 122,2022,PA Demo 02,aktif
+E1E121917,Mahasiswa Demo 123,2021,PA Demo 03,lulus
+E1E120917,Mahasiswa Demo 124,2020,PA Demo 04,lulus
+E1E119917,Mahasiswa Demo 125,2019,PA Demo 05,lulus
+E1E118917,Mahasiswa Demo 126,2018,PA Demo 06,lulus
+E1E124918,Mahasiswa Demo 127,2024,PA Demo 07,aktif,2.89,3.06,2.87,3.14,22,24,16,16,2.99
+E1E123918,Mahasiswa Demo 128,2023,PA Demo 08,aktif,2.82,2.8,2.7,2.46,19,22,18,16,2.71
+E1E122918,Mahasiswa Demo 129,2022,PA Demo 09,aktif,3.16,3.28,3.19,3.14,18,19,21,23,3.19
+E1E121918,Mahasiswa Demo 130,2021,PA Demo 10,lulus
+E1E120918,Mahasiswa Demo 131,2020,PA Demo 11,lulus
+E1E119918,Mahasiswa Demo 132,2019,PA Demo 12,lulus
+E1E118918,Mahasiswa Demo 133,2018,PA Demo 13,lulus
+E1E124919,Mahasiswa Demo 134,2024,PA Demo 14,aktif
+E1E123919,Mahasiswa Demo 135,2023,PA Demo 15,aktif,2.88,2.83,2.76,2.87,22,24,16,19,2.84
+E1E122919,Mahasiswa Demo 136,2022,PA Demo 01,aktif,3.37,3.24,3.21,3.43,15,21,16,16,3.31
+E1E121919,Mahasiswa Demo 137,2021,PA Demo 02,lulus
+E1E120919,Mahasiswa Demo 138,2020,PA Demo 03,lulus
+E1E119919,Mahasiswa Demo 139,2019,PA Demo 04,lulus
+E1E118919,Mahasiswa Demo 140,2018,PA Demo 05,lulus
+E1E124920,Mahasiswa Demo 141,2024,PA Demo 06,aktif,2.95,3.04,3.12,2.96,22,21,24,20,3.02
+E1E123920,Mahasiswa Demo 142,2023,PA Demo 07,aktif
+E1E122920,Mahasiswa Demo 143,2022,PA Demo 08,aktif,2.71,3.1,2.9,3.0,19,17,16,15,2.92
+E1E121920,Mahasiswa Demo 144,2021,PA Demo 09,lulus
+E1E120920,Mahasiswa Demo 145,2020,PA Demo 10,lulus
+E1E119920,Mahasiswa Demo 146,2019,PA Demo 11,lulus
+E1E118920,Mahasiswa Demo 147,2018,PA Demo 12,lulus
+E1E124921,Mahasiswa Demo 148,2024,PA Demo 13,aktif,3.4,3.25,3.1,3.17,17,22,17,20,3.23
+E1E123921,Mahasiswa Demo 149,2023,PA Demo 14,aktif,2.88,2.88,3.03,2.9,22,19,18,18,2.92
+E1E122921,Mahasiswa Demo 150,2022,PA Demo 15,aktif
+E1E121921,Mahasiswa Demo 151,2021,PA Demo 01,lulus
+E1E120921,Mahasiswa Demo 152,2020,PA Demo 02,lulus
+E1E119921,Mahasiswa Demo 153,2019,PA Demo 03,lulus
+E1E118921,Mahasiswa Demo 154,2018,PA Demo 04,lulus
+E1E124922,Mahasiswa Demo 155,2024,PA Demo 05,aktif,2.38,2.5,2.42,2.45,23,17,23,21,2.43
+E1E123922,Mahasiswa Demo 156,2023,PA Demo 06,aktif,2.64,2.6,2.6,2.74,24,18,17,23,2.65
+E1E122922,Mahasiswa Demo 157,2022,PA Demo 07,aktif,3.17,3.31,3.17,3.28,22,23,23,19,3.23
+E1E121922,Mahasiswa Demo 158,2021,PA Demo 08,lulus
+E1E120922,Mahasiswa Demo 159,2020,PA Demo 09,lulus
+E1E119922,Mahasiswa Demo 160,2019,PA Demo 10,lulus
+E1E118922,Mahasiswa Demo 161,2018,PA Demo 11,lulus
+E1E124923,Mahasiswa Demo 162,2024,PA Demo 12,aktif
+E1E123923,Mahasiswa Demo 163,2023,PA Demo 13,aktif,2.84,3.02,2.9,2.83,23,20,15,21,2.89
+E1E122923,Mahasiswa Demo 164,2022,PA Demo 14,aktif,3.18,2.96,3.19,3.16,21,21,20,18,3.12
+E1E121923,Mahasiswa Demo 165,2021,PA Demo 15,lulus
+E1E120923,Mahasiswa Demo 166,2020,PA Demo 01,lulus
+E1E119923,Mahasiswa Demo 167,2019,PA Demo 02,lulus
+E1E118923,Mahasiswa Demo 168,2018,PA Demo 03,lulus
+E1E124924,Mahasiswa Demo 169,2024,PA Demo 04,aktif,3.37,3.14,3.25,3.15,17,24,20,21,3.22
+E1E123924,Mahasiswa Demo 170,2023,PA Demo 05,aktif
+E1E122924,Mahasiswa Demo 171,2022,PA Demo 06,aktif,3.36,3.58,3.52,3.56,15,16,17,24,3.51
+E1E121924,Mahasiswa Demo 172,2021,PA Demo 07,lulus
+E1E120924,Mahasiswa Demo 173,2020,PA Demo 08,lulus
+E1E119924,Mahasiswa Demo 174,2019,PA Demo 09,lulus
+E1E118924,Mahasiswa Demo 175,2018,PA Demo 10,lulus
+E1E124925,Mahasiswa Demo 176,2024,PA Demo 11,aktif,2.42,2.24,2.53,2.22,15,16,24,15,2.37
+E1E123925,Mahasiswa Demo 177,2023,PA Demo 12,aktif,2.96,3.07,2.91,2.83,20,24,23,16,2.95
+E1E122925,Mahasiswa Demo 178,2022,PA Demo 13,aktif
+E1E121925,Mahasiswa Demo 179,2021,PA Demo 14,lulus
+E1E120925,Mahasiswa Demo 180,2020,PA Demo 15,lulus
+E1E119925,Mahasiswa Demo 181,2019,PA Demo 01,lulus
+E1E118925,Mahasiswa Demo 182,2018,PA Demo 02,lulus
+E1E124926,Mahasiswa Demo 183,2024,PA Demo 03,aktif,2.51,2.57,2.44,2.44,24,19,15,16,2.5
+E1E123926,Mahasiswa Demo 184,2023,PA Demo 04,aktif,3.22,3.57,3.5,3.37,21,18,16,24,3.4
+E1E122926,Mahasiswa Demo 185,2022,PA Demo 05,aktif,3.41,3.57,3.4,3.47,17,20,18,20,3.47
+E1E121926,Mahasiswa Demo 186,2021,PA Demo 06,lulus
+E1E120926,Mahasiswa Demo 187,2020,PA Demo 07,lulus
+E1E119926,Mahasiswa Demo 188,2019,PA Demo 08,lulus
+E1E118926,Mahasiswa Demo 189,2018,PA Demo 09,lulus
+E1E124927,Mahasiswa Demo 190,2024,PA Demo 10,aktif
+E1E123927,Mahasiswa Demo 191,2023,PA Demo 11,aktif,3.46,3.46,3.54,3.39,16,17,15,21,3.46
+E1E122927,Mahasiswa Demo 192,2022,PA Demo 12,aktif,2.43,2.5,2.45,2.47,17,15,22,22,2.46
+E1E121927,Mahasiswa Demo 193,2021,PA Demo 13,lulus
+E1E120927,Mahasiswa Demo 194,2020,PA Demo 14,lulus
+E1E119927,Mahasiswa Demo 195,2019,PA Demo 15,lulus
+E1E118927,Mahasiswa Demo 196,2018,PA Demo 01,lulus
+E1E124928,Mahasiswa Demo 197,2024,PA Demo 02,aktif,2.93,3.01,3.27,3.17,15,16,16,18,3.1
+E1E123928,Mahasiswa Demo 198,2023,PA Demo 03,aktif
+E1E122928,Mahasiswa Demo 199,2022,PA Demo 04,aktif,3.18,3.07,2.92,2.83,16,19,16,19,3.0
+E1E121928,Mahasiswa Demo 200,2021,PA Demo 05,lulus
+E1E120928,Mahasiswa Demo 201,2020,PA Demo 06,lulus
+E1E119928,Mahasiswa Demo 202,2019,PA Demo 07,lulus
+E1E118928,Mahasiswa Demo 203,2018,PA Demo 08,lulus
+E1E124929,Mahasiswa Demo 204,2024,PA Demo 09,aktif,3.02,3.15,3.3,3.06,15,20,16,16,3.14
+E1E123929,Mahasiswa Demo 205,2023,PA Demo 10,aktif,2.33,2.34,2.45,2.55,18,21,20,21,2.42
+E1E122929,Mahasiswa Demo 206,2022,PA Demo 11,aktif
+E1E121929,Mahasiswa Demo 207,2021,PA Demo 12,lulus
+E1E120929,Mahasiswa Demo 208,2020,PA Demo 13,lulus
+E1E119929,Mahasiswa Demo 209,2019,PA Demo 14,lulus
+E1E118929,Mahasiswa Demo 210,2018,PA Demo 15,lulus
+E1E124930,Mahasiswa Demo 211,2024,PA Demo 01,aktif,2.63,2.44,2.71,2.51,24,15,23,24,2.58
+E1E123930,Mahasiswa Demo 212,2023,PA Demo 02,aktif,3.15,3.04,3.02,3.07,24,21,15,24,3.08
+E1E122930,Mahasiswa Demo 213,2022,PA Demo 03,aktif,3.67,3.42,3.7,3.59,24,16,15,23,3.6
+E1E121930,Mahasiswa Demo 214,2021,PA Demo 04,lulus
+E1E120930,Mahasiswa Demo 215,2020,PA Demo 05,lulus
+E1E119930,Mahasiswa Demo 216,2019,PA Demo 06,lulus
+E1E118930,Mahasiswa Demo 217,2018,PA Demo 07,lulus
+E1E124931,Mahasiswa Demo 218,2024,PA Demo 08,aktif
+E1E123931,Mahasiswa Demo 219,2023,PA Demo 09,aktif,2.78,2.79,2.78,3.12,22,23,21,15,2.85
+E1E122931,Mahasiswa Demo 220,2022,PA Demo 10,aktif,3.7,3.62,3.7,3.69,24,16,21,15,3.68
+E1E121931,Mahasiswa Demo 221,2021,PA Demo 11,lulus
+E1E120931,Mahasiswa Demo 222,2020,PA Demo 12,lulus
+E1E119931,Mahasiswa Demo 223,2019,PA Demo 13,lulus
+E1E118931,Mahasiswa Demo 224,2018,PA Demo 14,lulus
+E1E124932,Mahasiswa Demo 225,2024,PA Demo 15,aktif,3.35,3.07,3.22,3.38,23,24,16,23,3.26
+E1E123932,Mahasiswa Demo 226,2023,PA Demo 01,aktif
+E1E122932,Mahasiswa Demo 227,2022,PA Demo 02,aktif,3.2,3.31,3.09,3.21,16,22,23,20,3.2
+E1E121932,Mahasiswa Demo 228,2021,PA Demo 03,lulus
+E1E120932,Mahasiswa Demo 229,2020,PA Demo 04,lulus
+E1E119932,Mahasiswa Demo 230,2019,PA Demo 05,lulus
+E1E118932,Mahasiswa Demo 231,2018,PA Demo 06,lulus
+E1E124933,Mahasiswa Demo 232,2024,PA Demo 07,aktif,3.13,3.01,3.14,3.12,15,19,17,20,3.1
+E1E123933,Mahasiswa Demo 233,2023,PA Demo 08,aktif,3.65,3.32,3.35,3.57,20,15,16,23,3.49
+E1E122933,Mahasiswa Demo 234,2022,PA Demo 09,aktif
+E1E121933,Mahasiswa Demo 235,2021,PA Demo 10,lulus
+E1E120933,Mahasiswa Demo 236,2020,PA Demo 11,lulus
+E1E119933,Mahasiswa Demo 237,2019,PA Demo 12,lulus
+E1E118933,Mahasiswa Demo 238,2018,PA Demo 13,lulus
+E1E124934,Mahasiswa Demo 239,2024,PA Demo 14,aktif,2.73,2.45,2.51,2.7,21,15,16,22,2.62
+E1E123934,Mahasiswa Demo 240,2023,PA Demo 15,aktif,2.61,2.74,2.47,2.66,21,15,20,17,2.61
+E1E122934,Mahasiswa Demo 241,2022,PA Demo 01,aktif,3.37,3.34,3.31,3.55,17,19,22,23,3.4
+E1E121934,Mahasiswa Demo 242,2021,PA Demo 02,lulus
+E1E120934,Mahasiswa Demo 243,2020,PA Demo 03,lulus
+E1E119934,Mahasiswa Demo 244,2019,PA Demo 04,lulus
+E1E118934,Mahasiswa Demo 245,2018,PA Demo 05,lulus
+E1E124935,Mahasiswa Demo 246,2024,PA Demo 06,aktif
+E1E123935,Mahasiswa Demo 247,2023,PA Demo 07,aktif,3.24,3.54,3.47,3.63,20,17,18,24,3.48
+E1E122935,Mahasiswa Demo 248,2022,PA Demo 08,aktif,3.12,3.17,3.22,3.11,21,19,21,16,3.16
+E1E121935,Mahasiswa Demo 249,2021,PA Demo 09,lulus
+E1E120935,Mahasiswa Demo 250,2020,PA Demo 10,lulus
+E1E119935,Mahasiswa Demo 251,2019,PA Demo 11,lulus
+E1E118935,Mahasiswa Demo 252,2018,PA Demo 12,lulus
+E1E124936,Mahasiswa Demo 253,2024,PA Demo 13,aktif,2.89,2.92,3.01,2.95,20,19,23,23,2.95
+E1E123936,Mahasiswa Demo 254,2023,PA Demo 14,aktif
+E1E122936,Mahasiswa Demo 255,2022,PA Demo 15,aktif,2.91,2.68,2.69,2.7,22,24,23,24,2.74
+E1E121936,Mahasiswa Demo 256,2021,PA Demo 01,lulus
+E1E120936,Mahasiswa Demo 257,2020,PA Demo 02,lulus
+E1E119936,Mahasiswa Demo 258,2019,PA Demo 03,lulus
+E1E118936,Mahasiswa Demo 259,2018,PA Demo 04,lulus
+E1E124937,Mahasiswa Demo 260,2024,PA Demo 05,aktif,2.32,2.52,2.55,2.28,21,19,20,18,2.42
+E1E123937,Mahasiswa Demo 261,2023,PA Demo 06,aktif,3.23,3.36,3.27,3.29,22,24,22,15,3.29
+E1E122937,Mahasiswa Demo 262,2022,PA Demo 07,aktif
+E1E121937,Mahasiswa Demo 263,2021,PA Demo 08,lulus
+E1E120937,Mahasiswa Demo 264,2020,PA Demo 09,lulus
+E1E119937,Mahasiswa Demo 265,2019,PA Demo 10,lulus
+E1E118937,Mahasiswa Demo 266,2018,PA Demo 11,lulus
+E1E124938,Mahasiswa Demo 267,2024,PA Demo 12,aktif,2.83,3.1,2.93,2.86,21,16,22,22,2.92
+E1E123938,Mahasiswa Demo 268,2023,PA Demo 13,aktif,3.38,3.14,3.22,3.22,16,24,19,22,3.23
+E1E122938,Mahasiswa Demo 269,2022,PA Demo 14,aktif,3.21,3.41,3.34,3.16,21,16,21,19,3.27
+E1E121938,Mahasiswa Demo 270,2021,PA Demo 15,lulus
+E1E120938,Mahasiswa Demo 271,2020,PA Demo 01,lulus
+E1E119938,Mahasiswa Demo 272,2019,PA Demo 02,lulus
+E1E118938,Mahasiswa Demo 273,2018,PA Demo 03,lulus
+E1E124939,Mahasiswa Demo 274,2024,PA Demo 04,aktif
+E1E123939,Mahasiswa Demo 275,2023,PA Demo 05,aktif,2.19,2.29,2.41,2.29,20,24,20,17,2.29
+E1E122939,Mahasiswa Demo 276,2022,PA Demo 06,aktif,3.56,3.54,3.61,3.67,15,23,17,16,3.59
+E1E121939,Mahasiswa Demo 277,2021,PA Demo 07,lulus
+E1E120939,Mahasiswa Demo 278,2020,PA Demo 08,lulus
+E1E119939,Mahasiswa Demo 279,2019,PA Demo 09,lulus
+E1E118939,Mahasiswa Demo 280,2018,PA Demo 10,lulus
+E1E124940,Mahasiswa Demo 281,2024,PA Demo 11,aktif,2.95,2.88,2.92,2.84,15,16,16,24,2.89
+E1E123940,Mahasiswa Demo 282,2023,PA Demo 12,aktif
+E1E122940,Mahasiswa Demo 283,2022,PA Demo 13,aktif,2.8,2.48,2.51,2.62,18,18,18,16,2.6
+E1E121940,Mahasiswa Demo 284,2021,PA Demo 14,lulus
+E1E120940,Mahasiswa Demo 285,2020,PA Demo 15,lulus
+E1E119940,Mahasiswa Demo 286,2019,PA Demo 01,lulus
+E1E118940,Mahasiswa Demo 287,2018,PA Demo 02,lulus
+E1E124941,Mahasiswa Demo 288,2024,PA Demo 03,aktif,2.83,2.78,2.95,2.88,24,19,15,19,2.85
+E1E123941,Mahasiswa Demo 289,2023,PA Demo 04,aktif,2.74,2.81,2.9,3.06,17,17,17,17,2.88
+E1E122941,Mahasiswa Demo 290,2022,PA Demo 05,aktif
+E1E121941,Mahasiswa Demo 291,2021,PA Demo 06,lulus
+E1E120941,Mahasiswa Demo 292,2020,PA Demo 07,lulus
+E1E119941,Mahasiswa Demo 293,2019,PA Demo 08,lulus
+E1E118941,Mahasiswa Demo 294,2018,PA Demo 09,lulus
+E1E124942,Mahasiswa Demo 295,2024,PA Demo 10,aktif,2.44,2.43,2.3,2.52,18,22,22,15,2.41
+E1E123942,Mahasiswa Demo 296,2023,PA Demo 11,aktif,3.13,3.21,3.32,3.11,15,22,24,24,3.2
+E1E122942,Mahasiswa Demo 297,2022,PA Demo 12,aktif,2.68,2.87,3.0,2.95,17,18,18,24,2.88
+E1E121942,Mahasiswa Demo 298,2021,PA Demo 13,lulus
+E1E120942,Mahasiswa Demo 299,2020,PA Demo 14,lulus
+E1E119942,Mahasiswa Demo 300,2019,PA Demo 15,lulus
+E1E118942,Mahasiswa Demo 301,2018,PA Demo 01,lulus
+E1E124943,Mahasiswa Demo 302,2024,PA Demo 02,aktif
+E1E123943,Mahasiswa Demo 303,2023,PA Demo 03,aktif,2.75,2.96,2.75,3.06,19,19,16,20,2.89
+E1E122943,Mahasiswa Demo 304,2022,PA Demo 04,aktif,2.93,2.8,2.97,2.87,20,24,19,22,2.89
+E1E121943,Mahasiswa Demo 305,2021,PA Demo 05,lulus
+E1E120943,Mahasiswa Demo 306,2020,PA Demo 06,lulus
+E1E119943,Mahasiswa Demo 307,2019,PA Demo 07,lulus
+E1E118943,Mahasiswa Demo 308,2018,PA Demo 08,lulus
+E1E124944,Mahasiswa Demo 309,2024,PA Demo 09,aktif,3.12,2.87,2.83,3.09,24,24,17,17,2.98
+E1E123944,Mahasiswa Demo 310,2023,PA Demo 10,aktif
+E1E122944,Mahasiswa Demo 311,2022,PA Demo 11,aktif,2.98,2.84,2.99,2.98,20,19,18,21,2.95
+E1E121944,Mahasiswa Demo 312,2021,PA Demo 12,lulus
+E1E120944,Mahasiswa Demo 313,2020,PA Demo 13,lulus
+E1E119944,Mahasiswa Demo 314,2019,PA Demo 14,lulus
+E1E118944,Mahasiswa Demo 315,2018,PA Demo 15,lulus
+E1E124945,Mahasiswa Demo 316,2024,PA Demo 01,aktif,3.75,3.43,3.6,3.74,19,17,15,24,3.64
+E1E123945,Mahasiswa Demo 317,2023,PA Demo 02,aktif,2.38,2.4,2.42,2.43,24,20,19,16,2.4
+E1E122945,Mahasiswa Demo 318,2022,PA Demo 03,aktif
+E1E121945,Mahasiswa Demo 319,2021,PA Demo 04,lulus
+E1E120945,Mahasiswa Demo 320,2020,PA Demo 05,lulus
+E1E119945,Mahasiswa Demo 321,2019,PA Demo 06,lulus
+E1E118945,Mahasiswa Demo 322,2018,PA Demo 07,lulus
+E1E124946,Mahasiswa Demo 323,2024,PA Demo 08,aktif,2.63,2.47,2.56,2.56,22,15,17,19,2.56
+E1E123946,Mahasiswa Demo 324,2023,PA Demo 09,aktif,3.15,3.3,3.13,3.22,15,22,15,21,3.21
+E1E122946,Mahasiswa Demo 325,2022,PA Demo 10,aktif,3.24,3.07,3.15,2.91,22,23,21,23,3.09
+E1E121946,Mahasiswa Demo 326,2021,PA Demo 11,lulus
+E1E120946,Mahasiswa Demo 327,2020,PA Demo 12,lulus
+E1E119946,Mahasiswa Demo 328,2019,PA Demo 13,lulus
+E1E118946,Mahasiswa Demo 329,2018,PA Demo 14,lulus
+E1E124947,Mahasiswa Demo 330,2024,PA Demo 15,aktif
+E1E123947,Mahasiswa Demo 331,2023,PA Demo 01,aktif,2.56,2.22,2.33,2.21,21,16,22,19,2.34
+E1E122947,Mahasiswa Demo 332,2022,PA Demo 02,aktif,3.82,3.83,3.64,3.69,15,21,22,16,3.74
+E1E121947,Mahasiswa Demo 333,2021,PA Demo 03,lulus
+E1E120947,Mahasiswa Demo 334,2020,PA Demo 04,lulus
+E1E119947,Mahasiswa Demo 335,2019,PA Demo 05,lulus
+E1E118947,Mahasiswa Demo 336,2018,PA Demo 06,lulus
+E1E124948,Mahasiswa Demo 337,2024,PA Demo 07,aktif,3.19,3.13,3.04,2.85,20,19,24,23,3.04
+E1E123948,Mahasiswa Demo 338,2023,PA Demo 08,aktif
+E1E122948,Mahasiswa Demo 339,2022,PA Demo 09,aktif,2.99,3.06,3.05,3.05,16,15,16,23,3.04
+E1E121948,Mahasiswa Demo 340,2021,PA Demo 10,lulus
+E1E120948,Mahasiswa Demo 341,2020,PA Demo 11,lulus
+E1E119948,Mahasiswa Demo 342,2019,PA Demo 12,lulus
+E1E118948,Mahasiswa Demo 343,2018,PA Demo 13,lulus
+E1E124949,Mahasiswa Demo 344,2024,PA Demo 14,aktif,3.64,3.86,3.68,3.82,21,17,24,18,3.74
+E1E123949,Mahasiswa Demo 345,2023,PA Demo 15,aktif,3.26,3.53,3.38,3.31,16,22,24,24,3.38
+E1E122949,Mahasiswa Demo 346,2022,PA Demo 01,aktif
+E1E121949,Mahasiswa Demo 347,2021,PA Demo 02,lulus
+E1E120949,Mahasiswa Demo 348,2020,PA Demo 03,lulus
+E1E119949,Mahasiswa Demo 349,2019,PA Demo 04,lulus
+E1E118949,Mahasiswa Demo 350,2018,PA Demo 05,lulus
+E1E124950,Mahasiswa Demo 351,2024,PA Demo 06,aktif,2.71,2.52,2.38,2.5,19,23,20,18,2.53
+E1E123950,Mahasiswa Demo 352,2023,PA Demo 07,aktif,3.42,3.12,3.18,3.41,24,23,17,21,3.29
+E1E122950,Mahasiswa Demo 353,2022,PA Demo 08,aktif,2.75,3.0,2.75,3.06,15,22,19,20,2.9
+E1E121950,Mahasiswa Demo 354,2021,PA Demo 09,lulus
+E1E120950,Mahasiswa Demo 355,2020,PA Demo 10,lulus
+E1E119950,Mahasiswa Demo 356,2019,PA Demo 11,lulus
+E1E118950,Mahasiswa Demo 357,2018,PA Demo 12,lulus
+E1E124951,Mahasiswa Demo 358,2024,PA Demo 13,aktif
+E1E123951,Mahasiswa Demo 359,2023,PA Demo 14,aktif,2.62,2.47,2.55,2.42,22,20,23,17,2.52
+E1E122951,Mahasiswa Demo 360,2022,PA Demo 15,aktif,3.73,3.49,3.5,3.37,19,15,21,22,3.52
+E1E121951,Mahasiswa Demo 361,2021,PA Demo 01,lulus
+E1E120951,Mahasiswa Demo 362,2020,PA Demo 02,lulus
+E1E119951,Mahasiswa Demo 363,2019,PA Demo 03,lulus
+E1E118951,Mahasiswa Demo 364,2018,PA Demo 04,lulus
+E1E124952,Mahasiswa Demo 365,2024,PA Demo 05,aktif,3.29,3.4,3.15,3.32,17,22,19,21,3.29
+E1E123952,Mahasiswa Demo 366,2023,PA Demo 06,aktif
+E1E122952,Mahasiswa Demo 367,2022,PA Demo 07,aktif,3.61,3.81,3.99,3.69,23,22,15,18,3.76
+E1E121952,Mahasiswa Demo 368,2021,PA Demo 08,lulus
+E1E120952,Mahasiswa Demo 369,2020,PA Demo 09,lulus
+E1E119952,Mahasiswa Demo 370,2019,PA Demo 10,lulus
+E1E118952,Mahasiswa Demo 371,2018,PA Demo 11,lulus
+E1E124953,Mahasiswa Demo 372,2024,PA Demo 12,aktif,3.05,3.12,3.0,3.28,24,19,16,23,3.12
+E1E123953,Mahasiswa Demo 373,2023,PA Demo 13,aktif,2.83,2.74,2.87,2.91,17,21,23,20,2.84
+E1E122953,Mahasiswa Demo 374,2022,PA Demo 14,aktif
+E1E121953,Mahasiswa Demo 375,2021,PA Demo 15,lulus
+E1E120953,Mahasiswa Demo 376,2020,PA Demo 01,lulus
+E1E119953,Mahasiswa Demo 377,2019,PA Demo 02,lulus
+E1E118953,Mahasiswa Demo 378,2018,PA Demo 03,lulus
+E1E124954,Mahasiswa Demo 379,2024,PA Demo 04,aktif,3.36,3.58,3.41,3.34,22,17,22,24,3.41
+E1E123954,Mahasiswa Demo 380,2023,PA Demo 05,aktif,2.62,2.78,2.66,2.6,19,22,15,24,2.67
+E1E122954,Mahasiswa Demo 381,2022,PA Demo 06,aktif,3.41,3.18,3.23,3.02,18,21,23,21,3.2
+E1E121954,Mahasiswa Demo 382,2021,PA Demo 07,lulus
+E1E120954,Mahasiswa Demo 383,2020,PA Demo 08,lulus
+E1E119954,Mahasiswa Demo 384,2019,PA Demo 09,lulus
+E1E118954,Mahasiswa Demo 385,2018,PA Demo 10,lulus
+E1E124955,Mahasiswa Demo 386,2024,PA Demo 11,aktif
+E1E123955,Mahasiswa Demo 387,2023,PA Demo 12,aktif,3.32,3.41,3.45,3.15,15,23,22,24,3.33
+E1E122955,Mahasiswa Demo 388,2022,PA Demo 13,aktif,3.34,3.36,3.54,3.4,16,16,24,21,3.42
+E1E121955,Mahasiswa Demo 389,2021,PA Demo 14,lulus
+E1E120955,Mahasiswa Demo 390,2020,PA Demo 15,lulus
+E1E119955,Mahasiswa Demo 391,2019,PA Demo 01,lulus
+E1E118955,Mahasiswa Demo 392,2018,PA Demo 02,lulus
+E1E124956,Mahasiswa Demo 393,2024,PA Demo 03,aktif,2.51,2.57,2.6,2.56,19,19,20,19,2.56
+E1E123956,Mahasiswa Demo 394,2023,PA Demo 04,aktif
+E1E122956,Mahasiswa Demo 395,2022,PA Demo 05,aktif,3.76,3.96,3.87,3.91,18,16,20,23,3.87
+E1E121956,Mahasiswa Demo 396,2021,PA Demo 06,lulus
+E1E120956,Mahasiswa Demo 397,2020,PA Demo 07,lulus
+E1E119956,Mahasiswa Demo 398,2019,PA Demo 08,lulus
+E1E118956,Mahasiswa Demo 399,2018,PA Demo 09,lulus
+E1E124957,Mahasiswa Demo 400,2024,PA Demo 10,aktif,2.98,2.86,2.68,3.04,20,16,19,21,2.9
+E1E123957,Mahasiswa Demo 401,2023,PA Demo 11,aktif,2.99,3.12,3.31,3.07,15,18,20,18,3.13
+E1E122957,Mahasiswa Demo 402,2022,PA Demo 12,aktif
+E1E121957,Mahasiswa Demo 403,2021,PA Demo 13,lulus
+E1E120957,Mahasiswa Demo 404,2020,PA Demo 14,lulus
+E1E119957,Mahasiswa Demo 405,2019,PA Demo 15,lulus
+E1E118957,Mahasiswa Demo 406,2018,PA Demo 01,lulus
+E1E124958,Mahasiswa Demo 407,2024,PA Demo 02,aktif,2.99,2.79,2.73,2.94,15,23,17,23,2.86
+E1E123958,Mahasiswa Demo 408,2023,PA Demo 03,aktif,3.47,3.43,3.38,3.5,24,23,18,24,3.45
+E1E122958,Mahasiswa Demo 409,2022,PA Demo 04,aktif,3.71,3.59,3.55,3.88,24,24,16,20,3.69
+E1E121958,Mahasiswa Demo 410,2021,PA Demo 05,lulus
+E1E120958,Mahasiswa Demo 411,2020,PA Demo 06,lulus
+E1E119958,Mahasiswa Demo 412,2019,PA Demo 07,lulus
+E1E118958,Mahasiswa Demo 413,2018,PA Demo 08,lulus
+E1E124959,Mahasiswa Demo 414,2024,PA Demo 09,aktif
+E1E123959,Mahasiswa Demo 415,2023,PA Demo 10,aktif,2.41,2.5,2.57,2.59,20,15,19,23,2.52
+E1E122959,Mahasiswa Demo 416,2022,PA Demo 11,aktif,3.74,3.83,3.87,3.65,16,21,23,21,3.78
+E1E121959,Mahasiswa Demo 417,2021,PA Demo 12,lulus
+E1E120959,Mahasiswa Demo 418,2020,PA Demo 13,lulus
+E1E119959,Mahasiswa Demo 419,2019,PA Demo 14,lulus
+E1E118959,Mahasiswa Demo 420,2018,PA Demo 15,lulus
+E1E124960,Mahasiswa Demo 421,2024,PA Demo 01,aktif,2.48,2.63,2.39,2.4,15,20,20,24,2.47
+E1E123960,Mahasiswa Demo 422,2023,PA Demo 02,aktif
+E1E122960,Mahasiswa Demo 423,2022,PA Demo 03,aktif,3.1,2.98,2.95,3.04,16,15,23,17,3.01
+E1E121960,Mahasiswa Demo 424,2021,PA Demo 04,lulus
+E1E120960,Mahasiswa Demo 425,2020,PA Demo 05,lulus
+E1E119960,Mahasiswa Demo 426,2019,PA Demo 06,lulus
+E1E118960,Mahasiswa Demo 427,2018,PA Demo 07,lulus
+E1E124961,Mahasiswa Demo 428,2024,PA Demo 08,aktif,2.48,2.21,2.41,2.38,15,24,21,24,2.36
+E1E123961,Mahasiswa Demo 429,2023,PA Demo 09,aktif,2.44,2.29,2.13,2.19,20,23,20,23,2.26
+E1E122961,Mahasiswa Demo 430,2022,PA Demo 10,aktif
+E1E121961,Mahasiswa Demo 431,2021,PA Demo 11,lulus
+E1E120961,Mahasiswa Demo 432,2020,PA Demo 12,lulus
+E1E119961,Mahasiswa Demo 433,2019,PA Demo 13,lulus
+E1E118961,Mahasiswa Demo 434,2018,PA Demo 14,lulus
+E1E124962,Mahasiswa Demo 435,2024,PA Demo 15,aktif,3.56,3.37,3.6,3.73,24,17,19,18,3.57
+E1E123962,Mahasiswa Demo 436,2023,PA Demo 01,aktif,2.84,2.77,2.94,2.94,17,22,19,24,2.87
+E1E122962,Mahasiswa Demo 437,2022,PA Demo 02,aktif,3.59,3.46,3.32,3.5,23,15,18,24,3.48
+E1E121962,Mahasiswa Demo 438,2021,PA Demo 03,lulus
+E1E120962,Mahasiswa Demo 439,2020,PA Demo 04,lulus
+E1E119962,Mahasiswa Demo 440,2019,PA Demo 05,lulus
+E1E118962,Mahasiswa Demo 441,2018,PA Demo 06,lulus
+E1E124963,Mahasiswa Demo 442,2024,PA Demo 07,aktif
+E1E123963,Mahasiswa Demo 443,2023,PA Demo 08,aktif,3.78,3.64,3.82,3.66,16,18,16,15,3.72
+E1E122963,Mahasiswa Demo 444,2022,PA Demo 09,aktif,2.36,2.53,2.47,2.42,18,20,15,16,2.45
+E1E121963,Mahasiswa Demo 445,2021,PA Demo 10,lulus
+E1E120963,Mahasiswa Demo 446,2020,PA Demo 11,lulus
+E1E119963,Mahasiswa Demo 447,2019,PA Demo 12,lulus
+E1E118963,Mahasiswa Demo 448,2018,PA Demo 13,lulus
+E1E124964,Mahasiswa Demo 449,2024,PA Demo 14,aktif,2.75,2.64,2.84,2.75,21,21,15,23,2.74
+E1E123964,Mahasiswa Demo 450,2023,PA Demo 15,aktif
+E1E122964,Mahasiswa Demo 451,2022,PA Demo 01,aktif,2.52,2.74,2.72,2.46,21,21,20,18,2.61
+E1E121964,Mahasiswa Demo 452,2021,PA Demo 02,lulus
+E1E120964,Mahasiswa Demo 453,2020,PA Demo 03,lulus
+E1E119964,Mahasiswa Demo 454,2019,PA Demo 04,lulus
+E1E118964,Mahasiswa Demo 455,2018,PA Demo 05,lulus
+E1E124965,Mahasiswa Demo 456,2024,PA Demo 06,aktif,3.07,3.02,3.24,3.21,18,21,22,18,3.14
+E1E123965,Mahasiswa Demo 457,2023,PA Demo 07,aktif,3.57,3.49,3.38,3.19,22,19,18,18,3.42
+E1E122965,Mahasiswa Demo 458,2022,PA Demo 08,aktif
+E1E121965,Mahasiswa Demo 459,2021,PA Demo 09,lulus
+E1E120965,Mahasiswa Demo 460,2020,PA Demo 10,lulus
+E1E119965,Mahasiswa Demo 461,2019,PA Demo 11,lulus
+E1E118965,Mahasiswa Demo 462,2018,PA Demo 12,lulus
+E1E124966,Mahasiswa Demo 463,2024,PA Demo 13,aktif,2.84,2.82,2.61,2.79,20,23,24,18,2.76
+E1E123966,Mahasiswa Demo 464,2023,PA Demo 14,aktif,3.39,3.51,3.61,3.47,15,22,19,19,3.5
+E1E122966,Mahasiswa Demo 465,2022,PA Demo 15,aktif,2.51,2.62,2.71,2.56,18,24,18,19,2.6
+E1E121966,Mahasiswa Demo 466,2021,PA Demo 01,lulus
+E1E120966,Mahasiswa Demo 467,2020,PA Demo 02,lulus
+E1E119966,Mahasiswa Demo 468,2019,PA Demo 03,lulus
+E1E118966,Mahasiswa Demo 469,2018,PA Demo 04,lulus
+E1E124967,Mahasiswa Demo 470,2024,PA Demo 05,aktif
+E1E123967,Mahasiswa Demo 471,2023,PA Demo 06,aktif,2.29,2.23,2.54,2.54,17,24,24,23,2.41
+E1E122967,Mahasiswa Demo 472,2022,PA Demo 07,aktif,3.01,3.2,3.01,3.07,16,22,16,22,3.08
+E1E121967,Mahasiswa Demo 473,2021,PA Demo 08,lulus
+E1E120967,Mahasiswa Demo 474,2020,PA Demo 09,lulus
+E1E119967,Mahasiswa Demo 475,2019,PA Demo 10,lulus
+E1E118967,Mahasiswa Demo 476,2018,PA Demo 11,lulus
+E1E124968,Mahasiswa Demo 477,2024,PA Demo 12,aktif,2.55,2.42,2.53,2.35,23,21,19,17,2.47
+E1E123968,Mahasiswa Demo 478,2023,PA Demo 13,aktif
+E1E122968,Mahasiswa Demo 479,2022,PA Demo 14,aktif,2.6,2.56,2.53,2.72,15,17,17,23,2.61
+E1E121968,Mahasiswa Demo 480,2021,PA Demo 15,lulus
+E1E120968,Mahasiswa Demo 481,2020,PA Demo 01,lulus
+E1E119968,Mahasiswa Demo 482,2019,PA Demo 02,lulus
+E1E118968,Mahasiswa Demo 483,2018,PA Demo 03,lulus
+E1E124969,Mahasiswa Demo 484,2024,PA Demo 04,aktif,2.81,2.78,2.79,2.66,20,23,19,18,2.76
+E1E123969,Mahasiswa Demo 485,2023,PA Demo 05,aktif,2.95,2.86,3.19,2.97,17,15,18,20,3.0
+E1E122969,Mahasiswa Demo 486,2022,PA Demo 06,aktif
+E1E121969,Mahasiswa Demo 487,2021,PA Demo 07,lulus
+E1E120969,Mahasiswa Demo 488,2020,PA Demo 08,lulus
+E1E119969,Mahasiswa Demo 489,2019,PA Demo 09,lulus
+E1E118969,Mahasiswa Demo 490,2018,PA Demo 10,lulus
+E1E124970,Mahasiswa Demo 491,2024,PA Demo 11,aktif,3.46,3.67,3.71,3.56,21,18,22,22,3.6
+E1E123970,Mahasiswa Demo 492,2023,PA Demo 12,aktif,3.89,3.71,3.8,3.83,22,16,20,19,3.81
+E1E122970,Mahasiswa Demo 493,2022,PA Demo 13,aktif,2.76,2.8,2.65,2.69,17,24,17,20,2.73
+E1E121970,Mahasiswa Demo 494,2021,PA Demo 14,lulus
+E1E120970,Mahasiswa Demo 495,2020,PA Demo 15,lulus
+E1E119970,Mahasiswa Demo 496,2019,PA Demo 01,lulus
+E1E118970,Mahasiswa Demo 497,2018,PA Demo 02,lulus
+E1E124971,Mahasiswa Demo 498,2024,PA Demo 03,aktif
+E1E123971,Mahasiswa Demo 499,2023,PA Demo 04,aktif,2.58,2.53,2.49,2.5,24,20,17,18,2.53
+E1E122971,Mahasiswa Demo 500,2022,PA Demo 05,aktif,3.3,3.32,3.32,3.13,17,23,22,17,3.27
+E1E121971,Mahasiswa Demo 501,2021,PA Demo 06,lulus
+E1E120971,Mahasiswa Demo 502,2020,PA Demo 07,lulus
+E1E119971,Mahasiswa Demo 503,2019,PA Demo 08,lulus
+E1E118971,Mahasiswa Demo 504,2018,PA Demo 09,lulus
+E1E124972,Mahasiswa Demo 505,2024,PA Demo 10,aktif,2.52,2.66,2.59,2.65,19,22,15,23,2.61
+E1E123972,Mahasiswa Demo 506,2023,PA Demo 11,aktif
+E1E122972,Mahasiswa Demo 507,2022,PA Demo 12,aktif,3.01,2.9,3.11,3.13,23,19,23,15,3.04
+E1E121972,Mahasiswa Demo 508,2021,PA Demo 13,lulus
+E1E120972,Mahasiswa Demo 509,2020,PA Demo 14,lulus
+E1E119972,Mahasiswa Demo 510,2019,PA Demo 15,lulus
+E1E118972,Mahasiswa Demo 511,2018,PA Demo 01,lulus
+E1E124973,Mahasiswa Demo 512,2024,PA Demo 02,aktif,2.41,2.38,2.51,2.41,20,20,23,24,2.43
+E1E123973,Mahasiswa Demo 513,2023,PA Demo 03,aktif,3.42,3.58,3.73,3.37,21,21,20,24,3.52
+E1E122973,Mahasiswa Demo 514,2022,PA Demo 04,aktif
+E1E121973,Mahasiswa Demo 515,2021,PA Demo 05,lulus
+E1E120973,Mahasiswa Demo 516,2020,PA Demo 06,lulus
+E1E119973,Mahasiswa Demo 517,2019,PA Demo 07,lulus
+E1E118973,Mahasiswa Demo 518,2018,PA Demo 08,lulus
+E1E124974,Mahasiswa Demo 519,2024,PA Demo 09,aktif,3.2,3.25,3.21,3.14,21,23,17,15,3.21
+E1E123974,Mahasiswa Demo 520,2023,PA Demo 10,aktif,2.62,2.78,2.76,2.83,20,22,16,18,2.75
+E1E122974,Mahasiswa Demo 521,2022,PA Demo 11,aktif,2.57,2.76,2.55,2.47,15,22,22,15,2.6
+E1E121974,Mahasiswa Demo 522,2021,PA Demo 12,lulus
+E1E120974,Mahasiswa Demo 523,2020,PA Demo 13,lulus
+E1E119974,Mahasiswa Demo 524,2019,PA Demo 14,lulus
+E1E118974,Mahasiswa Demo 525,2018,PA Demo 15,lulus
+E1E124975,Mahasiswa Demo 526,2024,PA Demo 01,aktif
+E1E123975,Mahasiswa Demo 527,2023,PA Demo 02,aktif,2.75,2.62,2.94,2.94,22,24,21,17,2.8
+E1E122975,Mahasiswa Demo 528,2022,PA Demo 03,aktif,2.8,2.83,2.81,2.85,19,15,24,23,2.82
+E1E121975,Mahasiswa Demo 529,2021,PA Demo 04,lulus
+E1E120975,Mahasiswa Demo 530,2020,PA Demo 05,lulus
+E1E119975,Mahasiswa Demo 531,2019,PA Demo 06,lulus
+E1E118975,Mahasiswa Demo 532,2018,PA Demo 07,lulus
+E1E124976,Mahasiswa Demo 533,2024,PA Demo 08,aktif,3.39,3.38,3.3,3.22,16,19,15,23,3.32
+E1E123976,Mahasiswa Demo 534,2023,PA Demo 09,aktif
+E1E122976,Mahasiswa Demo 535,2022,PA Demo 10,aktif,3.34,3.31,3.4,3.28,19,20,16,20,3.33
+E1E121976,Mahasiswa Demo 536,2021,PA Demo 11,lulus
+E1E125600,Mahasiswa Demo 537,2025,,aktif
+E1E126600,Mahasiswa Demo 538,2026,,aktif
+E1E125601,Mahasiswa Demo 539,2025,,aktif
+E1E126601,Mahasiswa Demo 540,2026,,aktif
+E1E125602,Mahasiswa Demo 541,2025,,aktif
+E1E126602,Mahasiswa Demo 542,2026,,aktif
+E1E125603,Mahasiswa Demo 543,2025,,aktif
+E1E126603,Mahasiswa Demo 544,2026,,aktif
+E1E125604,Mahasiswa Demo 545,2025,,aktif
+E1E126604,Mahasiswa Demo 546,2026,,aktif
+E1E125605,Mahasiswa Demo 547,2025,,aktif
+E1E126605,Mahasiswa Demo 548,2026,,aktif
+E1E125606,Mahasiswa Demo 549,2025,,aktif
+E1E126606,Mahasiswa Demo 550,2026,,aktif
+E1E125607,Mahasiswa Demo 551,2025,,aktif
+E1E126607,Mahasiswa Demo 552,2026,,aktif
+E1E125608,Mahasiswa Demo 553,2025,,aktif
+E1E126608,Mahasiswa Demo 554,2026,,aktif
+E1E125609,Mahasiswa Demo 555,2025,,aktif
+E1E126609,Mahasiswa Demo 556,2026,,aktif
+E1E125610,Mahasiswa Demo 557,2025,,aktif
+E1E126610,Mahasiswa Demo 558,2026,,aktif
+E1E125611,Mahasiswa Demo 559,2025,,aktif
+E1E126611,Mahasiswa Demo 560,2026,,aktif
+E1E125612,Mahasiswa Demo 561,2025,,aktif
+E1E126612,Mahasiswa Demo 562,2026,,aktif
+E1E125613,Mahasiswa Demo 563,2025,,aktif
+E1E126613,Mahasiswa Demo 564,2026,,aktif
+E1E125614,Mahasiswa Demo 565,2025,,aktif
+E1E126614,Mahasiswa Demo 566,2026,,aktif
+E1E125615,Mahasiswa Demo 567,2025,,aktif
+E1E126615,Mahasiswa Demo 568,2026,,aktif
+E1E125616,Mahasiswa Demo 569,2025,,aktif
+E1E126616,Mahasiswa Demo 570,2026,,aktif
+E1E125617,Mahasiswa Demo 571,2025,,aktif
+E1E126617,Mahasiswa Demo 572,2026,,aktif
+E1E125618,Mahasiswa Demo 573,2025,,aktif
+E1E126618,Mahasiswa Demo 574,2026,,aktif
+E1E125619,Mahasiswa Demo 575,2025,,aktif
+E1E126619,Mahasiswa Demo 576,2026,,aktif
+E1E125620,Mahasiswa Demo 577,2025,,aktif
+E1E126620,Mahasiswa Demo 578,2026,,aktif
+E1E125621,Mahasiswa Demo 579,2025,,aktif
+E1E126621,Mahasiswa Demo 580,2026,,aktif
+E1E125622,Mahasiswa Demo 581,2025,,aktif
+E1E126622,Mahasiswa Demo 582,2026,,aktif
+E1E125623,Mahasiswa Demo 583,2025,,aktif
+E1E126623,Mahasiswa Demo 584,2026,,aktif
+E1E125624,Mahasiswa Demo 585,2025,,aktif
+E1E126624,Mahasiswa Demo 586,2026,,aktif
+E1E125625,Mahasiswa Demo 587,2025,,aktif
+E1E126625,Mahasiswa Demo 588,2026,,aktif
+E1E125626,Mahasiswa Demo 589,2025,,aktif
+E1E126626,Mahasiswa Demo 590,2026,,aktif
+E1E125627,Mahasiswa Demo 591,2025,,aktif
+E1E126627,Mahasiswa Demo 592,2026,,aktif
+E1E125628,Mahasiswa Demo 593,2025,,aktif
+E1E126628,Mahasiswa Demo 594,2026,,aktif
+E1E125629,Mahasiswa Demo 595,2025,,aktif
+E1E126629,Mahasiswa Demo 596,2026,,aktif
+E1E125630,Mahasiswa Demo 597,2025,,aktif
+E1E126630,Mahasiswa Demo 598,2026,,aktif
+E1E125631,Mahasiswa Demo 599,2025,,aktif
+E1E126631,Mahasiswa Demo 600,2026,,aktif
+E1E125632,Mahasiswa Demo 601,2025,,aktif
+E1E126632,Mahasiswa Demo 602,2026,,aktif
+E1E125633,Mahasiswa Demo 603,2025,,aktif
+E1E126633,Mahasiswa Demo 604,2026,,aktif
+E1E125634,Mahasiswa Demo 605,2025,,aktif
+E1E126634,Mahasiswa Demo 606,2026,,aktif
+E1E125635,Mahasiswa Demo 607,2025,,aktif
+E1E126635,Mahasiswa Demo 608,2026,,aktif
+E1E125636,Mahasiswa Demo 609,2025,,aktif
+E1E126636,Mahasiswa Demo 610,2026,,aktif
+E1E125637,Mahasiswa Demo 611,2025,,aktif
+E1E126637,Mahasiswa Demo 612,2026,,aktif
+E1E125638,Mahasiswa Demo 613,2025,,aktif
+E1E126638,Mahasiswa Demo 614,2026,,aktif
+E1E125639,Mahasiswa Demo 615,2025,,aktif
+E1E126639,Mahasiswa Demo 616,2026,,aktif
+E1E125640,Mahasiswa Demo 617,2025,,aktif
+E1E126640,Mahasiswa Demo 618,2026,,aktif
+E1E125641,Mahasiswa Demo 619,2025,,aktif
+E1E126641,Mahasiswa Demo 620,2026,,aktif
+E1E125642,Mahasiswa Demo 621,2025,,aktif
+E1E126642,Mahasiswa Demo 622,2026,,aktif
+E1E125643,Mahasiswa Demo 623,2025,,aktif
+E1E126643,Mahasiswa Demo 624,2026,,aktif
+E1E125644,Mahasiswa Demo 625,2025,,aktif
+E1E126644,Mahasiswa Demo 626,2026,,aktif
+E1E125645,Mahasiswa Demo 627,2025,,aktif
+E1E126645,Mahasiswa Demo 628,2026,,aktif
+E1E125646,Mahasiswa Demo 629,2025,,aktif
+E1E126646,Mahasiswa Demo 630,2026,,aktif
+E1E125647,Mahasiswa Demo 631,2025,,aktif
+E1E126647,Mahasiswa Demo 632,2026,,aktif
+E1E125648,Mahasiswa Demo 633,2025,,aktif
+E1E126648,Mahasiswa Demo 634,2026,,aktif
+E1E125649,Mahasiswa Demo 635,2025,,aktif
+E1E126649,Mahasiswa Demo 636,2026,,aktif
+E1E125650,Mahasiswa Demo 637,2025,,aktif
+E1E126650,Mahasiswa Demo 638,2026,,aktif
+E1E125651,Mahasiswa Demo 639,2025,,aktif
+E1E126651,Mahasiswa Demo 640,2026,,aktif
+E1E125652,Mahasiswa Demo 641,2025,,aktif
+E1E126652,Mahasiswa Demo 642,2026,,aktif
+E1E125653,Mahasiswa Demo 643,2025,,aktif
+E1E126653,Mahasiswa Demo 644,2026,,aktif
+E1E125654,Mahasiswa Demo 645,2025,,aktif
+E1E126654,Mahasiswa Demo 646,2026,,aktif
+E1E125655,Mahasiswa Demo 647,2025,,aktif
+E1E126655,Mahasiswa Demo 648,2026,,aktif
+E1E125656,Mahasiswa Demo 649,2025,,aktif
+E1E126656,Mahasiswa Demo 650,2026,,aktif
+E1E125657,Mahasiswa Demo 651,2025,,aktif
+E1E126657,Mahasiswa Demo 652,2026,,aktif
+E1E125658,Mahasiswa Demo 653,2025,,aktif
+E1E126658,Mahasiswa Demo 654,2026,,aktif
+E1E125659,Mahasiswa Demo 655,2025,,aktif
+E1E126659,Mahasiswa Demo 656,2026,,aktif
+E1E125660,Mahasiswa Demo 657,2025,,aktif
+E1E126660,Mahasiswa Demo 658,2026,,aktif
+E1E125661,Mahasiswa Demo 659,2025,,aktif
+E1E126661,Mahasiswa Demo 660,2026,,aktif
+E1E125662,Mahasiswa Demo 661,2025,,aktif
+E1E126662,Mahasiswa Demo 662,2026,,aktif
+E1E125663,Mahasiswa Demo 663,2025,,aktif
+E1E126663,Mahasiswa Demo 664,2026,,aktif
+E1E125664,Mahasiswa Demo 665,2025,,aktif
+E1E126664,Mahasiswa Demo 666,2026,,aktif
+E1E125665,Mahasiswa Demo 667,2025,,aktif
+E1E126665,Mahasiswa Demo 668,2026,,aktif
+E1E125666,Mahasiswa Demo 669,2025,,aktif
+E1E126666,Mahasiswa Demo 670,2026,,aktif
+E1E125667,Mahasiswa Demo 671,2025,,aktif
+E1E126667,Mahasiswa Demo 672,2026,,aktif
+E1E125668,Mahasiswa Demo 673,2025,,aktif
+E1E126668,Mahasiswa Demo 674,2026,,aktif
+E1E125669,Mahasiswa Demo 675,2025,,aktif
+E1E126669,Mahasiswa Demo 676,2026,,aktif
+E1E125670,Mahasiswa Demo 677,2025,,aktif
+E1E126670,Mahasiswa Demo 678,2026,,aktif
+E1E125671,Mahasiswa Demo 679,2025,,aktif
+E1E126671,Mahasiswa Demo 680,2026,,aktif
+E1E125672,Mahasiswa Demo 681,2025,,aktif
+E1E126672,Mahasiswa Demo 682,2026,,aktif
+E1E125673,Mahasiswa Demo 683,2025,,aktif
+E1E126673,Mahasiswa Demo 684,2026,,aktif
+E1E125674,Mahasiswa Demo 685,2025,,aktif
+E1E126674,Mahasiswa Demo 686,2026,,aktif
+E1E125675,Mahasiswa Demo 687,2025,,aktif
+E1E126675,Mahasiswa Demo 688,2026,,aktif
+E1E125676,Mahasiswa Demo 689,2025,,aktif
+E1E126676,Mahasiswa Demo 690,2026,,aktif
+E1E125677,Mahasiswa Demo 691,2025,,aktif
+E1E126677,Mahasiswa Demo 692,2026,,aktif
+E1E125678,Mahasiswa Demo 693,2025,,aktif
+E1E126678,Mahasiswa Demo 694,2026,,aktif
+E1E125679,Mahasiswa Demo 695,2025,,aktif
+E1E126679,Mahasiswa Demo 696,2026,,aktif
+E1E125680,Mahasiswa Demo 697,2025,,aktif
+E1E126680,Mahasiswa Demo 698,2026,,aktif
+E1E125681,Mahasiswa Demo 699,2025,,aktif
+E1E126681,Mahasiswa Demo 700,2026,,aktif
+E1E125682,Mahasiswa Demo 701,2025,,aktif
+E1E126682,Mahasiswa Demo 702,2026,,aktif
+E1E125683,Mahasiswa Demo 703,2025,,aktif
+E1E126683,Mahasiswa Demo 704,2026,,aktif
+E1E125684,Mahasiswa Demo 705,2025,,aktif
+E1E126684,Mahasiswa Demo 706,2026,,aktif
+E1E125685,Mahasiswa Demo 707,2025,,aktif
+E1E126685,Mahasiswa Demo 708,2026,,aktif
+E1E125686,Mahasiswa Demo 709,2025,,aktif
+E1E126686,Mahasiswa Demo 710,2026,,aktif
+E1E125687,Mahasiswa Demo 711,2025,,aktif
+E1E126687,Mahasiswa Demo 712,2026,,aktif
+E1E125688,Mahasiswa Demo 713,2025,,aktif
+E1E126688,Mahasiswa Demo 714,2026,,aktif
+E1E125689,Mahasiswa Demo 715,2025,,aktif
+E1E126689,Mahasiswa Demo 716,2026,,aktif
+E1E125690,Mahasiswa Demo 717,2025,,aktif
+E1E126690,Mahasiswa Demo 718,2026,,aktif
+E1E125691,Mahasiswa Demo 719,2025,,aktif
+E1E126691,Mahasiswa Demo 720,2026,,aktif
+E1E125692,Mahasiswa Demo 721,2025,,aktif
+E1E126692,Mahasiswa Demo 722,2026,,aktif
+E1E125693,Mahasiswa Demo 723,2025,,aktif
+E1E126693,Mahasiswa Demo 724,2026,,aktif
+E1E125694,Mahasiswa Demo 725,2025,,aktif
+E1E126694,Mahasiswa Demo 726,2026,,aktif
+E1E125695,Mahasiswa Demo 727,2025,,aktif
+E1E126695,Mahasiswa Demo 728,2026,,aktif
+E1E125696,Mahasiswa Demo 729,2025,,aktif
+E1E126696,Mahasiswa Demo 730,2026,,aktif
+E1E125697,Mahasiswa Demo 731,2025,,aktif
+E1E126697,Mahasiswa Demo 732,2026,,aktif
+E1E125698,Mahasiswa Demo 733,2025,,aktif
+E1E126698,Mahasiswa Demo 734,2026,,aktif
+E1E125699,Mahasiswa Demo 735,2025,,aktif
+E1E126699,Mahasiswa Demo 736,2026,,aktif
+E1E125700,Mahasiswa Demo 737,2025,,aktif
+E1E126700,Mahasiswa Demo 738,2026,,aktif
+E1E125701,Mahasiswa Demo 739,2025,,aktif
+E1E126701,Mahasiswa Demo 740,2026,,aktif
+E1E125702,Mahasiswa Demo 741,2025,,aktif
+E1E126702,Mahasiswa Demo 742,2026,,aktif
+E1E125703,Mahasiswa Demo 743,2025,,aktif
+E1E126703,Mahasiswa Demo 744,2026,,aktif
+E1E125704,Mahasiswa Demo 745,2025,,aktif
+E1E126704,Mahasiswa Demo 746,2026,,aktif
+E1E125705,Mahasiswa Demo 747,2025,,aktif
+E1E126705,Mahasiswa Demo 748,2026,,aktif
+E1E125706,Mahasiswa Demo 749,2025,,aktif
+E1E126706,Mahasiswa Demo 750,2026,,aktif
+E1E125707,Mahasiswa Demo 751,2025,,aktif
+E1E126707,Mahasiswa Demo 752,2026,,aktif
+E1E125708,Mahasiswa Demo 753,2025,,aktif
+E1E126708,Mahasiswa Demo 754,2026,,aktif
+E1E125709,Mahasiswa Demo 755,2025,,aktif
+E1E126709,Mahasiswa Demo 756,2026,,aktif
+E1E125710,Mahasiswa Demo 757,2025,,aktif
+E1E126710,Mahasiswa Demo 758,2026,,aktif
+E1E125711,Mahasiswa Demo 759,2025,,aktif
+E1E126711,Mahasiswa Demo 760,2026,,aktif
+E1E125712,Mahasiswa Demo 761,2025,,aktif
+E1E126712,Mahasiswa Demo 762,2026,,aktif
+E1E125713,Mahasiswa Demo 763,2025,,aktif
+E1E126713,Mahasiswa Demo 764,2026,,aktif
+E1E125714,Mahasiswa Demo 765,2025,,aktif
+E1E126714,Mahasiswa Demo 766,2026,,aktif
+E1E125715,Mahasiswa Demo 767,2025,,aktif
+E1E126715,Mahasiswa Demo 768,2026,,aktif
+E1E125716,Mahasiswa Demo 769,2025,,aktif
+E1E126716,Mahasiswa Demo 770,2026,,aktif
+E1E125717,Mahasiswa Demo 771,2025,,aktif
+E1E126717,Mahasiswa Demo 772,2026,,aktif
+E1E125718,Mahasiswa Demo 773,2025,,aktif
+E1E126718,Mahasiswa Demo 774,2026,,aktif
+E1E125719,Mahasiswa Demo 775,2025,,aktif
+E1E126719,Mahasiswa Demo 776,2026,,aktif
+E1E125720,Mahasiswa Demo 777,2025,,aktif
+E1E126720,Mahasiswa Demo 778,2026,,aktif
+E1E125721,Mahasiswa Demo 779,2025,,aktif
+E1E126721,Mahasiswa Demo 780,2026,,aktif
+E1E125722,Mahasiswa Demo 781,2025,,aktif
+E1E126722,Mahasiswa Demo 782,2026,,aktif
+E1E125723,Mahasiswa Demo 783,2025,,aktif
+E1E126723,Mahasiswa Demo 784,2026,,aktif
+E1E125724,Mahasiswa Demo 785,2025,,aktif
+E1E126724,Mahasiswa Demo 786,2026,,aktif
+E1E125725,Mahasiswa Demo 787,2025,,aktif
+E1E126725,Mahasiswa Demo 788,2026,,aktif
+E1E125726,Mahasiswa Demo 789,2025,,aktif
+E1E126726,Mahasiswa Demo 790,2026,,aktif
+E1E125727,Mahasiswa Demo 791,2025,,aktif
+E1E126727,Mahasiswa Demo 792,2026,,aktif
+E1E125728,Mahasiswa Demo 793,2025,,aktif
+E1E126728,Mahasiswa Demo 794,2026,,aktif
+E1E125729,Mahasiswa Demo 795,2025,,aktif
+E1E126729,Mahasiswa Demo 796,2026,,aktif
+E1E125730,Mahasiswa Demo 797,2025,,aktif
+E1E126730,Mahasiswa Demo 798,2026,,aktif
+E1E125731,Mahasiswa Demo 799,2025,,aktif
+E1E126731,Mahasiswa Demo 800,2026,,aktif
+E1E125732,Mahasiswa Demo 801,2025,,aktif
+E1E126732,Mahasiswa Demo 802,2026,,aktif
+E1E125733,Mahasiswa Demo 803,2025,,aktif
+E1E126733,Mahasiswa Demo 804,2026,,aktif
+E1E125734,Mahasiswa Demo 805,2025,,aktif
+E1E126734,Mahasiswa Demo 806,2026,,aktif
+E1E125735,Mahasiswa Demo 807,2025,,aktif
+E1E126735,Mahasiswa Demo 808,2026,,aktif
+E1E125736,Mahasiswa Demo 809,2025,,aktif
+E1E126736,Mahasiswa Demo 810,2026,,aktif
+E1E125737,Mahasiswa Demo 811,2025,,aktif
+E1E126737,Mahasiswa Demo 812,2026,,aktif
+E1E125738,Mahasiswa Demo 813,2025,,aktif
+E1E126738,Mahasiswa Demo 814,2026,,aktif
+E1E125739,Mahasiswa Demo 815,2025,,aktif
+E1E126739,Mahasiswa Demo 816,2026,,aktif
+E1E125740,Mahasiswa Demo 817,2025,,aktif
+E1E126740,Mahasiswa Demo 818,2026,,aktif
+E1E125741,Mahasiswa Demo 819,2025,,aktif
+E1E126741,Mahasiswa Demo 820,2026,,aktif
+E1E125742,Mahasiswa Demo 821,2025,,aktif
+E1E126742,Mahasiswa Demo 822,2026,,aktif
+E1E125743,Mahasiswa Demo 823,2025,,aktif
+E1E126743,Mahasiswa Demo 824,2026,,aktif
+E1E125744,Mahasiswa Demo 825,2025,,aktif
+E1E126744,Mahasiswa Demo 826,2026,,aktif
+E1E125745,Mahasiswa Demo 827,2025,,aktif
+E1E126745,Mahasiswa Demo 828,2026,,aktif
+E1E125746,Mahasiswa Demo 829,2025,,aktif
+E1E126746,Mahasiswa Demo 830,2026,,aktif
+E1E125747,Mahasiswa Demo 831,2025,,aktif
+E1E126747,Mahasiswa Demo 832,2026,,aktif
+E1E125748,Mahasiswa Demo 833,2025,,aktif
+E1E126748,Mahasiswa Demo 834,2026,,aktif
+E1E125749,Mahasiswa Demo 835,2025,,aktif
+E1E126749,Mahasiswa Demo 836,2026,,aktif
+E1E125750,Mahasiswa Demo 837,2025,,aktif
+E1E126750,Mahasiswa Demo 838,2026,,aktif
+E1E125751,Mahasiswa Demo 839,2025,,aktif
+E1E126751,Mahasiswa Demo 840,2026,,aktif
+E1E125752,Mahasiswa Demo 841,2025,,aktif
+E1E126752,Mahasiswa Demo 842,2026,,aktif
+E1E125753,Mahasiswa Demo 843,2025,,aktif
+E1E126753,Mahasiswa Demo 844,2026,,aktif
+E1E125754,Mahasiswa Demo 845,2025,,aktif
+E1E126754,Mahasiswa Demo 846,2026,,aktif
+E1E125755,Mahasiswa Demo 847,2025,,aktif
+E1E126755,Mahasiswa Demo 848,2026,,aktif
+E1E125756,Mahasiswa Demo 849,2025,,aktif
+E1E126756,Mahasiswa Demo 850,2026,,aktif
+E1E125757,Mahasiswa Demo 851,2025,,aktif
+E1E126757,Mahasiswa Demo 852,2026,,aktif
+E1E125758,Mahasiswa Demo 853,2025,,aktif
+E1E126758,Mahasiswa Demo 854,2026,,aktif
+E1E125759,Mahasiswa Demo 855,2025,,aktif
+E1E126759,Mahasiswa Demo 856,2026,,aktif
+E1E125760,Mahasiswa Demo 857,2025,,aktif
+E1E126760,Mahasiswa Demo 858,2026,,aktif
+E1E125761,Mahasiswa Demo 859,2025,,aktif
+E1E126761,Mahasiswa Demo 860,2026,,aktif
+E1E125762,Mahasiswa Demo 861,2025,,aktif
+E1E126762,Mahasiswa Demo 862,2026,,aktif
+E1E125763,Mahasiswa Demo 863,2025,,aktif
+E1E126763,Mahasiswa Demo 864,2026,,aktif
+E1E125764,Mahasiswa Demo 865,2025,,aktif
+E1E126764,Mahasiswa Demo 866,2026,,aktif
+E1E125765,Mahasiswa Demo 867,2025,,aktif
+E1E126765,Mahasiswa Demo 868,2026,,aktif
+E1E125766,Mahasiswa Demo 869,2025,,aktif
+E1E126766,Mahasiswa Demo 870,2026,,aktif
+E1E125767,Mahasiswa Demo 871,2025,,aktif
+E1E126767,Mahasiswa Demo 872,2026,,aktif
+E1E125768,Mahasiswa Demo 873,2025,,aktif
+E1E126768,Mahasiswa Demo 874,2026,,aktif

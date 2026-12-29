@@ -13,7 +13,7 @@ export function OptimasiPaView({ app, d, ui }) {
     <>
       <C
         title="Rekomendasi PA"
-        sub={d.u.role === 'kajur'
+        sub={['admin', 'kajur'].includes(d.u.role)
           ? 'Urutan berdasarkan kecocokan minat mahasiswa dengan profil keahlian dosen dan jumlah bimbingan aktif.'
           : 'Bahan pertimbangan kecocokan minat mahasiswa dengan profil dosen. Penetapan resmi PA dilakukan oleh Ketua Jurusan.'}
       >
@@ -36,18 +36,18 @@ export function OptimasiPaView({ app, d, ui }) {
           </div>
         )}
         <T
-          head={['Dosen', 'Beban aktif', 'Kecocokan kata', 'Kata yang cocok', ...(d.query?.nim && d.u.role === 'kajur' ? ['Aksi'] : [])]}
+          head={['Dosen', 'Beban aktif', 'Kecocokan kata', 'Kata yang cocok', ...(d.query?.nim && ['admin', 'kajur'].includes(d.u.role) ? ['Aksi'] : [])]}
           rows={(d.pa_options || []).map(r => [
             <b>{r.name}</b>,
             r.load + ' mhs',
             <span className={'pill ' + (r.score > 0 ? 'success' : 'pending')}>{r.score} cocok</span>,
             r.match.join(', ') || '—',
-            ...(d.query?.nim && d.u.role === 'kajur' ? [<a className="btn soft small" href={'/pa?q=' + encodeURIComponent(d.query.nim) + '&suggest=' + encodeURIComponent(r.name)}>Pilih Dosen Ini →</a>] : []),
+            ...(d.query?.nim && ['admin', 'kajur'].includes(d.u.role) ? [<a className="btn soft small" href={'/pa?q=' + encodeURIComponent(d.query.nim) + '&suggest=' + encodeURIComponent(r.name)}>Pilih Dosen Ini →</a>] : []),
           ])}
         />
         {d.query?.nim && (
           <div style={{ marginTop: 12 }}>
-            <a className="btn primary" href={'/pa?q=' + encodeURIComponent(d.query.nim)}>{d.u.role === 'kajur' ? 'Buka penetapan PA →' : 'Lihat riwayat PA →'}</a>
+            <a className="btn primary" href={'/pa?q=' + encodeURIComponent(d.query.nim)}>{['admin', 'kajur'].includes(d.u.role) ? 'Buka penetapan PA →' : 'Lihat riwayat PA →'}</a>
           </div>
         )}
       </C>

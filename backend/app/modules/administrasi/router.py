@@ -51,7 +51,7 @@ def create_administrasi_router(render) -> APIRouter:
 
     @router.post("/pengguna/mahasiswa-baru")
     async def provision_maba(req: Request):
-        u = need(req, "kajur")
+        u = need(req, "admin", "kajur")
         f = await form(req)
         nim = text_field(f, "nim", 32).upper()
         if not re.fullmatch(r"E1E1\d{2}[A-Z0-9]{2,8}", nim):
@@ -197,7 +197,7 @@ def create_administrasi_router(render) -> APIRouter:
         role = str(f.get("role", ""))
         ref = text_field(f, "ref", 160, False)
         login = text_field(f, "login", 80, False)
-        allowed = ("dosen", "mahasiswa", "admin", "kajur") if u["role"] == "kajur" else ("dosen", "mahasiswa")
+        allowed = ("dosen", "mahasiswa", "admin", "kajur")
         if role not in allowed:
             raise HTTPException(403, "Peran tidak diizinkan.")
         try:
@@ -232,7 +232,7 @@ def create_administrasi_router(render) -> APIRouter:
             r = c.execute("SELECT login,role FROM users WHERE id=?", (uid,)).fetchone()
             if not r:
                 raise HTTPException(404)
-            if r["role"] == "kajur" or (u["role"] == "admin" and r["role"] == "admin"):
+            if r["role"] == "kajur":
                 raise HTTPException(403, "Reset akun berprivilege tidak diizinkan.")
             pw = secrets.token_urlsafe(15)
             is_local_initial = 0 if os.getenv("MONITOR_PRODUCTION") == "1" else 1
@@ -257,7 +257,7 @@ def create_administrasi_router(render) -> APIRouter:
 
     @router.get("/audit")
     def audit_page(req: Request):
-        u = need(req, "kajur")
+        u = need(req, "admin", "kajur")
         q = req.query_params.get("q", "").casefold().strip()
         with connect() as c:
             records = [dict(r) for r in c.execute("SELECT * FROM audit_log ORDER BY created DESC,id DESC")]

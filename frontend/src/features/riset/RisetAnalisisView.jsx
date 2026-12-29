@@ -85,11 +85,11 @@ export function T4TrenPage({ app }) {
           action={<button type="button" className="btn soft small" onClick={() => setActiveCard(null)}>Tutup</button>}
         >
           <T4Table
-            head={['#', 'NIM', 'Nama Mahasiswa', 'Judul TA', 'Pembimbing', 'Status']}
+            head={['#', 'Nama Mahasiswa', 'NIM / Angk.', 'Judul TA', 'Pembimbing', 'Status']}
             rows={taBelumLulus.map((r, idx) => [
               idx + 1,
-              r.nim || '—',
               r.nama_mahasiswa || '—',
+              <small><b>{r.nim || '—'}</b><br />Angk. {r.tahun_angkatan || '—'}</small>,
               <b>{r.judul}</b>,
               <small>{r.pembimbing || '—'}</small>,
               <span className="pill pending">{r.status_ta}</span>,
@@ -225,10 +225,10 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '', stu
       (item, idx) => `
       <tr>
         <td style="text-align:center;">${idx + 1}</td>
-        <td><b>${htmlEscape(item.judul_ta || '-')}</b></td>
-        <td>${htmlEscape(item.nama_mahasiswa || 'Belum terdata')}</td>
-        <td style="white-space:nowrap;">${htmlEscape(item.nim || '—')}</td>
+        <td>${htmlEscape(item.nama_mahasiswa || item.nama || 'Belum terdata')}</td>
+        <td style="white-space:nowrap;">${htmlEscape(item.nim || item.nim_mahasiswa || '—')}</td>
         <td style="text-align:center;white-space:nowrap;">A: ${htmlEscape(item.tahun_angkatan || '—')}<br/>L: ${htmlEscape(item.tahun_lulus || '—')}</td>
+        <td><b>${htmlEscape(item.judul_ta || '-')}</b></td>
         <td style="text-align:center;font-weight:700;">${Number(item.skor_utama ?? 0).toFixed(1)}%</td>
         <td style="text-align:center;">
           <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:${badgeColor(item.status_code || item.status)};background:${badgeBg(item.status_code || item.status)};">
@@ -323,17 +323,17 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '', stu
         &nbsp; (Skor tertinggi: <b>${htmlEscape(topScore)}%</b>)
       </td>
     </tr>
-    <tr><td class="lbl">Jumlah Pembanding</td><td>Top ${res.hasil.length} Arsip TA Termirip</td></tr>
+    <tr><td class="lbl">Jumlah Pembanding</td><td>${res.hasil.length} Daftar yang Mirip</td></tr>
   </table>
-  <h3 style="margin:12px 0 4px;font-size:13px;">Daftar Arsip Tugas Akhir Pembanding</h3>
+  <h3 style="margin:12px 0 4px;font-size:13px;">Daftar Tugas Akhir yang Mirip</h3>
   <table class="list">
     <thead>
       <tr>
         <th style="width:28px;text-align:center;">#</th>
-        <th>Judul TA</th>
         <th style="width:140px;">Nama Mahasiswa</th>
         <th style="width:92px;">NIM</th>
         <th style="width:70px;text-align:center;">Angk./Lulus</th>
+        <th>Judul TA</th>
         <th style="width:72px;text-align:center;">Kemiripan</th>
         <th style="width:72px;text-align:center;">Status</th>
       </tr>
@@ -465,11 +465,11 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
       {res && (
         <>
           <T4Card
-            title={`Top ${res.hasil?.length || 0} Arsip TA Termirip`}
+            title={`${res.hasil?.length || 0} Daftar yang Mirip`}
             sub={
               isMahasiswa
-                ? 'Unduhan PDF sudah mencakup daftar judul TA pembanding, catatan status & roadmap, serta surat pernyataan pengajuan judul untuk dosen pembimbing.'
-                : 'Unduhan PDF berisi daftar judul TA pembanding lengkap beserta catatan status kemiripan dan kesesuaian roadmap.'
+                ? 'Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul untuk dosen pembimbing.'
+                : 'Unduhan PDF berisi daftar judul TA yang mirip lengkap beserta nama mahasiswa, NIM, angkatan, catatan status, dan kesesuaian roadmap.'
             }
             action={
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -490,13 +490,13 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
             }
           >
             <T4Table
-              head={['#', 'Judul TA', 'Nama Mahasiswa', 'NIM', 'Angk. / Lulus', 'Kemiripan', 'Status']}
+              head={['#', 'Nama Mahasiswa', 'NIM', 'Angk. / Lulus', 'Judul TA', 'Kemiripan', 'Status']}
               rows={(res.hasil || []).map((item, idx) => [
                 idx + 1,
-                <b>{item.judul_ta}</b>,
-                item.nama_mahasiswa || 'Belum terdata',
-                item.nim || '—',
+                item.nama_mahasiswa || item.nama || 'Belum terdata',
+                item.nim || item.nim_mahasiswa || '—',
                 <small>A: {item.tahun_angkatan || '—'}<br />L: {item.tahun_lulus || '—'}</small>,
+                <b>{item.judul_ta}</b>,
                 <b>{Number(item.skor_utama).toFixed(1)}%</b>,
                 <span className={`pill ${statusPillClass(item.status_code || item.status)}`}>
                   {item.status}

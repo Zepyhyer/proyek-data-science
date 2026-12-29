@@ -157,7 +157,7 @@ export function assistantSuggestions(d) {
       'Alur 5 tahap Tugas Akhir & syarat berkas',
       'Status pengisian EDOM & profil minat saya',
       'Jadwal ujian TA & bimbingan PA saya',
-      'Apa saja menu & fitur yang tersedia di portal ini?',
+      'Apa saja menu & fitur yang tersedia di sini?',
     ];
   }
   if (dosen) {
@@ -177,6 +177,6 @@ export function assistantSuggestions(d) {
     'Daftar mahasiswa berisiko telat lulus (> 48 bulan)',
     'Dosen dengan beban bimbingan/penguji over kuota',
     'Ringkasan hasil EDOM & pemetaan minat prodi',
-    'Jelaskan fitur & alur kerja Portal TI UHO',
+    'Jelaskan fitur & alur kerja sistem akademik TI UHO',
   ];
 }

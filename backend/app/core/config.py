@@ -12,7 +12,13 @@ except Exception:
     pass
 
 DATA_DIR = ROOT / "data"
-DB = Path(os.environ.get("MONITOR_DB", ROOT / "instance/monitor_v72.db"))
+MODE = os.getenv("TI_MODE", "operasional")
+if MODE not in ("demo", "operasional"):
+    raise RuntimeError("TI_MODE harus demo atau operasional.")
+DEMO = MODE == "demo"
+if DEMO and os.getenv("DATABASE_URL"):
+    raise RuntimeError("Demo hanya untuk SQLite terpisah.")
+DB = Path(os.environ.get("MONITOR_DB", (ROOT / "instance/demo/portal.db") if DEMO else (ROOT / "instance/monitor_v72.db")))
 MODEL = ROOT / "model/akademik/model_lama_studi_siap_integrasi.joblib"
 MANIFEST = ROOT / "model/akademik/manifest_model_revisi.json"
 LEGACY_ACCOUNTS = ROOT / "seed/akun_v6_hash.json"
@@ -26,4 +32,6 @@ EXTRA_STUDENT_ACCOUNTS = {
 }
 SNAPSHOT = "2026-08-31"
 TZ = ZoneInfo("Asia/Makassar")
-MODEL_VERSION = "V7.2 · Ridge Regression"
+from .model6 import load as _load_model6
+MODEL6 = _load_model6(ROOT, DEMO)
+MODEL_VERSION = MODEL6["version"] if MODEL6 else "V7.2 · Ridge Regression"

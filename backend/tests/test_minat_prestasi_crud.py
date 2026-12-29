@@ -352,6 +352,96 @@ def run():
             assert r_pp.status_code == 303, r_pp.text
             res_p = c_pub.get(f"/api/maba-form?token={tok_p}").json()["maba_prestasi_result"]
             assert res_p["status_verifikasi"] == "Menunggu Verifikasi Kajur"
+            # Pra-Kuliah rejected on /lapor-prestasi under Pilihan A, and year < angkatan rejected
+            r_pp_pra = c_pub.post(
+                "/api/lapor-prestasi/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/lapor-prestasi?token={tok_p}").json()["csrf"],
+                    "token": tok_p,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "jenjang_prestasi": "Saat SMA",
+                    "semester": "0",
+                    "jenis_prestasi": "Akademik",
+                    "tingkat": "Provinsi",
+                    "nama_kegiatan": "OSN SMA Informatika",
+                    "tempat_pelaksanaan": "Kendari",
+                    "waktu_kegiatan": "2025-04-10",
+                    "prestasi_diraih": "Juara 2",
+                },
+                follow_redirects=False,
+            )
+            assert r_pp_pra.status_code == 400
+            r_pp_bad_year = c_pub.post(
+                "/api/lapor-prestasi/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/lapor-prestasi?token={tok_p}").json()["csrf"],
+                    "token": tok_p,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "jenjang_prestasi": "Saat Kuliah",
+                    "semester": "1",
+                    "jenis_prestasi": "Akademik",
+                    "tingkat": "Nasional",
+                    "nama_kegiatan": "Lomba Tahun Sebelum Angkatan",
+                    "tempat_pelaksanaan": "Kendari",
+                    "waktu_kegiatan": "2025-04-10",
+                    "prestasi_diraih": "Juara 2",
+                },
+                follow_redirects=False,
+            )
+            assert r_pp_bad_year.status_code == 400
+            # No evidence submitted -> 400
+            r_pp_no_ev = c_pub.post(
+                "/api/lapor-prestasi/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/lapor-prestasi?token={tok_p}").json()["csrf"],
+                    "token": tok_p,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "jenjang_prestasi": "Saat Kuliah",
+                    "semester": "1",
+                    "jenis_prestasi": "Akademik",
+                    "tingkat": "Nasional",
+                    "nama_kegiatan": "Lomba Tanpa Bukti",
+                    "tempat_pelaksanaan": "Kendari",
+                    "waktu_kegiatan": "2027-05-10",
+                    "prestasi_diraih": "Juara 2",
+                },
+                follow_redirects=False,
+            )
+            assert r_pp_no_ev.status_code == 400
+            # Both PDF upload + URL link stored together without overwriting each other
+            r_pp_both = c_pub.post(
+                "/api/lapor-prestasi/submit",
+                data={
+                    "csrf": c_pub.get(f"/api/lapor-prestasi?token={tok_p}").json()["csrf"],
+                    "token": tok_p,
+                    "nim": "E1E127055",
+                    "nama_lengkap": "Calon Maba Tujuh",
+                    "angkatan": "2027",
+                    "jenjang_prestasi": "Saat Kuliah",
+                    "semester": "1",
+                    "jenis_prestasi": "Akademik",
+                    "tingkat": "Nasional",
+                    "nama_kegiatan": "Lomba PDF Plus Link",
+                    "tempat_pelaksanaan": "Kendari",
+                    "waktu_kegiatan": "2027-06-10",
+                    "prestasi_diraih": "Juara 1",
+                    "link_bukti_keikutsertaan": "https://drive.google.com/pdfpluslink",
+                },
+                files={"file_bukti_keikutsertaan": ("bukti.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
+                follow_redirects=False,
+            )
+            assert r_pp_both.status_code == 303, r_pp_both.text
+            both_rows = c_kj.get("/api/prestasi-detail?q=Lomba+PDF+Plus+Link").json()["topic3_prestasi"]["rows"]
+            assert len(both_rows) == 1
+            assert both_rows[0]["tautan_bukti"] == "https://drive.google.com/pdfpluslink"
+            assert str(both_rows[0]["bukti_keikutsertaan"]).startswith("BK_") and str(both_rows[0]["bukti_keikutsertaan"]).endswith(".pdf")
+            assert c_kj.get(f"/topic3-uploads/{both_rows[0]['bukti_keikutsertaan']}").status_code == 200
             assert c_pub.post(
                 "/api/maba-form/submit",
                 data={
@@ -372,6 +462,54 @@ def run():
             assert r_close_p.status_code == 303 and r_close_p.headers["location"].endswith("/prestasi-detail")
             assert c_pub.get(f"/api/maba-form?token={tok_p}").json()["invite_closed"] is True
             print("PASS Public invites split cleanly (minat-only & prestasi-only without tabs)")
+
+            # 6. Catalog & TF-IDF model rules (Stage 1 + Stage 2)
+            from backend.app.modules.minat_prestasi.service import analyze_interest_tfidf, tokenize
+
+            # Kata umum sendirian tidak boleh memicu rekomendasi
+            for gw in ["ai", "informatika", "jaringan", "matematika", "sains", "visual", "komunikasi", "masyarakat", "aplikasi"]:
+                assert analyze_interest_tfidf(gw, "")["recommendations"] == [], gw
+
+            # Kata utuh sinonim ("webinar" tidak pecah jadi "website", "mendesain" tidak pecah jadi "design")
+            assert "website" not in tokenize("webinar nasional")[0]
+            assert "design" not in tokenize("mendesain poster")[0]
+
+            # Klausa penyelenggara ("HMJ Kimia") tidak memicu HMJ, sedangkan "Olimpiade Kimia" tetap masuk sains/riset
+            res_org = analyze_interest_tfidf(
+                "Fotografi",
+                "Juara 1 Lomba Fotografi Sains yang Diselenggarakan oleh COMIC SAINS HMJ KIMIA UHO 2020",
+            )
+            assert all(x["kind"] != "Organisasi" for x in res_org["recommendations"])
+            assert any("Foto" in x["name"] or "PDP" in x["name"] for x in res_org["recommendations"]), res_org
+            assert "kimia" in tokenize("Juara 1 Olimpiade Kimia Nasional")[0]
+
+            # OSNK Informatika mengarah ke Pemrograman Kompetitif; peringkat kelas & cerdas cermat hanya sinyal lemah
+            res_osnk = analyze_interest_tfidf("OSIS organisasi", "Lolos OSNK Informatika 2025")
+            assert res_osnk["recommendations"][0]["kind"] in ("Lomba", "UKM")
+            assert any("Pemrograman" in x["name"] or "ICPC" in x["name"] for x in res_osnk["recommendations"]), res_osnk
+            res_weak = analyze_interest_tfidf("", "Masuk peringkat 5 besar di kelas; Juara cerdas cermat")
+            assert all(x["score"] <= 28.0 for x in res_weak["recommendations"]), res_weak
+
+            # Pencarian kata utuh: "ai" tidak mencocokkan "sains"
+            r_ai = c_kj.post(
+                "/api/minat/admin/save",
+                data={"csrf": cs_k, "mode": "create", "nim": "E1E127088", "nama": "Sains Biasa", "angkatan": "2027", "minat": "Fotografi Sains"},
+                follow_redirects=False,
+            )
+            assert r_ai.status_code == 303
+            ai_hits = c_kj.get("/api/minat-bakat?q=ai").json()["topic3"]["records"]
+            assert all(x["nim"] != "E1E127088" for x in ai_hits), ai_hits
+            print("PASS Catalog divisions, whole-word rules, organizer stripping & HMJ separation")
+
+            # 7. Student top3 Lomba & UKM (Stage D) + Kajur chart separation (Stage B)
+            t3_b = c_kj.get("/api/minat-bakat").json()["topic3"]
+            assert "popular_lomba_1" in t3_b and "popular_ukm_1" in t3_b
+            _, m_id, m_pw = next(x for x in creds if x[0] == "mahasiswa")
+            with TestClient(portal.app, base_url="http://localhost") as c_mhs:
+                _login(c_mhs, "mahasiswa", m_id, m_pw)
+                ms_ctx = c_mhs.get("/api/minat-saya").json()["topic3"]["minat"]
+                assert ms_ctx is None or ("lomba_top3" in ms_ctx and "ukm_top3" in ms_ctx)
+            print("PASS Stage B Kajur chart separation & Stage D student top3 payloads")
     finally:
         _TMP_DIR.cleanup()
 

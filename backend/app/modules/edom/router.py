@@ -304,7 +304,7 @@ def edom_payload(c, u, p, q) -> dict:
                 'period_label': r['period_label'],
                 'is_open': r['is_open'],
                 'nim': r['nim'],
-                'nama': sd.get('Nama_Mahasiswa') or r['nim'],
+                'nama': sd.get('nama_mahasiswa') or sd.get('Nama_Mahasiswa') or r['nim'],
                 'cohort': r['cohort'],
                 'course': r['course'],
                 'lecturer': r['lecturer'],

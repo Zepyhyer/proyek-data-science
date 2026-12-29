@@ -131,15 +131,39 @@ export function MotionToggle({ app, compact = false }) {
   );
 }
 
-export function Loading({ message = 'Memuat portal akademik…' }) {
-  return (
-    <div className="v61-skeleton" role="status">
-      <b>{message}</b>
-      <div className="v61-skeleton-banner" />
-      <div className="v61-skeleton-grid">{[0, 1, 2, 3].map(i => <div key={i} />)}</div>
-      <div className="v61-skeleton-body" />
+export function Loader3D({ overlay = false, compact = false }) {
+  const scene = (
+    <div className={'v3d-scene' + (compact ? ' is-compact' : '')} aria-hidden="true">
+      <div className="v3d-orbit v3d-orbit-a" />
+      <div className="v3d-orbit v3d-orbit-b" />
+      <div className="v3d-cube">
+        <span className="v3d-face v3d-front" />
+        <span className="v3d-face v3d-back" />
+        <span className="v3d-face v3d-right" />
+        <span className="v3d-face v3d-left" />
+        <span className="v3d-face v3d-top" />
+        <span className="v3d-face v3d-bottom" />
+      </div>
+      <div className="v3d-core" />
+      <div className="v3d-shadow" />
     </div>
   );
+  if (overlay) {
+    return (
+      <div className="v3d-overlay" role="status" aria-label="Memuat">
+        <div className="v3d-overlay-card">{scene}</div>
+      </div>
+    );
+  }
+  return (
+    <div className={'v3d-stage' + (compact ? ' is-compact' : '')} role="status" aria-label="Memuat">
+      {scene}
+    </div>
+  );
+}
+
+export function Loading({ compact = false }) {
+  return <Loader3D compact={compact} />;
 }
 
 export class AssistantHistory extends React.Component {

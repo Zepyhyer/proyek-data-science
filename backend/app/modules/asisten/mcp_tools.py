@@ -31,9 +31,9 @@ Aplikasi web terpadu (FastAPI + React/Vite + SQLite/PostgreSQL) untuk Jurusan Te
 ## 5 Modul Terpadu (Topik 1–5)
 1. **Topik 1 — Tugas Akhir (TA)**:
    - Rekomendasi otomatis Pembimbing 1 (P1), Pembimbing 2 (P2), serta Tim Penguji (1 Ketua Penguji + 2 Anggota Penguji) berbasis model relevansi TF-IDF/BM25/profil KBK (75%) + pemerataan beban kuota (25%) untuk 18 dosen kandidat TI.
-   - Penentuan Ketua Penguji memprioritaskan kombinasi skor rekomendasi tertinggi (60%) dan beban menguji aktif paling rendah (40%). Kajur/Admin dapat mengubah urutan Ketua & Anggota Penguji langsung di pop-up (drag-and-drop atau tombol panah atas/bawah) sambil melihat skor rekomendasi (%) dari model.
-   - Kuota seragam setiap dosen TI: maksimal 8 mahasiswa per peran (P1, P2, Penguji). Melebihi 8 ditandai OVER.
-   - Alur 5 tahap TA: (1) Pengajuan Judul -> (2) Pengajuan Proposal (batas 90 hari, 12 berkas SOP) -> (3) Sidang Komisi (batas 180 hari, 6 berkas SOP, tanpa ajukan jadwal ujian) -> (4) Ujian Skripsi (14 berkas SOP) -> (5) Yudisium / Wisuda (5 berkas Yudisium).
+   - Penentuan Ketua Penguji memprioritaskan kombinasi skor rekomendasi tertinggi (60%) dan beban menguji aktif paling rendah (40%), dengan pengecualian dosen yang hanya berperan sebagai Anggota Penguji (Muhammad Irwan Syahib dan Ryan Rinaldi Hadistio). Kajur/Admin dapat mengubah urutan Ketua & Anggota Penguji langsung di pop-up (drag-and-drop atau tombol panah atas/bawah) sambil melihat skor rekomendasi (%) dari model.
+   - Kuota seragam setiap dosen TI: maksimal 8 mahasiswa gabungan Pembimbing (P1 + P2) dan maksimal 8 mahasiswa sebagai Penguji. Melebihi 8 ditandai OVER.
+   - Alur 5 tahap TA: (1) Pengajuan Judul / Belum Proposal (setelah penetapan pembimbing namun belum proposal, batas durasi 90 hari dengan peringatan oranye) -> (2) Pengajuan Proposal (12 berkas SOP) -> (3) Sidang Komisi (6 berkas SOP, tanpa ajukan jadwal ujian) -> (4) Ujian Skripsi (14 berkas SOP; batas total Proposal menuju Skripsi 180 hari dengan peringatan merah jika lewat) -> (5) Yudisium / Wisuda (5 berkas Yudisium).
    - Aturan jadwal & transisi tahap: Jadwal ujian hari Jumat (Pagi 08:00–10:00, Siang 13:00–15:00, Sore 15:30–17:30) dioptimasi dengan MILP agar bebas bentrok jadwal mengajar dosen. Rentang minimal antar tahap 30 hari; tombol lanjut tahap baru terbuka setelah tanggal jadwal ujian tahap sebelumnya terlewati; tombol Tandai Lulus aktif setelah 5/5 berkas Yudisium lengkap.
    - Halaman Monitoring TA mendukung pencarian (hanya TA, tanpa mencampur Dosen PA), filter Dosen TA & Peran TA (Pembimbing/P1/P2/Penguji/Ketua/Anggota), sorting animasi per kolom, status durasi (`Dalam batas` / `Melewati Batas` / `Lulus`), dan rekap kelulusan per tahun & semester di Kuota & Beban Dosen.
 2. **Topik 2 — Akademik, Bimbingan PA & Estimasi Kelulusan**:
@@ -57,17 +57,18 @@ Aplikasi web terpadu (FastAPI + React/Vite + SQLite/PostgreSQL) untuk Jurusan Te
 
 SOP_TUGAS_AKHIR_DOC = """# SOP & Alur Tugas Akhir TI UHO (5 Tahap)
 
-1. **Pengajuan Judul**:
+1. **Pengajuan Judul / Belum Proposal**:
    - Mahasiswa mengajukan judul, abstrak, serta dokumen pendukung (Pengajuan Judul, Matriks TA, Kemiripan Judul).
    - Pembimbing rekomendasi muncul di akun Kajur/Admin untuk ditetapkan (belum tampil di mahasiswa sampai ditetapkan Kajur). Jika ditolak Kajur beserta catatan, mahasiswa dapat merevisi pengajuan melalui pop-up revisi.
+   - Setelah pembimbing ditetapkan namun mahasiswa belum seminar Proposal, batas durasi pemantauan adalah **90 hari** (diberi peringatan warna **oranye** jika melewati 90 hari).
 2. **Pengajuan Proposal**:
    - Setelah pembimbing ditetapkan, mahasiswa mengunggah 12 berkas pendaftaran ujian proposal (SOP Jurusan) lalu menekan **Ajukan Jadwal**.
-   - Jadwal ujian otomatis dialokasikan pada hari Jumat (Pagi/Siang/Sore) minimal 30 hari ke depan tanpa bentrok jadwal mengajar dosen, dan dapat diedit/di-fix oleh Kajur.
-   - Batas durasi penyelesaian Proposal: **90 hari**.
+   - Jadwal ujian otomatis dialokasikan pada hari Jumat (Pagi/Siang/Sore) minimal 30 hari ke depan tanpa bentrok jadwal mengajar dosen, dan dapat diedit/di-fix oleh Kajur/Admin.
+   - Batas durasi penyelesaian dari **Proposal menuju Skripsi** adalah **180 hari** (selama <= 180 hari berstatus aman / `Dalam batas`; jika melewati 180 hari diberi peringatan warna **merah**).
 3. **Sidang Komisi**:
    - Terbuka setelah jadwal Ujian Proposal terlewati.
    - Mahasiswa mengunggah 6 berkas pendaftaran Sidang Komisi (Formulir, KRS TA, Berita Acara Ujian Proposal, Kartu Bimbingan min. 4–8x, Naskah BAB I–VI, Bahan Presentasi). Tahap Sidang Komisi tidak memerlukan ajukan jadwal ujian tersendiri.
-   - Batas durasi menuju penyelesaian skripsi: **180 hari** (minimal 30 hari antar tahap).
+   - Mengikuti batas durasi Proposal menuju Skripsi sebesar **180 hari** (minimal 30 hari antar tahap).
 4. **Ujian Skripsi**:
    - Mahasiswa mengunggah 14 berkas pendaftaran Ujian Skripsi (termasuk Transkrip IPK >= 2,76 tanpa nilai E, TOEFL, cek similarity <= 20%, bukti submisi jurnal, dll.) lalu menekan **Ajukan Jadwal**.
 5. **Yudisium / Wisuda**:
@@ -110,7 +111,7 @@ MCP_RESOURCES: list[dict[str, str]] = [
     {
         "uri": "portal://sop-tugas-akhir",
         "name": "SOP 5 Tahap Tugas Akhir TI UHO",
-        "description": "Alur lengkap Pengajuan Judul -> Proposal (90 hari, 12 berkas) -> Sidang Komisi (180 hari, 6 berkas) -> Ujian Skripsi (14 berkas) -> Yudisium (5 berkas), jadwal Jumat, dan aturan durasi.",
+        "description": "Alur lengkap Pengajuan Judul / Belum Proposal (90 hari oranye) -> Proposal ke Skripsi (180 hari merah, 12/6/14 berkas) -> Yudisium (5 berkas), jadwal Jumat, dan aturan durasi.",
         "mimeType": "text/markdown",
     },
     {
@@ -430,7 +431,7 @@ class PortalMCPContext:
             if filtered:
                 matched_menus = filtered
         for m in matched_menus[:4]:
-            self.add_link(m["title"], m["url"], "Halaman Portal TI UHO")
+            self.add_link(m["title"], m["url"], "Halaman Layanan Akademik TI UHO")
         ta_only = any(k in topic for k in ("tugas akhir", "tugas_akhir", "ta", "skripsi", "proposal", "berkas", "penguji", "ketua"))
         return {
             "role": self.role,
@@ -506,6 +507,7 @@ class PortalMCPContext:
                     "tahap": m.get("tahap"),
                     "hari_berjalan": m.get("hari_n"),
                     "batas_hari": m.get("batas_hari"),
+                    "warna_peringatan": "oranye" if m.get("lewat_batas_tone") == "warning" else "merah",
                 }
                 for m in lewat_sorted[:limit]
             ]
@@ -541,8 +543,9 @@ class PortalMCPContext:
                 {
                     "dosen": p.get("Dosen"),
                     "kbk": p.get("KBK"),
-                    "p1": f"{p.get('P1', 0)}/{p.get('Kapasitas_P1', 8)}",
-                    "p2": f"{p.get('P2', 0)}/{p.get('Kapasitas_P2', 8)}",
+                    "p1": p.get("P1", 0),
+                    "p2": p.get("P2", 0),
+                    "total_pembimbing": f"{p.get('Total_Pembimbing', (p.get('P1', 0) + p.get('P2', 0)))}/{p.get('Kapasitas_Pembimbing', 8)}",
                     "penguji": f"{p.get('Penguji', 0)}/{p.get('Kapasitas_Penguji', 8)}",
                     "is_over": bool(p.get("is_over")),
                     "total_lulus": p.get("Lulus", 0),
@@ -601,6 +604,7 @@ class PortalMCPContext:
                 "batas_hari": m.get("batas_hari"),
                 "sisa_hari": m.get("sisa_hari"),
                 "lewat_batas": bool(m.get("lewat_batas")),
+                "warna_peringatan": "oranye" if m.get("lewat_batas_tone") == "warning" else ("merah" if m.get("lewat_batas") else ""),
                 "kategori": m.get("kategori"),
                 "bisa_tandai_lulus": bool(m.get("bisa_tandai_lulus")),
                 "alasan_belum_lulus": m.get("alasan_belum_lulus") or "",

@@ -3,10 +3,10 @@ import { Icon } from './CommonUI.jsx';
 
 // Revisi #1, #2, #3, #4: 4-grup sidebar (UTAMA, LAYANAN AKADEMIK [T1-T5], BIMBINGAN AKADEMIK, ADMINISTRASI)
 export const NAV_GROUPS = [
+  ['T4', 'Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['T1', 'Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
   ['T2', 'Prediksi Kelulusan', 'cap', ['ringkasan-prediksi', 'prediksi', 'mahasiswa-berisiko']],
   ['T3', 'Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi', 'prestasi-detail', 'prestasi-saya']],
-  ['T4', 'Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['T5', 'EDOM', 'bars', ['edom', 'edom-kelola', 'edom-isi', 'edom-saya']],
 ];
 

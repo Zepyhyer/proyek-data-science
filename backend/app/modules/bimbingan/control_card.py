@@ -1,4 +1,4 @@
-"""Kartu A4 empat pertemuan dengan paraf manual."""
+"""V7.6 demonstration control card with internal, content-bound QR verification."""
 import io, json, hashlib, hmac
 from datetime import datetime, date
 from html import escape
@@ -7,8 +7,14 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, KeepTogether
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from PIL import Image as PILImage
 
+KAJUR_NAME='Rizal Adi Saputra, S.T., M.Kom.'
+KAJUR_NIP='199104062019031021'
+# Matched V6 NIP alias with https://ti.eng.uho.ac.id/detail-dosen-rizal-adi-saputra/.
+# Appointment as Kajur in this prototype is a user-provided role, not an official appointment claim.
 MONTHS=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']
 
 def id_date(text):
@@ -35,12 +41,7 @@ def verification_token(key,r,meetings):
 def draw_control_card(root,r,meetings,verify_url,contains_demo=False):
     """One-page A4 card, with the supplied UHO card's layout and blank wet-signature areas."""
     from reportlab.pdfgen.canvas import Canvas
-    from ..akademik.khs import full_name
-    path=Path(root)/"private/card.json"
-    config=json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
-    KAJUR_NAME=config.get('name') or '..........................................'
-    KAJUR_NIP=config.get('nip') or '..........................................'
-
+    from reportlab.graphics import renderPDF
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
     font_dir=Path(root)/'static/pdf-fonts'
@@ -48,7 +49,7 @@ def draw_control_card(root,r,meetings,verify_url,contains_demo=False):
     pdfmetrics.registerFont(TTFont('CardSerifBold',str(font_dir/'LiberationSerif-Bold.ttf')))
     out=io.BytesIO();W,H=595.32,841.92
     cv=Canvas(out,pagesize=(W,H),pageCompression=1)
-    cv.setTitle('Kartu Kontrol Bimbingan Akademik'+(' - Simulasi' if contains_demo else ''))
+    cv.setTitle('Kartu Kontrol Bimbingan Akademik - Simulasi')
     def line(x,y,x2,y2):cv.line(x,H-y,x2,H-y2)
     def text(x,y,value,size=12,bold=True,center=False):
         cv.setFont('CardSerifBold' if bold else 'CardSerif',size)
@@ -84,6 +85,7 @@ def draw_control_card(root,r,meetings,verify_url,contains_demo=False):
     cv.setStrokeColor(colors.HexColor('#1C4F82'));line(250.5,182,345,182)
     cv.setFillColor(colors.black);cv.setStrokeColor(colors.black);cv.setLineWidth(.7)
     line(41.16,188.78,554.38,188.78);line(41.16,190.22,554.38,190.22)
+    cv.setFillColor(colors.HexColor('#952c36'));text(298,203,'DOKUMEN SIMULASI PROYEK - BUKAN DOKUMEN RESMI',8,True,True);cv.setFillColor(colors.black)
     text(298,217.58,'KARTU KONTROL BIMBINGAN AKADEMIK',12,True,True)
     fitted(298,233.42,period_label(meetings),462,12,center=True)
     student=json.loads(r['data'])
@@ -102,12 +104,15 @@ def draw_control_card(root,r,meetings,verify_url,contains_demo=False):
         paragraph(xs[1]+5,top+6,xs[2]-xs[1]-10,bot-top-12,id_date(m['completed_date']),10)
         paragraph(xs[2]+5,top+6,xs[3]-xs[2]-10,bot-top-12,str(m['topic']).replace(' (contoh)',''),10)
         # Reserve clear space for a genuine handwritten signature; never forge a signature.
-        paragraph(xs[3]+3,bot-29,xs[4]-xs[3]-6,27,'('+full_name(m['advisor']).upper()+')',9,True,1)
+        paragraph(xs[3]+3,bot-29,xs[4]-xs[3]-6,27,'('+m['advisor'].upper()+')',9,True,1)
     text(340.39,623.14,'Kendari, '+id_date(r['decided']))
     text(340.39,636.94,'Ketua Program Studi,')
     fitted(340.39,692.14,KAJUR_NAME,188,12)
     cv.setLineWidth(.6);line(340.39,694.2,min(528.94,340.39+cv.stringWidth(KAJUR_NAME,'CardSerifBold',12)),694.2)
     text(340.39,705.94,'NIP : '+KAJUR_NIP,11.5)
-    if contains_demo:
-        text(298,774,'Riwayat simulasi • tidak untuk pengesahan resmi',9,False,True)
+    q=QrCodeWidget(verify_url);x0,y0,x1,y1=q.getBounds();side=78
+    dr=Drawing(side,side,transform=[side/(x1-x0),0,0,side/(y1-y0),-x0*side/(x1-x0),-y0*side/(y1-y0)]);dr.add(q)
+    renderPDF.draw(dr,cv,77,H-696)
+    text(66.62,706,'QR verifikasi internal Kajur',9,True)
+    paragraph(66.62,727,462,45,'Persetujuan simulasi melalui akun Kajur. QR bukan tanda tangan elektronik tersertifikasi. Paraf dosen PA diisi secara basah. '+('Kartu memuat riwayat bimbingan simulasi. ' if contains_demo else '')+'Verifikasi QR menggunakan server aplikasi yang sama.',9)
     cv.showPage();cv.save();return out.getvalue()

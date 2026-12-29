@@ -1,4 +1,3 @@
-import {Topik2, KHS, Outcome} from './features/akademik/Topik2.jsx';
 import './features/tugas_akhir/tugas_akhir.css';
 import React from 'react';
 import {
@@ -144,7 +143,6 @@ function Pages({ app, d }) {
   const banner = (
     <Banner
       title={p === 'dashboard' ? (admin ? (d.u.role === 'kajur' ? 'Selamat datang, Ketua Jurusan!' : 'Selamat datang, Administrator!') : student ? 'Selamat datang, ' + d.display_name + '!' : 'Selamat datang, Bapak/Ibu Dosen!') : (p === 'prestasi' && student ? 'Laporan Bukti Prestasi' : d.title)}
-      sub={['prediksi','ringkasan-prediksi','risiko'].includes(p)?'Topik 2 · Estimasi masa studi dengan ambang tepat waktu 48 bulan.':undefined}
       role={'PORTAL ' + ROLE[d.u.role].toUpperCase()}
       hero={p === 'dashboard'}
     />
@@ -162,7 +160,7 @@ function Pages({ app, d }) {
         <ActionFocus d={d} />
         <div className="two-col">
           <Graph data={d.chart} />
-          {student && !d.khs?.ready?<Card title="Prediksi masih terkunci"><p>Lengkapi IPS, SKS, dan IPK hingga semester 4 untuk melihat estimasi.</p><a href="/prediksi" className="btn primary">Lengkapi data</a></Card>:<Outcome source={s.asal_hasil} prediction={s.prediction}/>}
+          <Risk s={s} d={d} app={app} />
         </div>
         <Reminder d={d} />
         <Notes d={d} />
@@ -196,7 +194,6 @@ function Pages({ app, d }) {
       <>
         <Profile s={s} d={d} />
         <Profile360 d={d} />
-        {d.u.role==='kajur' && s.status_mahasiswa==='aktif' && <details className="v75-details"><summary className="btn soft">KHS semester 1–4 · Koreksi Kajur</summary><KHS d={d} app={app} key={s.NIM+'-'+d.khs?.version}/></details>}
         {p === 'detail' && <EditAcademicPanel app={app} d={d} s={s} />}
         {student && p === 'profil' && <><ProfileAchievements d={d} /><ProfileEdit app={app} d={d} /></>}
         {d.u.role === 'kajur' && <a className="btn soft" href={url('/pa', { q: s.NIM })}>Kelola penetapan PA</a>}
@@ -218,7 +215,7 @@ function Pages({ app, d }) {
           ))}
         </div>
         {app.state.tab === 'prediksi' ? (
-          (student && !d.khs?.ready?<Card title="Prediksi masih terkunci"><p>Lengkapi IPS, SKS, dan IPK hingga semester 4 untuk melihat estimasi.</p><a href="/prediksi" className="btn primary">Lengkapi data</a></Card>:<Outcome source={s.asal_hasil} prediction={s.prediction}/>)
+          <Risk s={s} d={d} app={app} />
         ) : app.state.tab === 'bimbingan' ? (
           <>
             <Mentoring app={app} d={d} compact />
@@ -243,11 +240,32 @@ function Pages({ app, d }) {
         <Semester s={s} />
       </>
     );
-  } else if (['ringkasan-prediksi','prediksi','risiko'].includes(p)) {
-    body = <Topik2 d={d} app={app} key={p+d.u.id}/>;
-  } else if (['mahasiswa','monitoring','laporan'].includes(p)) {
+  } else if (student && p === 'prediksi') {
     body = (
       <>
+        <div className="two-col">
+          <Risk s={s} d={d} app={app} />
+          <ManualPredict app={app} d={d} />
+        </div>
+      </>
+    );
+  } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
+    body = (
+      <>
+        {p === 'prediksi' && (admin ? (
+          <>
+            <Overview d={d} app={app} />
+            <CohortReportTable rows={d.cohort_summary || []} title="Prediksi per Angkatan" />
+            <RiskBreakdownCard items={d.risk_breakdown || []} />
+          </>
+        ) : (
+          <>
+            <Card title="Jalankan prediksi bimbingan" action={<Predict app={app} d={d} year={d.query?.year} />}>
+              <small>Ambang tepat waktu 48 bulan, berdasarkan data semester 4.</small>
+            </Card>
+            <RiskBreakdownCard items={d.risk_breakdown || []} />
+          </>
+        ))}
         {p === 'laporan' && (
           <>
             {d.cohort_summary?.length > 0 && <CohortReportTable rows={d.cohort_summary} />}
@@ -256,7 +274,7 @@ function Pages({ app, d }) {
           </>
         )}
         {p === 'mahasiswa' && <ManageStudentsPanel app={app} d={d} />}
-
+        {p === 'prediksi' && <ManualPredict app={app} d={d} />}
         {p === 'monitoring' && (
           <div className="two-col">
             <Graph data={d.chart} />

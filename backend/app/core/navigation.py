@@ -64,9 +64,9 @@ NAV = {
         ("dosen", "Rekap Dosen PA", "user"),
         ("mahasiswa", "Data Mahasiswa", "users"),
         ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("prediksi", "Estimasi Kelulusan", "cap"),
         ("peringatan", "Pusat Peringatan", "bell"),
-        ("bimbingan", "Monitoring Bimbingan", "message"),
+        ("bimbingan", "Pemantauan Bimbingan", "message"),
         ("prestasi", "Kegiatan & Prestasi", "cap"),
         ("konfirmasi", "Pantau Kartu Bimbingan", "check"),
         ("laporan", "Laporan Prodi", "file"),
@@ -77,7 +77,7 @@ NAV = {
         ("dashboard", "Beranda", "dashboard"),
         ("mahasiswa", "Mahasiswa Bimbingan", "users"),
         ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("prediksi", "Estimasi Kelulusan", "cap"),
         ("peringatan", "Peringatan Mahasiswa", "bell"),
         ("bimbingan", "Bimbingan & Kartu 4 Sesi", "message"),
         ("prestasi", "Prestasi Mahasiswa PA", "cap"),
@@ -89,7 +89,7 @@ NAV = {
         ("dashboard", "Beranda", "dashboard"),
         ("profil", "Profil & Biodata", "user"),
         ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("prediksi", "Estimasi Studi Saya", "cap"),
         ("peringatan", "Peringatan Saya", "bell"),
         ("bimbingan", "Bimbingan Akademik", "message"),
         ("prestasi", "Kegiatan & Prestasi", "cap"),
@@ -98,15 +98,16 @@ NAV = {
     + COMMON,
     "kajur": [],
 }
-for role in ("admin","dosen"):
-    NAV[role].extend([("ringkasan-prediksi","Ringkasan Prediksi","dashboard"),("risiko","Mahasiswa Berisiko","bell")])
+NAV["admin"].insert(2, ("pa", "Pengajuan PA", "check"))
+NAV["dosen"].insert(2, ("pa", "Persetujuan PA", "check"))
+NAV["mahasiswa"].insert(2, ("pa", "Penasihat Akademik", "users"))
 
 NAV["kajur"] = (
     [("dashboard", "Beranda Kajur", "dashboard")]
     + [
         (
             p,
-            "Penetapan Dosen PA" if p == "pa" else ("Pengesahan Kartu 4 Sesi" if p == "konfirmasi" else label),
+            "Penetapan & Pengajuan PA" if p == "pa" else ("Pengesahan Kartu 4 Sesi" if p == "konfirmasi" else label),
             ic,
         )
         for p, label, ic in NAV["admin"]
@@ -116,7 +117,7 @@ NAV["kajur"] = (
         ("audit", "Riwayat Audit Sistem", "database"),
         ("audit-model", "Audit Metodologi & Model", "database"),
     ]
-    + [("pa","Penetapan Dosen PA","check")] + COMMON
+    + COMMON
 )
 
 for role, items in INTEGRATED_NAV.items():

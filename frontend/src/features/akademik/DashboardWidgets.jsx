@@ -164,7 +164,7 @@ export function Overview({ app, d }) {
         <div className="v71-metric v71-metric-green">
           <div className="v71-metric-top">
             <span className="v71-metric-icon"><Icon name="target" /></span>
-            <Info label="Syarat estimasi">Mahasiswa aktif dengan rekap IPS, SKS, dan IPK semester 1–4 yang lengkap.</Info>
+            <Info label="Syarat estimasi">Mahasiswa aktif dengan rekap IPK, SKS, cuti, dan prestasi semester 1–4 yang lengkap.</Info>
           </div>
           <strong><MotionNumber value={o.eligible} /></strong>
           <b>Data lengkap</b>
@@ -184,7 +184,7 @@ export function Rank({ d, short = false }) {
       <Table
         head={['Dosen PA', 'Bimbingan', 'Diprediksi', 'Prioritas', 'Rata-rata durasi', 'Aksi']}
         rows={(short ? d.ranking.slice(0, 5) : d.ranking).map(r => [
-          <b>{d.pa_names?.[r.name]||r.name}</b>,
+          <b>{r.name}</b>,
           r.total,
           r.predicted,
           <><b className="red-text">{r.risk}</b><div className="rank-track"><i style={{ width: (r.total ? r.risk / r.total : 0) * 100 + '%' }} /></div></>,
@@ -206,7 +206,7 @@ export function Directory({ d }) {
       <Table
         head={['Dosen PA', 'Bimbingan', 'Prioritas', 'Dalam tindak lanjut / belum', 'Selesai', 'Catatan', 'Akun']}
         rows={d.directory.map(r => [
-          <a href={url('/mahasiswa', { advisor: r.name })}><b>{d.pa_names?.[r.name]||r.name}</b></a>,
+          <a href={url('/mahasiswa', { advisor: r.name })}><b>{r.name}</b></a>,
           r.total,
           r.risk,
           r.open,
@@ -277,7 +277,7 @@ export function ActionFocus({ d }) {
     const edomTodo = sum.edom_pending || 0;
     const taStage = sum.ta_stage;
     const steps = [
-      { title: 'Penasihat Akademik (PA)', done: paOk, desc: paOk ? s.Dosen_PA : 'Belum ditetapkan', href: '/profil', cta: 'Lihat profil' },
+      { title: 'Penasihat Akademik (PA)', done: paOk, desc: paOk ? s.Dosen_PA : 'Belum ditetapkan', href: '/pa', cta: 'Ajukan PA' },
       { title: 'Minat & Bakat', done: minatOk, desc: minatOk ? 'Sudah diisi' : 'Belum diisi', href: '/minat-saya', cta: 'Isi Minat' },
       { title: 'Bimbingan Semester', done: bimCount >= 4, desc: bimCount + '/4 sesi selesai', href: bimCount >= 4 ? '/konfirmasi' : '/bimbingan', cta: bimCount >= 4 ? 'Cetak PDF' : 'Ajukan Jadwal' },
       { title: 'Evaluasi Dosen (EDOM)', done: edomTodo === 0, desc: edomTodo === 0 ? 'Semua selesai' : edomTodo + ' mata kuliah belum diisi', href: '/edom-isi', cta: 'Isi EDOM' },
@@ -300,7 +300,7 @@ export function ActionFocus({ d }) {
   const pendingApps = (d.appointments || []).filter(a => a.state === 'Menunggu PA').length;
   const pendingCf = (d.confirm || []).filter(c => c.state === 'Menunggu Kajur').length;
   const cards = [];
-  if (role === 'kajur') cards.push(['Belum memiliki PA',d.stats?.unassigned||0,'/mahasiswa?advisor=missing','Tinjau mahasiswa']);
+  if (role === 'dosen' || role === 'kajur') cards.push(['Pengajuan PA Menunggu', d.pa_pending || 0, '/pa', 'Tinjau PA']);
   if (role === 'dosen' || role === 'kajur') cards.push(['Jadwal Bimbingan Menunggu', pendingApps, '/bimbingan', 'Konfirmasi']);
   if (role === 'kajur') cards.push(['Kartu 4 Sesi Menunggu Kajur', pendingCf, '/konfirmasi', 'Sahkan PDF']);
   if (role === 'admin' || role === 'kajur') cards.push(['Bukti Prestasi Menunggu', sum.prestasi_t3_pending || 0, '/prestasi-detail', 'Verifikasi']);
@@ -352,7 +352,9 @@ export function WorkflowLinks({ d }) {
   return (
     <Card title="Tindak Lanjut Akademik">
       <div className="v71-quick-links">
-        {d.u.role==='kajur'&&<a href="/pa"><Icon name="users"/><span>Penetapan Dosen PA</span><Icon name="arrow"/></a>}
+        {(d.u.role !== 'mahasiswa' || (d.s?.status_mahasiswa === 'aktif' && !d.s?.Dosen_PA)) && (
+          <a href="/pa"><Icon name="users" /><span>Pengajuan PA {d.pa_pending != null ? '· ' + d.pa_pending + ' menunggu' : ''}</span><Icon name="arrow" /></a>
+        )}
         <a href="/bimbingan"><Icon name="message" /><span>Bimbingan · {pending} menunggu</span><Icon name="arrow" /></a>
         <a href="/konfirmasi"><Icon name="file" /><span>Konfirmasi Kajur · {cf} menunggu</span><Icon name="arrow" /></a>
       </div>

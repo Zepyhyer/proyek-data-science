@@ -57,10 +57,6 @@ def alerts(c,u,rows,base):
         if nim and nim not in active:track=False
         key='t'+str(t)+'-'+str(key)
         out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,urgent=urgent,target=target or topic_link(t,u)['url']))
-    for e in c.execute("SELECT * FROM t2_events WHERE recipient=? ORDER BY created DESC",(role,)):
-        if e['nim'] in active:
-            add(2,e['id'],e['body'],'Bimbingan' if e['target'].startswith('/bimbingan') else 'Akademik',
-                nim=e['nim'],target=e['target'],track=False)
     # TA: source rows matched by NIM, use live graduated status from the common directory.
     if role in ('admin','kajur','dosen','mahasiswa'):
         from backend.app.modules.tugas_akhir.service import store

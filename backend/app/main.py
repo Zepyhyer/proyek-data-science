@@ -46,8 +46,6 @@ if not keyfile.exists():
 @asynccontextmanager
 async def lifespan(app):
     init()
-    from backend.app.modules.akademik.khs import install
-    install()
     init_integration()
     yield
 
@@ -162,7 +160,7 @@ def render(req: Request, template: str = "page.html", **ctx):
                         base["avatar_url"] = f"/profile-file/{u['ref']}/photo"
                         base["has_photo"] = True
     if u and u["role"] == "kajur":
-        base["display_name"] = os.environ.get("MONITOR_KAJUR_DISPLAY") or u["ref"]
+        base["display_name"] = "Rizal Adi Saputra, S.T., M.Kom."
     context = base | ctx
     if req.headers.get("accept") == "application/json" or req.scope.get("portal_api"):
         from backend.app.shared.portal_contract import make_payload
@@ -173,8 +171,8 @@ def render(req: Request, template: str = "page.html", **ctx):
             )
             if u and context.get("page") in INTEGRATED_PAGES:
                 payload.update(integrated_payload(c, u, context["page"], req.query_params))
-        return JSONResponse(jsonable_encoder(payload),headers={"Cache-Control":"no-store"})
-    if not u and (req.query_params.get("classic") == "1" or req.headers.get("x-portal-classic") == "1"):
+        return JSONResponse(jsonable_encoder(payload))
+    if req.query_params.get("classic") == "1" or req.headers.get("x-portal-classic") == "1":
         return HTMLResponse(env.get_template(template).render(**context))
     return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
 
@@ -349,8 +347,6 @@ from backend.app.modules.minat_prestasi.router import create_topic3_router
 from backend.app.modules.riset.router import router as topik4_router
 from backend.app.modules.tugas_akhir.router import create_topik1_router
 
-from backend.app.modules.akademik.topik2 import router as t2_router
-app.include_router(t2_router)
 app.include_router(create_akademik_router(render, lambda: now()))
 app.include_router(create_bimbingan_router(render, lambda: now(), keyfile))
 app.include_router(create_administrasi_router(render))
@@ -416,7 +412,7 @@ def page(req: Request, page: str):
         if page in ("dashboard", "bimbingan"):
             common["appointments"] = appointments(c, u)
         if page == "dashboard":
-            common["pa_pending"] = 0
+            common["pa_pending"] = sum(r["state"] == "Menunggu" for r in pa_request_rows(c, u))
         if page in ("dashboard", "konfirmasi", "bimbingan"):
             common["confirm"] = confirmations(c, u)
         if page == "prestasi":

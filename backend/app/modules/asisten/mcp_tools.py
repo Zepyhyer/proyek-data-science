@@ -25,8 +25,8 @@ PORTAL_ARCHITECTURE_DOC = """# Sistem Informasi Akademik Terpadu — Jurusan Tek
 
 Aplikasi web terpadu (FastAPI + React/Vite + SQLite/PostgreSQL) untuk Jurusan Teknik Informatika Universitas Halu Oleo (TI UHO) dengan 4 peran pengguna:
 - **Mahasiswa**: memantau IPK/IPS/SKS, estimasi masa studi, bimbingan & Kartu Bimbingan 4 Sesi, pengajuan & progres Tugas Akhir, pemetaan minat & laporan prestasi, cek kemiripan judul TA, dan pengisian EDOM.
-- **Dosen PA / Dosen TI**: memantau mahasiswa bimbingan PA, mengonfirmasi jadwal dan mencatat sesi bimbingan, memantau TA bimbingan/pengujian, melihat jadwal ujian & kuota beban dosen, memantau minat/prestasi bimbingan, cek riset, dan melihat hasil EDOM pribadi.
-- **Administrator** & **Ketua Jurusan (Kajur / Super Admin)**: akses menyeluruh lintas prodi untuk seluruh 5 layanan, penetapan PA dan pengesahan Kartu 4 Sesi khusus Kajur, seleksi judul & penetapan pembimbing/penguji TA, penjadwalan ujian, pemantauan kelulusan, verifikasi prestasi, pengelolaan EDOM, pembuatan akun mahasiswa baru, dan audit sistem/model (khusus Kajur).
+- **Dosen PA / Dosen TI**: memantau mahasiswa bimbingan PA, menyetujui jadwal & Kartu Bimbingan 4 Sesi, memantau TA bimbingan/pengujian, melihat jadwal ujian & kuota beban dosen, memantau minat/prestasi bimbingan, cek riset, dan melihat hasil EDOM pribadi.
+- **Administrator** & **Ketua Jurusan (Kajur / Super Admin)**: akses menyeluruh lintas prodi untuk seluruh 5 layanan, penetapan PA, pengesahan Kartu 4 Sesi, seleksi judul & penetapan pembimbing/penguji TA, penjadwalan ujian, pemantauan kelulusan, verifikasi prestasi, pengelolaan EDOM, pembuatan akun mahasiswa baru, dan audit sistem/model (khusus Kajur).
 
 ## 5 Modul Terpadu (Topik 1–5)
 1. **Topik 1 — Tugas Akhir (TA)**:
@@ -36,9 +36,9 @@ Aplikasi web terpadu (FastAPI + React/Vite + SQLite/PostgreSQL) untuk Jurusan Te
    - Alur 5 tahap TA: (1) Pengajuan Judul -> (2) Pengajuan Proposal (batas 90 hari, 12 berkas SOP) -> (3) Sidang Komisi (batas 180 hari, 6 berkas SOP, tanpa ajukan jadwal ujian) -> (4) Ujian Skripsi (14 berkas SOP) -> (5) Yudisium / Wisuda (5 berkas Yudisium).
    - Aturan jadwal & transisi tahap: Jadwal ujian hari Jumat (Pagi 08:00–10:00, Siang 13:00–15:00, Sore 15:30–17:30) dioptimasi dengan MILP agar bebas bentrok jadwal mengajar dosen. Rentang minimal antar tahap 30 hari; tombol lanjut tahap baru terbuka setelah tanggal jadwal ujian tahap sebelumnya terlewati; tombol Tandai Lulus aktif setelah 5/5 berkas Yudisium lengkap.
    - Halaman Monitoring TA mendukung pencarian (hanya TA, tanpa mencampur Dosen PA), filter Dosen TA & Peran TA (Pembimbing/P1/P2/Penguji/Ketua/Anggota), sorting animasi per kolom, status durasi (`Dalam batas` / `Melewati Batas` / `Lulus`), dan rekap kelulusan per tahun & semester di Kuota & Beban Dosen.
-2. **Topik 2 — Prediksi Kelulusan**:
+2. **Topik 2 — Akademik, Bimbingan PA & Estimasi Kelulusan**:
    - Pemantauan IPK, IPS, SKS, grafik perkembangan per semester, dan estimasi lama studi berbasis model Ridge Regression (ambang tepat waktu 48 bulan; memerlukan data minimal semester 4).
-   - Mahasiswa wajib mengisi IPS dan SKS semester 1–4 dan IPK KHS semester 4 sebelum hasil terbuka. PA ditetapkan hanya oleh Kajur. Catatan dua arah tersedia setelah jadwal dikonfirmasi. Kajur dapat menyetujui kartu secara massal.
+   - Pengelolaan Penasihat Akademik (PA), pengajuan jadwal bimbingan, catatan bimbingan, dan Kartu Bimbingan 4 Sesi (konfirmasi PA lalu pengesahan Kajur).
    - Catatan metodologi: Estimasi adalah alat bantu pendampingan dini, bukan kepastian kelulusan atau keputusan DO.
 3. **Topik 3 — Minat, Bakat & Prestasi**:
    - Pemetaan minat & bakat mahasiswa ke kategori KBK (KCV, RPL, Jaringan/KBJ, Data Science/AI, dll.), uji simulasi pemetaan minat, Rekomendasi Optimasi PA, serta pelaporan & verifikasi berkas prestasi mahasiswa.
@@ -180,7 +180,7 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Opsional: NIM atau nama mahasiswa dalam cakupan akun.",
+                    "description": "Opsional: NIM (mis. E1E124003) atau nama mahasiswa dalam cakupan akun.",
                 },
                 "include_schedule": {
                     "type": "boolean",

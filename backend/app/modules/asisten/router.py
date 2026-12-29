@@ -65,12 +65,6 @@ def create_asisten_router() -> APIRouter:
                     nav,
                 )
 
-            if u["role"]=="mahasiswa" and scoped and not scoped[0]["khs"]["ready"] and any(
-                term in q.lower() for term in ("prediksi","ipk","ips","kelulusan","lulus","estimasi","sks")):
-                return JSONResponse({"message":"Hasil masih terkunci. Lengkapi IPS, SKS, dan IPK sesuai KHS semester 1–4.",
-                    "items":[{"title":"Lengkapi data","url":"/prediksi"}],"mode":"Asisten lokal"})
-            if any(s.get("asal_hasil")=="KHS" for s in scoped):
-                return JSONResponse(local_fallback())
             result = await ask_groq_with_mcp(q, ctx, local_fallback, history=history)
             return JSONResponse(result)
 

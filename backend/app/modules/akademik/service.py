@@ -10,8 +10,8 @@ def display_status(s):
     p=s.get('prediction') or {}
     if st=='lulus':return 'Lulus'
     if st=='do':return 'DO'
+    if p.get('melewati_batas_berjalan') or p.get('melewati_ambang'):return 'Telat Lulus'
     if p.get('lama_studi_perkiraan_bulan') is None:return 'Belum Diprediksi'
-    if p['lama_studi_perkiraan_bulan']>48:return 'Telat Lulus'
     return 'Tepat Waktu'
 
 LABELS={'ipk_sem4':'IPK semester 4','sks_kumulatif_sem4':'SKS semester 4','jml_mk_mengulang':'Mata kuliah mengulang','n_cuti':'Semester cuti','jumlah_prestasi':'Prestasi terverifikasi'}
@@ -126,15 +126,6 @@ def filtered(req,rows):
     sort=req.query_params.get('sort','')
     if sort in ('low','high'):
         shown.sort(key=lambda s:(s.get('ipk_terakhir_tersedia') is None,(s.get('ipk_terakhir_tersedia') or 0)*(1 if sort=='low' else -1),s['nim']))
-    from .khs import months
-    page=req.url.path.rsplit('/',1)[-1]
-    if page in ('risiko','prediksi','ringkasan-prediksi','unduh','hitung'):
-        shown=[s for s in shown if s['status_mahasiswa']=='aktif']
-    if page=='risiko':
-        shown=[s for s in shown if months(s)>48]
-        shown.sort(key=months,reverse=sort!='asc')
-    elif pa and not sort:
-        shown.sort(key=lambda s:(0 if months(s)>48 else 1 if months(s) else 2,-months(s),s['nim']))
     return shown
 
 
@@ -283,8 +274,6 @@ def save_student_record(c, u, fields, *, is_create: bool, reason: str, audit_fn,
         if existing:
             raise ValueError(f'NIM {nim_raw} sudah terdaftar pada data mahasiswa.')
         advisor=str(fields.get('advisor') or fields.get('dosen_pa') or '').strip() or None
-        if advisor and u['role']!='kajur':
-            raise ValueError('Hanya Kajur dapat menetapkan PA.')
         if advisor and not c.execute('SELECT 1 FROM advisor_catalog WHERE name=?', (advisor,)).fetchone():
             raise ValueError('Dosen PA tidak terdaftar pada katalog dosen.')
         nim, cohort, data=build_student_data(fields, existing=None, advisor=advisor, is_create=True)
@@ -347,7 +336,6 @@ def import_students_csv_rows(c, u, raw_bytes: bytes, *, audit_fn, lock_fn, recal
                 updated+=1
             else:
                 advisor=fields.get('advisor')
-                if advisor and u['role']!='kajur':raise ValueError('Hanya Kajur dapat menetapkan PA.')
                 if advisor and not c.execute('SELECT 1 FROM advisor_catalog WHERE name=?', (advisor,)).fetchone():
                     raise ValueError(f'Dosen PA "{advisor}" tidak ditemukan.')
                 nim, cohort, new_data=build_student_data(fields, existing=None, advisor=advisor, is_create=True)

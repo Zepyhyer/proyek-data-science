@@ -78,7 +78,7 @@ def strict_initial_account(account) -> bool:
     )
 
 
-def _raw_scope(c, u):
+def scope(c, u):
     if u["role"] in ("admin", "kajur"):
         return student_rows(c)
     if u["role"] == "dosen":
@@ -86,11 +86,6 @@ def _raw_scope(c, u):
     if u["role"] == "mahasiswa":
         return student_rows(c, "WHERE nim=?", (u["ref"],))
     return []
-
-
-def scope(c, u):
-    from backend.app.modules.akademik.khs import overlay
-    return overlay(c, u, _raw_scope(c, u))
 
 
 def owned(c, u, nim: str):
@@ -101,8 +96,7 @@ def owned(c, u, nim: str):
         or (u["role"] == "mahasiswa" and u["ref"] != nim)
     ):
         raise HTTPException(404, "Mahasiswa tidak ditemukan.")
-    from backend.app.modules.akademik.khs import overlay
-    return overlay(c, u, s)[0]
+    return s[0]
 
 
 def query_scope(u, alias: str = ""):

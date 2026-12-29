@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card as DefaultCard, Stat as DefaultStat, Table as DefaultTable, Icon as DefaultIcon } from '../../components/CommonUI.jsx';
-import { SearchSuggest } from './MinatPortalView.jsx';
+import { SearchSuggest, hasWholeWord } from './MinatPortalView.jsx';
 
 export function MinatBimbinganView({ d, ui }) {
   const { Card, Stat, Table, Icon } = { Card: DefaultCard, Stat: DefaultStat, Table: DefaultTable, Icon: DefaultIcon, ...ui };
@@ -18,12 +18,13 @@ export function MinatBimbinganView({ d, ui }) {
     if (!qLower) return true;
     const recText = (r.recommendations || []).map(x => x.name).join(' ');
     const kwText = (r.top_keywords || []).join(' ');
-    return `${r.nim} ${r.name} ${r.keyword_minat || ''} ${r.kategori_utama || ''} ${kwText} ${recText}`.toLowerCase().includes(qLower);
+    return String(r.nim || '').toLowerCase().startsWith(qLower)
+      || hasWholeWord(`${r.name || ''} ${r.keyword_minat || ''} ${r.kategori_utama || ''} ${kwText} ${recText}`, qLower);
   });
 
   const groups = React.useMemo(() => {
     if (!qLower) return [];
-    const mhs = all.filter(r => `${r.nim} ${r.name}`.toLowerCase().includes(qLower)).slice(0, 4).map(r => ({
+    const mhs = all.filter(r => String(r.nim || '').toLowerCase().startsWith(qLower) || hasWholeWord(r.name, qLower)).slice(0, 4).map(r => ({
       key: 'mb-' + r.nim, val: r.nim, label: r.name,
       sub: `${r.nim} · Angkatan ${r.cohort}` + (r.keyword_minat ? ` · ${r.keyword_minat.slice(0, 50)}` : ''),
       badge: r.keyword_minat ? 'Sudah Isi' : 'Belum', badgeTone: r.keyword_minat ? 'success' : 'pending',
@@ -32,10 +33,10 @@ export function MinatBimbinganView({ d, ui }) {
     const recMap = new Map();
     for (const r of all) {
       for (const t of (r.top_keywords || [])) {
-        if (t.toLowerCase().includes(qLower)) kwMap.set(t, (kwMap.get(t) || 0) + 1);
+        if (hasWholeWord(t, qLower)) kwMap.set(t, (kwMap.get(t) || 0) + 1);
       }
       for (const rc of (r.recommendations || [])) {
-        if (rc.name && rc.name.toLowerCase().includes(qLower)) recMap.set(rc.name, (recMap.get(rc.name) || 0) + 1);
+        if (rc.name && hasWholeWord(rc.name, qLower)) recMap.set(rc.name, (recMap.get(rc.name) || 0) + 1);
       }
     }
     const kws = [...kwMap.entries()].slice(0, 4).map(([t, cnt]) => ({

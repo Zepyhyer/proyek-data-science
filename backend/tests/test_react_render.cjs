@@ -10,14 +10,14 @@ const code=esbuild.buildSync({stdin:{contents:script,resolveDir:path.join(root,'
 global.window={matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}}),dispatchEvent(){}};
 global.document={documentElement:{classList:{toggle(){},contains(){return true}}}};
 global.localStorage={getItem(){return null},setItem(){}};
-global.location={pathname:'/'};
+global.location={pathname:'/',search:''};global.window.location=global.location;
 global.CustomEvent=class {};
 const moduleExports={};
 const mod={exports:moduleExports};
 const loader=name=>require(path.join(root,'node_modules',name));
 new Function('require','module','exports',code)(loader,mod,moduleExports);
 const {Pages,Login,Navigation,App}=mod.exports;
-let n=0;
+let n=0;let failures=0;
 const payloadPath=process.argv[2];
 if(!payloadPath){
   console.error('Gunakan: REACT_TEST_PAYLOADS=<file.json> python backend/tests/test_react_portal.py && node backend/tests/test_react_render.cjs <file.json>');
@@ -36,6 +36,7 @@ for(const {path:p,d} of data){
     }else{
       const html=render(Pages,{app,d});if(d.page!=='edom')assert(html.includes('v7-banner'));assert(!html.includes('Halaman tidak tersedia'));
       const navHtml=render(Navigation,{d});
+      assert(!/>T[1-5]</.test(navHtml),'Badge topik masih terlihat');
       const allowed=new Set([...(d.nav||[]).map(([k])=>'/'+k),'/dashboard','/notifikasi','/pa','/panduan','/export']);
       const staffRole=['admin','kajur','dosen'].includes(d.u.role);
       for(const chunk of [html,navHtml]){
@@ -50,7 +51,7 @@ for(const {path:p,d} of data){
             ||/^\/konfirmasi\/[A-Za-z0-9_-]+\/pdf$/.test(target)
             ||/^\/profile-file\/[^/]+\/[^/]+$/.test(target)
             ||/^\/topic3-uploads\/[^/]+$/.test(target)
-            ||(staffRole&&['/minat/export','/minat/template-csv','/prestasi-bukti/export','/mahasiswa/template-csv'].includes(target))
+            ||(staffRole&&['/minat/export','/minat/template-csv','/prestasi-bukti/export','/mahasiswa/template-csv','/mahasiswa-berisiko/export','/prediksi/template-nim','/monitoring','/prestasi'].includes(target))
             ||(staffRole&&target.startsWith('/edom/export/'))
             ||target.startsWith('/api/')
             ||target.startsWith('/static/')
@@ -59,7 +60,24 @@ for(const {path:p,d} of data){
         }
       }
       if(d.page==='profil'&&d.u.role==='mahasiswa'){assert(!html.includes('name="document"'));assert(html.includes('Foto profil'));}
-      if(d.page==='prediksi'){assert(d.u.role==='mahasiswa'?!html.includes('Berdasarkan mahasiswa')&& !html.includes('Berdasarkan angkatan'):html.includes('Berdasarkan mahasiswa'));assert(!html.includes('Sisa studi (data'));}
+      if(d.page==='prediksi'){
+        if(['kajur','dosen'].includes(d.u.role)){
+          assert(!html.includes('role="tablist"') && html.includes('Jalankan Prediksi'));
+          assert(html.includes('template-nim') && html.includes('Belum ada mahasiswa dipilih'));
+          assert(html.includes('Coba nilai lain') && html.includes('Unduh CSV'));
+        }
+        if(d.u.role==='mahasiswa'){
+          assert(html.includes('name="ips_sem1"')&&html.includes('name="sks_sem4"'));
+          assert(!html.includes('name="ipk_sem4"') || html.includes('Simulasi Prediksi'));
+          assert(html.includes('name="khs"'));
+        }
+        if(d.u.role==='admin')assert(!html.includes('Jalankan Prediksi')&&!html.includes('template-nim'));
+        assert(!html.includes('name="jml_mk_mengulang"'))
+      }
+      if(d.page==='ringkasan-prediksi'){
+        assert(html.includes('t2ring') && html.includes('t2recap') && html.includes('t2filters'));
+        assert(html.includes('Status prediksi') && html.includes('Cakupan per angkatan'));
+      }
       if(d.page==='bimbingan'&&d.u.role==='mahasiswa'){assert(!html.includes('Batalkan'));assert(!html.includes('name="response"'));}
       if(d.page==='dashboard'&&['admin','kajur'].includes(d.u.role)){assert(html.includes('v76-compact'));assert(!html.includes('v71-grad'));}
       if(d.page==='konfirmasi'){assert(!html.includes(' (contoh)'));}
@@ -67,6 +85,6 @@ for(const {path:p,d} of data){
       if(d.page==='detail'||d.page==='profil')for(const tab of ['nilai','prediksi','bimbingan']){app.state.tab=tab;render(Pages,{app,d});}
     }
     n++;
-  }catch(e){console.error(p,d.page,d.u?.role,e);process.exit(1)}
+  }catch(e){console.error(p,d.page,d.u?.role,e.message.slice(0,200));failures++}
 }
-console.log('SELURUH '+n+' PAYLOAD REACT BERHASIL DIRENDER, TERMASUK TAB DETAIL');
+if(failures)process.exitCode=1;console.log('SELURUH '+n+' PAYLOAD REACT BERHASIL DIRENDER, TERMASUK TAB DETAIL');

@@ -1,4 +1,4 @@
-"""Centralized role navigation configuration."""
+"""Centralized role navigation configuration (Revisi Topik-2: 4-grup sidebar & 3 submenu Topik 2)."""
 
 T1_NAV = [
     ("ta-beranda", "Ringkasan Tugas Akhir", "dashboard"),
@@ -58,17 +58,23 @@ ROLES = {
     "kajur": "Ketua Jurusan · Super Admin",
 }
 COMMON = [("pengaturan", "Kata Sandi & Tampilan", "lock"), ("panduan", "Panduan", "info")]
+
+# Revisi #1, #2, #3, #4, #13:
+# - Utama: Beranda, Data Akademik Mahasiswa (Data Akademik Saya / Mahasiswa Bimbingan), Peringatan Dini
+# - Topik 2: Ringkasan Prediksi, Prediksi Kelulusan (Prediksi Saya u/ mhs), Mahasiswa Berisiko
+# - Bimbingan Akademik: Rekap Dosen PA, Penetapan Dosen PA (khusus Kajur), Monitoring Bimbingan, Pengesahan Kartu / Kartu Bimbingan
+# - Administrasi: Laporan Prodi, Manajemen Pengguna, Riwayat Audit (Kajur), Kata Sandi & Tampilan
 NAV = {
     "admin": [
-        ("dashboard", "Beranda Admin", "dashboard"),
+        ("dashboard", "Beranda", "dashboard"),
+        ("mahasiswa", "Data Akademik Mahasiswa", "users"),
+        ("peringatan", "Peringatan Dini", "bell"),
+        ("ringkasan-prediksi", "Ringkasan Prediksi", "chart"),
+        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("mahasiswa-berisiko", "Mahasiswa Berisiko", "alert"),
         ("dosen", "Rekap Dosen PA", "user"),
-        ("mahasiswa", "Data Mahasiswa", "users"),
-        ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Estimasi Kelulusan", "cap"),
-        ("peringatan", "Pusat Peringatan", "bell"),
-        ("bimbingan", "Pemantauan Bimbingan", "message"),
-        ("prestasi", "Kegiatan & Prestasi", "cap"),
-        ("konfirmasi", "Pantau Kartu Bimbingan", "check"),
+        ("bimbingan", "Monitoring Bimbingan", "message"),
+        ("konfirmasi", "Kartu Bimbingan", "check"),
         ("laporan", "Laporan Prodi", "file"),
         ("pengguna", "Manajemen Pengguna", "users"),
     ]
@@ -76,49 +82,52 @@ NAV = {
     "dosen": [
         ("dashboard", "Beranda", "dashboard"),
         ("mahasiswa", "Mahasiswa Bimbingan", "users"),
-        ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Estimasi Kelulusan", "cap"),
-        ("peringatan", "Peringatan Mahasiswa", "bell"),
-        ("bimbingan", "Bimbingan & Kartu 4 Sesi", "message"),
-        ("prestasi", "Prestasi Mahasiswa PA", "cap"),
-        ("konfirmasi", "Status Kartu 4 Sesi", "check"),
+        ("peringatan", "Peringatan Dini", "bell"),
+        ("ringkasan-prediksi", "Ringkasan Prediksi", "chart"),
+        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("mahasiswa-berisiko", "Mahasiswa Berisiko", "alert"),
+        ("bimbingan", "Monitoring Bimbingan", "message"),
+        ("konfirmasi", "Kartu Bimbingan", "check"),
         ("laporan", "Laporan", "file"),
     ]
     + COMMON,
     "mahasiswa": [
         ("dashboard", "Beranda", "dashboard"),
-        ("profil", "Profil & Biodata", "user"),
-        ("monitoring", "Perkembangan Studi", "chart"),
-        ("prediksi", "Estimasi Studi Saya", "cap"),
-        ("peringatan", "Peringatan Saya", "bell"),
-        ("bimbingan", "Bimbingan Akademik", "message"),
-        ("prestasi", "Kegiatan & Prestasi", "cap"),
-        ("konfirmasi", "Kartu Bimbingan (4 Sesi)", "check"),
+        ("profil", "Data Akademik Saya", "user"),
+        ("peringatan", "Peringatan Dini", "bell"),
+        ("prediksi", "Prediksi Saya", "cap"),
+        ("bimbingan", "Bimbingan Saya", "message"),
+        ("konfirmasi", "Kartu Bimbingan", "check"),
     ]
     + COMMON,
-    "kajur": [],
-}
-NAV["admin"].insert(2, ("pa", "Pengajuan PA", "check"))
-NAV["dosen"].insert(2, ("pa", "Persetujuan PA", "check"))
-NAV["mahasiswa"].insert(2, ("pa", "Penasihat Akademik", "users"))
-
-NAV["kajur"] = (
-    [("dashboard", "Beranda Kajur", "dashboard")]
-    + [
-        (
-            p,
-            "Penetapan & Pengajuan PA" if p == "pa" else ("Pengesahan Kartu 4 Sesi" if p == "konfirmasi" else label),
-            ic,
-        )
-        for p, label, ic in NAV["admin"]
-        if p not in ("dashboard", "pengaturan", "panduan")
-    ]
-    + [
-        ("audit", "Riwayat Audit Sistem", "database"),
+    "kajur": [
+        ("dashboard", "Beranda Kajur", "dashboard"),
+        ("mahasiswa", "Data Akademik Mahasiswa", "users"),
+        ("peringatan", "Peringatan Dini", "bell"),
+        ("ringkasan-prediksi", "Ringkasan Prediksi", "chart"),
+        ("prediksi", "Prediksi Kelulusan", "cap"),
+        ("mahasiswa-berisiko", "Mahasiswa Berisiko", "alert"),
+        ("dosen", "Rekap Dosen PA", "user"),
+        ("pa", "Penetapan Dosen PA", "check"),
+        ("bimbingan", "Monitoring Bimbingan", "message"),
+        ("konfirmasi", "Pengesahan Kartu Bimbingan", "check"),
+        ("laporan", "Laporan Prodi", "file"),
+        ("pengguna", "Manajemen Pengguna", "users"),
+        ("audit", "Riwayat Audit", "database"),
         ("audit-model", "Audit Metodologi & Model", "database"),
     ]
-    + COMMON
-)
+    + COMMON,
+}
+
+# Pages retained for direct/backward-compatible URLs without duplicating sidebar menus.
+EXTRA_ALLOWED_PAGES = {
+    "admin": {"monitoring": "Perkembangan Studi", "prestasi": "Kegiatan & Prestasi"},
+    "kajur": {"monitoring": "Perkembangan Studi", "prestasi": "Kegiatan & Prestasi"},
+    "dosen": {"monitoring": "Perkembangan Studi", "prestasi": "Kegiatan & Prestasi"},
+    "mahasiswa": {"monitoring": "Perkembangan Studi", "prestasi": "Kegiatan & Prestasi"},
+}
 
 for role, items in INTEGRATED_NAV.items():
     NAV[role] += items
+    if role != "mahasiswa":
+        NAV[role].append(("prestasi","Kegiatan & Prestasi","cap"))

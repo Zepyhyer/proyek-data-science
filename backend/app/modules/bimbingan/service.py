@@ -1,4 +1,4 @@
-"""Query and workflow helpers for Bimbingan, Konfirmasi, and PA."""
+"""Query and workflow helpers for Bimbingan, Konfirmasi, and PA (Revisi #4, #8, #9)."""
 import json
 from fastapi import HTTPException
 
@@ -19,33 +19,56 @@ def confirmations(c, u):
         sessions = []
         for mid in json.loads(r["session_ids"]):
             meeting = c.execute(
-                "SELECT start_at,end_at,completed_date,state,advisor,CASE WHEN EXISTS(SELECT 1 FROM mentoring_demo md WHERE md.id=mentoring.id) THEN 1 ELSE 0 END AS demo FROM mentoring WHERE id=? AND nim=?",
+                "SELECT id,start_at,end_at,completed_date,state,advisor,topic,CASE WHEN EXISTS(SELECT 1 FROM mentoring_demo md WHERE md.id=mentoring.id) THEN 1 ELSE 0 END AS demo FROM mentoring WHERE id=? AND nim=?",
                 (mid, r["nim"]),
             ).fetchone()
             if meeting:
                 sessions.append(dict(meeting))
+        st_data = json.loads(r["data"])
         result.append(
-            dict(r) | {"name": json.loads(r["data"])["nama_mahasiswa"], "sessions": sessions}
+            dict(r)
+            | {
+                "name": st_data["nama_mahasiswa"],
+                "angkatan": st_data.get("angkatan"),
+                "sessions": sessions,
+            }
         )
     return result
 
 
 def appointments(c, u):
     w, params = query_scope(u, "m")
-    return [
-        dict(r)
-        | {
-            "name": json.loads(r["data"])["nama_mahasiswa"],
-            "topic": r["topic"].replace(" (contoh)", "") if r["demo"] else r["topic"],
-            "response": r["response"] if r["state"] == "Ditolak" else None,
-        }
-        for r in c.execute(
+    rows = list(
+        c.execute(
             "SELECT m.*,s.data,CASE WHEN EXISTS(SELECT 1 FROM mentoring_demo md WHERE md.id=m.id) THEN 1 ELSE 0 END AS demo FROM mentoring m JOIN students s ON m.nim=s.nim"
             + w
             + " ORDER BY m.start_at DESC",
             params,
         )
-    ]
+    )
+    msg_map = {}
+    if rows and u["role"] != "admin":
+        ids = [r["id"] for r in rows]
+        placeholders = ",".join("?" for _ in ids)
+        for msg in c.execute(
+            f"SELECT id,mentoring_id,sender_role,sender_login,sender_name,body,created FROM mentoring_messages WHERE mentoring_id IN ({placeholders}) ORDER BY created ASC, id ASC",
+            ids,
+        ):
+            msg_map.setdefault(msg["mentoring_id"], []).append(dict(msg))
+    out = []
+    for r in rows:
+        st_data = json.loads(r["data"])
+        out.append(
+            dict(r)
+            | {
+                "name": st_data["nama_mahasiswa"],
+                "angkatan": st_data.get("angkatan"),
+                "topic": r["topic"].replace(" (contoh)", "") if r["demo"] else r["topic"],
+                "response": r["response"] if r["state"] == "Ditolak" else None,
+                "messages": msg_map.get(r["id"], []),
+            }
+        )
+    return out
 
 
 def completed_meetings(c, r):
@@ -97,35 +120,33 @@ def pa_context(c, u, req, owned_fn):
     ]
     if u["role"] == "mahasiswa":
         current = owned_fn(c, u, u["ref"])
-        available = [a for a in catalog if a["login_ready"]]
-    elif u["role"] in ("dosen", "kajur"):
+    elif u["role"] == "kajur":
         active_accounts = {
             r["ref"] for r in c.execute("SELECT ref FROM users WHERE role='mahasiswa'")
         }
-        if q:
-            pending_nims = {
-                r["nim"] for r in c.execute("SELECT nim FROM pa_requests WHERE state='Menunggu'")
-            }
-            for s in student_rows(c):
-                if q not in (s["nim"] + " " + s["nama_mahasiswa"]).casefold():
-                    continue
-                if u["role"] == "dosen" and (
-                    s["pembimbing_akademik"] or s["status_mahasiswa"] != "aktif"
-                ):
-                    continue
-                candidates.append(
-                    {
-                        "nim": s["nim"],
-                        "name": s["nama_mahasiswa"],
-                        "cohort": s["angkatan"],
-                        "pa": s["pembimbing_akademik"],
-                        "original": s["pa_original"],
-                        "source": s["pa_source"],
-                        "status": s["status_mahasiswa"],
-                        "pending": s["nim"] in pending_nims,
-                        "account": s["nim"] in active_accounts,
-                    }
-                )
+        pending_nims = {
+            r["nim"] for r in c.execute("SELECT nim FROM pa_requests WHERE state='Menunggu'")
+        }
+        all_students = student_rows(c)
+        for s in all_students:
+            if q and q not in (s["nim"] + " " + s["nama_mahasiswa"]).casefold():
+                continue
+            if not q and s["pembimbing_akademik"]:
+                # When no search query, prioritize unassigned active students first for quick Kajur assignment
+                continue
+            candidates.append(
+                {
+                    "nim": s["nim"],
+                    "name": s["nama_mahasiswa"],
+                    "cohort": s["angkatan"],
+                    "pa": s["pembimbing_akademik"],
+                    "original": s["pa_original"],
+                    "source": s["pa_source"],
+                    "status": s["status_mahasiswa"],
+                    "pending": s["nim"] in pending_nims,
+                    "account": s["nim"] in active_accounts,
+                }
+            )
     state = req.query_params.get("state", "")
     displayed = [r for r in all_requests if not state or r["state"] == state]
     page_rows, pg, pages, pagination = paginate(req, displayed, 20)
@@ -133,7 +154,7 @@ def pa_context(c, u, req, owned_fn):
         "current": current,
         "available": available,
         "catalog": catalog,
-        "candidates": candidates[:30],
+        "candidates": candidates[:50],
         "candidate_count": len(candidates),
         "pa_requests": page_rows,
         "request_total": len(displayed),

@@ -14,7 +14,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from backend.app.core.config import DB, MODEL_VERSION, ROOT, SNAPSHOT
 from backend.app.core.database import connect, init, now, reminders, stamp, verify_password, lock_student, audit
 from backend.app.core.integration_bridge import init_integration, payload as integrated_payload
-from backend.app.core.navigation import INTEGRATED_PAGES, NAV, ROLES
+from backend.app.core.advisor_names import KAJUR_OFFICIAL_NAME
+from backend.app.core.navigation import EXTRA_ALLOWED_PAGES, INTEGRATED_PAGES, NAV, ROLES
 from backend.app.core.security import (
     csrf,
     flash,
@@ -33,7 +34,8 @@ from backend.app.modules.akademik.service import achievements, filtered, paginat
 from backend.app.modules.bimbingan.service import appointments, completed_meetings, confirmations, get_confirmation, pa_request_rows
 
 DB.parent.mkdir(parents=True, exist_ok=True)
-keyfile = DB.parent / "session.key"
+from backend.app.core.config import MODE
+keyfile = DB.parent / ("session-"+MODE+".key")
 if not keyfile.exists():
     try:
         fd = os.open(keyfile, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -58,7 +60,11 @@ app = FastAPI(
     openapi_url=None,
 )
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
-app.mount("/assets", StaticFiles(directory=ROOT / "frontend/dist/assets"), name="frontend-assets")
+# Build lokal Topik 2 terpisah dari bundle yang dilacak oleh repository induk.
+frontend_dist = ROOT / "frontend/dist-topik2"
+if not (frontend_dist / "index.html").is_file():
+    frontend_dist = ROOT / "frontend/dist"
+app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="frontend-assets")
 env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html"]))
 env.filters["status"] = status
 env.filters["fmt"] = lambda x: "—" if x is None else str(round(x, 2)).replace(".", ",") if isinstance(x, float) else str(x)
@@ -108,7 +114,8 @@ async def account_gate(req: Request, call_next):
 
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.getenv("MONITOR_SESSION_SECRET", "").strip() or keyfile.read_text(),
+    session_cookie="ti_"+MODE,
+    secret_key=os.getenv("MONITOR_SESSION_SECRET", "").strip() or keyfile.read_text(encoding="utf-8"),
     same_site="lax",
     https_only=os.getenv("MONITOR_HTTPS") == "1",
     max_age=max(3600, SESSION_IDLE_SECONDS * 6),
@@ -160,7 +167,7 @@ def render(req: Request, template: str = "page.html", **ctx):
                         base["avatar_url"] = f"/profile-file/{u['ref']}/photo"
                         base["has_photo"] = True
     if u and u["role"] == "kajur":
-        base["display_name"] = "Rizal Adi Saputra, S.T., M.Kom."
+        base["display_name"] = KAJUR_OFFICIAL_NAME
     context = base | ctx
     if req.headers.get("accept") == "application/json" or req.scope.get("portal_api"):
         from backend.app.shared.portal_contract import make_payload
@@ -174,7 +181,7 @@ def render(req: Request, template: str = "page.html", **ctx):
         return JSONResponse(jsonable_encoder(payload))
     if req.query_params.get("classic") == "1" or req.headers.get("x-portal-classic") == "1":
         return HTMLResponse(env.get_template(template).render(**context))
-    return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
+    return HTMLResponse((frontend_dist / "index.html").read_text(encoding="utf-8"))
 
 
 @app.exception_handler(HTTPException)
@@ -366,13 +373,14 @@ def page(req: Request, page: str):
     if not u:
         return redirect("/")
     titles = {p: t for p, t, _ in NAV[u["role"]]}
+    titles.update(EXTRA_ALLOWED_PAGES.get(u["role"], {}))
     titles["notifikasi"] = "Notifikasi"
     if page == "nilai" and u["role"] == "mahasiswa":
         return redirect("/monitoring")
     if page not in titles:
         if req.scope.get("portal_api") or req.headers.get("accept") == "application/json" or req.query_params.get("classic") == "1":
             raise HTTPException(404)
-        return HTMLResponse((ROOT / "frontend/dist/index.html").read_text(encoding="utf-8"))
+        return HTMLResponse((frontend_dist / "index.html").read_text(encoding="utf-8"))
     common = {"u": u, "page": page, "title": titles[page], "query": dict(req.query_params)}
     if page in INTEGRATED_PAGES:
         return render(req, **common)

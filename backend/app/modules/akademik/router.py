@@ -23,22 +23,30 @@ from backend.app.core.database import (
 )
 from backend.app.core.security import flash, form, need, owned, redirect, scope, text_field
 from .service import (
+    completeness_info,
     delay_factors,
+    delay_months,
     display_status,
     filtered,
     import_students_csv_rows,
+    is_risky_student,
     manual_prediction,
+    parse_nim_upload_bytes,
     remove_unused_student,
+    risk_sort_key,
+    save_mandiri_draft,
     save_student_record,
 )
 
+
+from .exports import export_file
 
 def create_akademik_router(render, now_fn) -> APIRouter:
     router = APIRouter()
 
     @router.get("/model-results")
     def prediction_api(req: Request):
-        u = need(req, "admin", "dosen", "mahasiswa", "kajur")
+        u = need(req, "dosen", "mahasiswa", "kajur")
         with connect() as c:
             rows = filtered(req, scope(c, u))
         return {
@@ -47,17 +55,13 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             "ambang_bulan": 48,
             "data": [
                 s["prediction"]
-                | {
-                    "jumlah_prestasi": s["jumlah_prestasi"],
-                    "prestasi_tercakup": s["prestasi_tercakup"],
-                }
                 for s in rows
             ],
         }
 
     @router.post("/predict/manual")
     async def predict_manual(req: Request):
-        u = need(req)
+        u = need(req,"mahasiswa","kajur","dosen")
         f = await form(req)
         mode = str(f.get("mode", "cohort"))
         selected = None
@@ -69,6 +73,8 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             nim = text_field(f, "nim", 30)
             with connect() as c:
                 selected = owned(c, u, nim)
+            if u["role"]=="mahasiswa" and not selected.get("mandiri_complete"):
+                raise HTTPException(403, "Lengkapi data akademik terlebih dahulu.")
             if selected["status_mahasiswa"] != "aktif":
                 raise HTTPException(400, "Pilih mahasiswa aktif.")
             if str(f.get("angkatan", "")) != str(selected["angkatan"]):
@@ -83,8 +89,10 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.post("/predict")
     async def predict(req: Request):
-        u = need(req, "admin", "dosen", "kajur")
+        u = need(req, "dosen", "kajur")
         f = await form(req)
+        from backend.app.core.config import MODEL6
+        if not MODEL6:raise HTTPException(409,"Menunggu model kelulusan.")
         nim = str(f.get("nim", ""))
         with connect() as c:
             rows = [owned(c, u, nim)] if nim else scope(c, u)
@@ -106,6 +114,181 @@ def create_akademik_router(render, now_fn) -> APIRouter:
             f'Estimasi berhasil diperbarui: {sum(p["lama_studi_perkiraan_bulan"] is not None for p in result)} dari {len(result)} mahasiswa.',
         )
         return redirect("/detail/" + nim if nim else "/prediksi")
+
+    @router.post("/akademik/mandiri")
+    async def save_student_mandiri(req: Request):
+        u = need(req, "mahasiswa")
+        f = await form(req)
+        fields = {k: str(v) for k, v in f.items() if k != "csrf" and not isinstance(v, UploadFile)}
+        try:
+            with connect() as c:
+                is_complete, info = save_mandiri_draft(
+                    c,
+                    u,
+                    u["ref"],
+                    fields,
+                    audit_fn=audit,
+                    lock_fn=lock_student,
+                    recalculate_fn=recalculate,
+                )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if is_complete:
+            flash(req, "Data akademik semester 1–4 lengkap dan tersimpan.")
+        else:
+            flash(req, f"Draf akademik tersimpan ({info['completeness_label']}). Lengkapi sampai semester 4 agar hasil prediksi terbuka.")
+        return redirect("/prediksi")
+
+    @router.get("/prediksi/template-nim")
+    def prediction_nim_template(req: Request):
+        u = need(req, "dosen", "kajur")
+        fmt_type = (req.query_params.get("format") or req.query_params.get("fmt") or "csv").strip().lower()
+        sample_nims = []
+        with connect() as c:
+            scoped = [s for s in scope(c, u) if s["status_mahasiswa"] == "aktif"]
+            sample_nims = [s["nim"] for s in scoped[:5]]
+        if fmt_type == "xlsx":
+            import pandas as pd
+            buf = io.BytesIO()
+            pd.DataFrame({"NIM": sample_nims}).to_excel(buf, index=False)
+            return Response(
+                buf.getvalue(),
+                media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                headers={"Content-Disposition": "attachment; filename=template-daftar-nim-prediksi.xlsx"},
+            )
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["NIM"])
+        for n in sample_nims:
+            w.writerow([n])
+        return Response(
+            "﻿" + buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-daftar-nim-prediksi.csv"},
+        )
+
+    @router.post("/prediksi/upload-nim")
+    async def prediction_upload_nim(req: Request):
+        u = need(req, "dosen", "kajur")
+        f = await form(req)
+        action = str(f.get("action", "preview")).strip().lower()
+        nims = []
+        up = f.get("file")
+        if isinstance(up, UploadFile) and up.filename:
+            raw = await up.read(5 * 1024 * 1024 + 1)
+            if not raw or len(raw) > 5 * 1024 * 1024:
+                raise HTTPException(400, "Berkas kosong atau melebihi batas 5 MB.")
+            try:
+                nims = parse_nim_upload_bytes(raw, up.filename)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+        elif f.get("nims"):
+            nims = [x.strip().upper() for x in str(f.get("nims")).split(",") if x.strip()]
+        else:
+            raise HTTPException(400, "Pilih berkas Excel atau CSV berisi daftar NIM terlebih dahulu.")
+
+        with connect() as c:
+            scoped_rows = scope(c, u)
+            from backend.app.core.config import MODEL6
+            if action not in ('preview','process') or len(nims)>1000:
+                raise HTTPException(400,"Unggahan tidak valid.")
+            if action=='process' and not MODEL6:raise HTTPException(409,'Menunggu model kelulusan.')
+            nims=list(dict.fromkeys(nims))
+            scoped_map = {s["nim"].upper(): s for s in scoped_rows}
+            ready_nims = []
+            details = []
+            counts = {"ready": 0, "incomplete": 0, "out_of_scope": 0}
+            for nim in nims:
+                st = scoped_map.get(nim)
+                if not st:
+                    counts["out_of_scope"] += 1
+                    details.append({"nim": nim, "name": "—", "angkatan": None, "bucket": "out_of_scope", "reason": "Di luar cakupan bimbingan atau NIM tidak ditemukan"})
+                    continue
+                comp = completeness_info(st)
+                if st["status_mahasiswa"] != "aktif":
+                    counts["incomplete"] += 1
+                    details.append({"nim": st["nim"], "name": st["nama_mahasiswa"], "angkatan": st["angkatan"], "bucket": "incomplete", "reason": f"Status studi {st['status_mahasiswa']}"})
+                elif not comp["is_complete_sem4"]:
+                    counts["incomplete"] += 1
+                    details.append({"nim": st["nim"], "name": st["nama_mahasiswa"], "angkatan": st["angkatan"], "bucket": "incomplete", "reason": f"Data belum lengkap ({comp['completeness_label']})"})
+                else:
+                    counts["ready"] += 1
+                    ready_nims.append(st["nim"])
+                    details.append({"nim": st["nim"], "name": st["nama_mahasiswa"], "angkatan": st["angkatan"], "bucket": "ready", "reason": "Siap diproses (data tersimpan lengkap)"})
+
+            processed = []
+            risky_nims = []
+            if action == "process":
+                if not ready_nims:
+                    raise HTTPException(400, "Tidak ada NIM siap diproses dalam cakupan Anda.")
+                for rn in sorted(ready_nims):
+                    lock_student(c, rn)
+                recalculate(c, ready_nims)
+                refreshed = {s["nim"]: s for s in scope(c, u)}
+                for rn in ready_nims:
+                    st = refreshed.get(rn)
+                    if not st:
+                        continue
+                    p = st.get("prediction") or {}
+                    late = is_risky_student(st)
+                    if late:
+                        risky_nims.append(rn)
+                    processed.append({
+                        "nim": rn,
+                        "name": st["nama_mahasiswa"],
+                        "angkatan": st["angkatan"],
+                        "status": display_status(st),
+                        "lama_studi_bulan": p.get("lama_studi_perkiraan_bulan"),
+                        "lama_studi_teks": p.get("lama_studi_perkiraan_teks"),
+                        "perkiraan_lulus": p.get("perkiraan_bulan_lulus"),
+                        "selisih_bulan": delay_months(st) if late else 0,
+                    })
+                processed.sort(key=lambda x: (-x["selisih_bulan"], x["nim"]))
+                audit(
+                    c,
+                    u,
+                    "Prediksi berdasarkan NIM",
+                    f"{len(ready_nims)} mahasiswa",
+                    None,
+                    {"jumlah": len(ready_nims), "berisiko": len(risky_nims), "model": MODEL_VERSION},
+                )
+        return JSONResponse(
+            jsonable_encoder({
+                "action": action,
+                "total_rows": len(nims),
+                "counts": counts,
+                "ready_nims": ready_nims,
+                "risky_nims": risky_nims,
+                "details": details,
+                "processed": processed,
+            })
+        )
+
+    @router.post("/mahasiswa-berisiko/teruskan")
+    async def forward(req: Request):
+        u=need(req,"kajur")
+        f=await form(req)
+        ids=set(str(f.get("nims","")).split(","))
+        with connect() as c:
+            targets=[s for s in scope(c,u) if s['nim'] in ids and is_risky_student(s) and s['pembimbing_akademik']]
+            if not targets:raise HTTPException(400,"Pilih mahasiswa berisiko yang sudah memiliki PA.")
+            for s in targets:
+                audit(c,u,"Rekomendasi pendampingan PA",s['nim'],None,{'pa':s['pembimbing_akademik']})
+        flash(req,f"{len(targets)} rekomendasi diteruskan ke portal PA.")
+        return redirect("/mahasiswa-berisiko")
+
+    @router.get("/mahasiswa-berisiko/export")
+    def export_risky_students(req: Request):
+        u = need(req, "kajur", "admin", "dosen")
+        fmt_type = (req.query_params.get("format") or req.query_params.get("fmt") or "csv").strip().lower()
+        nims_param = req.query_params.get("nims", "").strip()
+        wanted_nims = {x.strip().upper() for x in nims_param.split(",") if x.strip()} if nims_param else None
+        with connect() as c:
+            rows = filtered(req, scope(c, u))
+        risky = [s for s in rows if is_risky_student(s) and (not wanted_nims or s["nim"].upper() in wanted_nims)]
+        risky.sort(key=risk_sort_key)
+
+        return export_file(risky,fmt_type,u["role"],True)
 
     @router.get("/detail/{nim}")
     def detail(req: Request, nim: str):
@@ -169,7 +352,7 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.post("/mahasiswa/create")
     async def create_student(req: Request):
-        u = need(req, "admin", "kajur")
+        u = need(req, "kajur")
         f = await form(req)
         reason = text_field(f, "reason", 500, False) or "Penambahan data mahasiswa baru"
         fields = {k: str(v) for k, v in f.items() if k != "csrf" and not isinstance(v, UploadFile)}
@@ -193,7 +376,7 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.post("/detail/{nim}/academic")
     async def update_academic(req: Request, nim: str):
-        u = need(req, "admin", "kajur")
+        u = need(req, "kajur")
         f = await form(req)
         reason = text_field(f, "reason", 500)
         fields = {k: str(v) for k, v in f.items() if k != "csrf" and not isinstance(v, UploadFile)}
@@ -241,23 +424,17 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.get("/mahasiswa/template-csv")
     def student_template_csv(req: Request):
-        need(req, "admin", "kajur")
+        need(req, "kajur")
         cols = [
             "nim", "nama_mahasiswa", "angkatan", "status_mahasiswa", "dosen_pa",
             "jenis_kelamin", "jalur_masuk", "asal_daerah", "golongan_ukt",
             "status_sem1", "ips_sem1", "status_sem2", "ips_sem2",
             "status_sem3", "ips_sem3", "status_sem4", "ips_sem4",
-            "ipk_sem4", "sks_kumulatif_sem4", "jml_mk_mengulang",
-        ]
-        sample = [
-            "E1E126901", "Contoh Mahasiswa Baru", "2026", "aktif", "",
-            "Laki-laki", "SNBT", "Kendari", "UKT 3",
-            "aktif", "3.45", "", "", "", "", "", "", "", "", "0",
+            "ipk_sem4", "sks_sem1", "sks_sem2", "sks_sem3", "sks_sem4",
         ]
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(cols)
-        w.writerow(sample)
         return Response(
             "\ufeff" + buf.getvalue(),
             media_type="text/csv; charset=utf-8",
@@ -266,7 +443,7 @@ def create_akademik_router(render, now_fn) -> APIRouter:
 
     @router.post("/mahasiswa/import")
     async def import_students_csv(req: Request):
-        u = need(req, "admin", "kajur")
+        u = need(req, "kajur")
         f = await form(req)
         up = f.get("file")
         if not isinstance(up, UploadFile) or not up.filename:
@@ -298,76 +475,7 @@ def create_akademik_router(render, now_fn) -> APIRouter:
         u = need(req, "admin", "dosen", "kajur")
         with connect() as c:
             rows = filtered(req, scope(c, u))
-        o = io.StringIO()
-        w = csv.writer(o)
-        w.writerow(
-            [
-                "NIM",
-                "Nama",
-                "Angkatan",
-                "PA",
-                "Sumber PA",
-                "PA SK awal",
-                "Status simulasi",
-                "IPK semester 4",
-                "SKS semester 4",
-                "MK mengulang",
-                "Semester cuti",
-                "Prestasi terverifikasi s.d. semester 4",
-                "Durasi estimasi (bulan)",
-                "Estimasi bulan lulus",
-                "Rentang (bulan)",
-                "Status ambang 48 bulan",
-                "Faktor utama",
-                "Alasan/tindak lanjut",
-                "Tanggal data",
-                "Model",
-                "Catatan",
-            ]
-        )
-        safe = (
-            lambda v: "'" + v
-            if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r"))
-            else v
-        )
-        for s in rows:
-            p = s["prediction"]
-            n_cuti = sum(str(s.get("status_sem" + str(i))).lower() == "cuti" for i in range(1, 5)) if s.get("status_sem4") is not None else None
-            factors = delay_factors({**s, "n_cuti": n_cuti}, p, MODEL, MANIFEST) if display_status(s) == "Telat Lulus" else []
-            factor_txt = "; ".join(f'{f["label"]} (+{f["months"]} bln)' for f in factors)
-            w.writerow(
-                [
-                    safe(v)
-                    for v in [
-                        s["nim"],
-                        s["nama_mahasiswa"],
-                        s["angkatan"],
-                        s["pembimbing_akademik"],
-                        s["pa_source"],
-                        s["pa_original"],
-                        s["status_mahasiswa"],
-                        s["ipk_sem4"],
-                        s["sks_kumulatif_sem4"],
-                        s.get("jml_mk_mengulang"),
-                        n_cuti,
-                        s["jumlah_prestasi"],
-                        p.get("lama_studi_perkiraan_bulan"),
-                        p.get("perkiraan_bulan_lulus"),
-                        p.get("rentang_teks"),
-                        display_status(s),
-                        factor_txt or None,
-                        p.get("alasan_tindak_lanjut_pa") or p.get("alasan"),
-                        SNAPSHOT,
-                        MODEL_VERSION,
-                        "Simulasi; bukan keputusan akademik",
-                    ]
-                ]
-            )
-        return Response(
-            "\ufeff" + o.getvalue(),
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": "attachment; filename=laporan-lama-studi-v72.csv"},
-        )
+        return export_file(rows,req.query_params.get('format','csv'),u['role'],rekap=req.query_params.get('rekap')=='angkatan')
 
     async def upload_bytes(f, key, max_size):
         obj = f.get(key)

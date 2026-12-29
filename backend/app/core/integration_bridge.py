@@ -5,7 +5,8 @@ import os
 import uuid
 
 from backend.app.core.config import ROOT
-from backend.app.core.database import connect, migrate_dosen_csv_accounts
+from backend.app.core.database import connect
+from .config import DEMO
 from backend.app.modules.bimbingan.pa_recommend import optimasi_pa_payload
 from backend.app.modules.edom.router import edom_payload
 from backend.app.modules.minat_prestasi.router import build_topic3_admin_extra
@@ -16,6 +17,10 @@ from backend.app.shared.alerts import init_portal
 
 
 def init_integration() -> None:
+    from backend.app.modules.minat_prestasi import router as t3
+    from .config import DB
+    t3.UPLOAD_DIR_T3=DB.parent/'uploads'
+    t3.UPLOAD_DIR_T3.mkdir(parents=True,exist_ok=True)
     with connect() as c:
         c.executescript(
             """
@@ -27,15 +32,13 @@ def init_integration() -> None:
             """
         )
         ensure_pengajuan_table(c)
-        seed_topic3_sources(c)
-        if os.getenv("MONITOR_TEST_FIXTURES") != "1":
-            for r in json.loads((ROOT / "seed/akun_2024_hash.json").read_text()):
-                if c.execute("SELECT 1 FROM students WHERE nim=? AND cohort=2024", (r["nim"],)).fetchone():
-                    c.execute(
-                        "INSERT OR IGNORE INTO users(role,login,ref,password,local_initial) VALUES('mahasiswa',?,?,?,1)",
-                        (r["nim"], r["nim"], r["password"]),
-                    )
-        if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='edom-demo'").fetchone():
+        if DEMO:
+            seed_topic3_sources(c)
+        else:
+            from backend.app.modules.minat_prestasi.sync import ensure_topic3_schema
+            ensure_topic3_schema(c)
+            c.execute("INSERT INTO integrated_migrations(name) VALUES('topik3-source') ON CONFLICT(name) DO NOTHING")
+        if DEMO and not c.execute("SELECT 1 FROM integrated_migrations WHERE name='edom-demo'").fetchone():
             c.execute("INSERT INTO edom_periods VALUES(?,?,1,1)", ("uji-edom-2024", "Simulasi EDOM angkatan 2024"))
             lecturers = [
                 r["ref"] for r in c.execute("SELECT ref FROM users WHERE role='dosen' ORDER BY ref")
@@ -47,7 +50,6 @@ def init_integration() -> None:
                         (uuid.uuid4().hex, "uji-edom-2024", r["nim"], "Mata kuliah simulasi", lecturers[i % len(lecturers)]),
                     )
             c.execute("INSERT INTO integrated_migrations VALUES('edom-demo')")
-        migrate_dosen_csv_accounts(c)
         init_portal(c)
 
 

@@ -3,8 +3,10 @@ import { STATES, fmt, monthName, pct, url, val } from '../../lib/formatters.js';
 import { Card, Form, Icon, Info, MotionNumber, Paging, Pill, Select, Stat, Table } from '../../components/CommonUI.jsx';
 
 export function Predict({ app, d, nim, year, label = 'Perbarui estimasi' }) {
+  if (d.u?.role==='admin') return null;
+  if (!d.model_ready) return <small>Menunggu model kelulusan</small>;
   return (
-    <Form app={app} d={d} action="/predict" confirm="Perbarui estimasi masa studi dalam cakupan akun berdasarkan capaian semester 4 dan ambang tepat waktu 48 bulan?">
+    <Form app={app} d={d} action="/predict"  confirm="Perbarui estimasi masa studi dalam cakupan akun berdasarkan capaian semester 4 dan ambang tepat waktu 48 bulan?">
       {nim && <input type="hidden" name="nim" value={nim} />}
       {year && <input type="hidden" name="year" value={year} />}
       <button disabled={app.state.busy} className="btn primary">
@@ -22,7 +24,7 @@ export function Factors({ items = [], reason }) {
       <b>{reason}</b>
       {items.length > 0 && (
         <>
-          <small>Indikator akademik yang menambah estimasi durasi dibanding rata-rata historis:</small>
+          <small>Indikator akademik yang menambah estimasi durasi dibanding rata-rata model:</small>
           <ul>
             {items.map(f => (
               <li key={f.label}>{f.label}: <b>{fmt(f.value, Number.isInteger(f.value) ? 0 : 2)}</b> (+{fmt(f.months, 1)} bulan)</li>
@@ -87,11 +89,12 @@ export function Risk({ s, app, d }) {
               <p>Rentang: <b>{p.rentang_teks || '—'}</b></p>
               <div className="v75-risk-grid">
                 {[
-                  ['IPK semester 4', fmt(s.ipk_sem4)],
-                  ['SKS semester 4', fmt(s.sks, 0)],
-                  ['Mata kuliah mengulang', fmt(s.Jml_MK_Mengulang, 0)],
-                  ['Semester cuti', fmt(s.n_cuti, 0)],
-                  ['Prestasi tercakup', fmt(s.jumlah_prestasi, 0)],
+                  ['IPS Semester 1', fmt(s.IPS_Semester_1)],
+                  ['IPS Semester 2', fmt(s.IPS_Semester_2)],
+                  ['IPS Semester 3', fmt(s.IPS_Semester_3)],
+                  ['IPS Semester 4', fmt(s.IPS_Semester_4)],
+                  ['IPK Semester 4', fmt(s.ipk_sem4)],
+                  ['SKS Kumulatif Sem 4', fmt(s.sks, 0)],
                 ].map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}
               </div>
               <small>Estimasi berbasis data akademik semester 4, bukan ketetapan yudisium resmi.</small>
@@ -174,19 +177,20 @@ export function ManualPredict({ app, d }) {
               )}
             </label>
             {[
-              ['ipk_sem4', 'IPK semester 4', 0, 4, .01, source?.ipk_sem4],
-              ['sks_kumulatif_sem4', 'SKS semester 4', 0, 91, 1, source?.sks],
-              ['jml_mk_mengulang', 'Mata kuliah mengulang', 0, 33, 1, source?.Jml_MK_Mengulang],
-              ['n_cuti', 'Semester cuti', 0, 3, 1, source?.n_cuti],
-              ['jumlah_prestasi', 'Jumlah prestasi terverifikasi', 0, undefined, 1, source?.jumlah_prestasi],
-            ].map(([k, label, min, max, step, value]) => (
+              ['ips_sem1', 'IPS Semester 1', 0, 4, .01, source?.IPS_Semester_1, false],
+              ['ips_sem2', 'IPS Semester 2', 0, 4, .01, source?.IPS_Semester_2, false],
+              ['ips_sem3', 'IPS Semester 3', 0, 4, .01, source?.IPS_Semester_3, false],
+              ['ips_sem4', 'IPS Semester 4', 0, 4, .01, source?.IPS_Semester_4, false],
+              ['ipk_sem4', 'IPK Semester 4', 0, 4, .01, source?.ipk_sem4, true],
+              ['sks_kumulatif_sem4', 'SKS Kumulatif Sem 4', 0, 110, 1, source?.sks, true],
+            ].map(([k, label, min, max, step, value, req]) => (
               <label key={k}>
                 {label}
-                <input required type="number" name={k} min={min} max={max} step={step} defaultValue={value ?? (mode === 'cohort' && min === 0 && step === 1 && k !== 'sks_kumulatif_sem4' ? 0 : '')} />
+                <input required={req} type="number" name={k} min={min} max={max} step={step} defaultValue={value ?? ''} placeholder={req ? 'Wajib' : 'Opsional'} />
               </label>
             ))}
           </div>
-          <small className="muted">Nilai di luar rentang historis alumni ditampilkan sebagai ilustrasi estimasi.</small>
+          <small className="muted">Struktur variabel terbaru berbasis capaian semester 1–4 (tanpa cuti, MK mengulang, dan prestasi). Model sementara aktif &amp; siap diintegrasikan dengan model terbaru.</small>
         </fieldset>
         <button className="btn primary" disabled={busy || (mode === 'student' && !selected)}>
           <Icon name="cap" />{busy ? 'Menghitung…' : 'Hitung estimasi'}

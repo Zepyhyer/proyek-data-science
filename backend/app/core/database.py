@@ -8,8 +8,11 @@ import pandas as pd
 from .config import (ROOT, DB, MODEL, MANIFEST, LEGACY_ACCOUNTS, DOSEN_ACCOUNTS, EXTRA_STUDENT_ACCOUNTS, SNAPSHOT, TZ, MODEL_VERSION)
 from .dataset_loader import academic_excel
 from .storage import connection
+from .config import DEMO, MODE, MODEL6
+from .model6 import infer
+from .advisor_names import canonical_advisor_name
 from model.akademik.model_runtime_revisi import (
-    normalisasi_kolom, agregasi_prestasi, prediksi_dari_berkas, hasil_ke_json_records, load_bundle
+    normalisasi_kolom, agregasi_prestasi
 )
 def now():
     return datetime.now(TZ)
@@ -49,11 +52,11 @@ from functools import lru_cache
 def source_ta_stages():
     p=ROOT/'data/tugas_akhir/data.json'
     if not p.exists():return {}
-    return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text())['monitor']}
+    return {m['nim']:m.get('tahap','') for m in json.loads(p.read_text(encoding="utf-8"))['monitor']}
 def student_rows(c,where='',params=(),operational=True):
     result=[]
     grades={r['nim']:dict(r) for r in c.execute('SELECT * FROM topik1_kelulusan')} if operational else {}
-    stages=source_ta_stages() if operational else {}
+    stages=source_ta_stages() if operational and DEMO else {}
     for r in c.execute('SELECT students.*, (SELECT source FROM pa_state WHERE pa_state.nim=students.nim) AS pa_source FROM students '+where+' ORDER BY cohort DESC,nim',params):
         x=json.loads(r['data']);x.update(nim=r['nim'],angkatan=r['cohort'],pembimbing_akademik=r['advisor'],pa_source=r['pa_source'] or ('SK' if r['advisor'] else 'Belum terdata'),pa_original=x.get('pembimbing_akademik'),prediction=json.loads(r['prediction']) if r['prediction'] else {},prestasi_sumber=r['achievement_source'],prestasi_tercakup=bool(r['covered']),jumlah_prestasi=r['achievement_count'],reminder_anchor=r['reminder_anchor'])
         raw=x['status_mahasiswa'];stage=stages.get(x['nim'])
@@ -66,12 +69,14 @@ def student_rows(c,where='',params=(),operational=True):
             elif stage:effective='aktif';origin='Tahap aktif pada sumber TA'
         if operational:
             x['status_mahasiswa_sumber']=raw;x['status_mahasiswa']=effective;x['status_kelulusan_simulasi']=origin
-            if effective=='lulus':
+            if x.get('mandiri_complete') is False and effective=='aktif':
+                x['prediction']={**x['prediction'],'lama_studi_perkiraan_bulan':None,'lama_studi_perkiraan_semester':None,'lama_studi_perkiraan_teks':None,'rentang_bulan_bawah':None,'rentang_bulan_atas':None,'rentang_teks':None,'perkiraan_bulan_lulus':None,'sisa_studi_bulan':None,'prediksi_ketepatan_waktu':None,'melewati_ambang':False,'melewati_batas_berjalan':False,'perlu_tindak_lanjut_pa':False,'alasan':'Lengkapi IPS dan SKS semester 1–4 serta IPK kumulatif terlebih dahulu.'}
+            elif effective=='lulus':
                 x['prediction']={**x['prediction'],'perlu_tindak_lanjut_pa':False,'melewati_batas_berjalan':False,'melewati_ambang':False,'lama_studi_perkiraan_bulan':None,'alasan':'Status lulus dalam data operasional simulasi.'}
             elif raw=='lulus' and effective=='aktif':
                 # Historical outcome cannot be reused as a model prediction for an active person.
                 elapsed=(now().year-x['angkatan'])*12+now().month-8
-                risk=elapsed>=48
+                risk=False
                 x['prediction']={**x['prediction'],'lama_studi_perkiraan_bulan':None,'rentang_bulan_bawah':None,'rentang_bulan_atas':None,'perkiraan_bulan_lulus':None,'melewati_batas_berjalan':risk,'melewati_ambang':False,'perlu_tindak_lanjut_pa':risk,'alasan_tindak_lanjut_pa':'Masa studi berjalan telah mencapai 48 bulan.' if risk else None,'alasan':'Status operasional TA aktif; estimasi model historis tidak tersedia.'}
         result.append(x)
     return result
@@ -95,7 +100,7 @@ def recalculate(c,nims=None):
     cols=['nim','id_prestasi','jenis_catatan','jenis_prestasi','tingkat_prestasi','prestasi_diraih','semester_ke','terverifikasi']
     counts,_=agregasi_prestasi(pd.DataFrame(records,columns=cols),ids,nim_tercakup=[s['nim'] for s in rows if s['prestasi_tercakup']],require_id=True)
     for s in rows:s['jumlah_prestasi']=None if pd.isna(counts[s['nim']]) else int(counts[s['nim']])
-    result=hasil_ke_json_records(prediksi_dari_berkas(MODEL,pd.DataFrame(rows),tanggal_data=SNAPSHOT,manifest=MANIFEST))
+    result=[infer(s) for s in rows]
     for s,p in zip(rows,result):
         c.execute('UPDATE students SET prediction=?,achievement_count=? WHERE nim=?',(json.dumps(p,ensure_ascii=False),s['jumlah_prestasi'],s['nim']))
     return result
@@ -110,7 +115,7 @@ def reminders(c,rows,today=None):
         deadline=add_months(date.fromisoformat(anchor),4) if active and anchor else None
         overdue=bool(deadline and today>=deadline)
         if not active: label='Tidak aktif'
-        elif not s['pembimbing_akademik']:label='PA belum terdata — ajukan PA'
+        elif not s['pembimbing_akademik']:label='Menunggu penetapan PA oleh Kajur'
         elif overdue:label='Bimbingan jatuh tempo'
         elif not n:label='Belum Bimbingan' if nim not in upcoming else 'Jadwal Bimbingan Diajukan'
         elif deadline:label='Belum jatuh tempo'
@@ -125,7 +130,7 @@ def sync_confirmation(c,nim):
         ids=sessions[(cycle-1)*4:cycle*4]
         c.execute("INSERT INTO confirmations(id,nim,cycle,session_ids,advisor,state,created) VALUES(?,?,?,?,?,'Menunggu Kajur',?) ON CONFLICT(nim,cycle) DO NOTHING",(secrets.token_hex(12),nim,cycle,json.dumps(ids),s['advisor'],stamp()))
 def init():
-    load_bundle(MODEL,MANIFEST)
+
     with connect() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS topik1_kelulusan(nim TEXT PRIMARY KEY,status_lulus TEXT NOT NULL,oleh TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -137,6 +142,8 @@ def init():
         CREATE TABLE IF NOT EXISTS user_photos(uid INTEGER PRIMARY KEY REFERENCES users(id),photo BLOB NOT NULL,photo_type TEXT NOT NULL,updated_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mentoring(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),advisor TEXT NOT NULL,start_at TEXT NOT NULL,end_at TEXT NOT NULL,topic TEXT NOT NULL,state TEXT NOT NULL,request_at TEXT NOT NULL,response TEXT,completed_at TEXT,completed_date TEXT);
         CREATE TABLE IF NOT EXISTS mentoring_demo(id TEXT PRIMARY KEY REFERENCES mentoring(id));
+        CREATE TABLE IF NOT EXISTS mentoring_messages(id TEXT PRIMARY KEY,mentoring_id TEXT NOT NULL REFERENCES mentoring(id),sender_role TEXT NOT NULL,sender_login TEXT NOT NULL,sender_name TEXT NOT NULL,body TEXT NOT NULL,created TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_mentoring_msg ON mentoring_messages(mentoring_id,created);
         CREATE TABLE IF NOT EXISTS confirmations(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),cycle INTEGER NOT NULL,session_ids TEXT NOT NULL,advisor TEXT,state TEXT NOT NULL,created TEXT NOT NULL,decided TEXT,decision_by TEXT,note TEXT,UNIQUE(nim,cycle));
         CREATE TABLE IF NOT EXISTS achievements(id TEXT PRIMARY KEY,nim TEXT NOT NULL REFERENCES students(nim),event_id TEXT NOT NULL,kind TEXT NOT NULL,category TEXT NOT NULL,level TEXT NOT NULL,result TEXT NOT NULL,semester INTEGER NOT NULL,verified INTEGER NOT NULL,state TEXT NOT NULL,source TEXT NOT NULL,title TEXT,evidence TEXT,created TEXT NOT NULL,review_note TEXT,UNIQUE(nim,event_id,source));
         CREATE TABLE IF NOT EXISTS achievement_details(id TEXT PRIMARY KEY REFERENCES achievements(id),title TEXT,period TEXT,evidence TEXT,state TEXT,review_note TEXT);
@@ -158,49 +165,72 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_v72_achievements ON achievements(nim);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_v72_login_case ON users(role,lower(login));
         """)
-        if c.execute('SELECT COUNT(*) FROM students').fetchone()[0]:
-            init_pa_catalog(c);migrate_local_kajur(c);migrate_extra_student_accounts(c);bootstrap_production_accounts(c)
-            if not c.execute("SELECT 1 FROM app_migrations WHERE name='v77'").fetchone():
-                migrate_achievement_names(c)
-                if os.environ.get('MONITOR_TEST_FIXTURES')!='1':seed_demo_mentoring(c,(2022,2023,2024))
-                c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
-            return
-        for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
-            name=source['nama'];file=ROOT/'data/akademik'/name
-            if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=source['sha256']:
-                raise RuntimeError('Dataset V7 tidak sesuai manifest model: '+name)
-            df=normalisasi_kolom(academic_excel(file,'data_contoh'))
-            # Exclude synthetic target columns from the portal and inference input entirely.
-            df=df.drop(columns=['lama_studi_bulan','lama_studi_bulan_simulasi'],errors='ignore')
-            for s in cleanframe(df):
-                nim=s['nim'];pa=s['pembimbing_akademik'];cohort=2000+int(nim[4:6]);s['status_mahasiswa']=s['status_mahasiswa'].lower()
-                c.execute('INSERT INTO students(nim,advisor,cohort,data,achievement_source,covered) VALUES(?,?,?,?,?,1)',(nim,pa,cohort,json.dumps(s,ensure_ascii=False),'simulasi'))
-            for p,token,meta in achievement_seed_rows(file):
-                c.execute('INSERT INTO achievements(id,nim,event_id,kind,category,level,result,semester,verified,state,source,title,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(token,p['nim'],'v7-'+token,'prestasi',p['jenis_prestasi'],p['tingkat_prestasi'],p['prestasi_diraih'],int(p['semester_ke']),int(p['terverifikasi']=='ya'),'Terverifikasi' if p['terverifikasi']=='ya' else 'Belum diverifikasi','simulasi',meta['nama_kegiatan'],SNAPSHOT))
-                put_achievement_metadata(c,token,meta)
-        init_pa_catalog(c)
-        recalculate(c)
-        c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
-        if os.environ.get('MONITOR_TEST_FIXTURES')!='1':
-            seed_legacy_accounts(c)
-            migrate_extra_student_accounts(c)
-            bootstrap_production_accounts(c)
-            seed_demo_mentoring(c)
-            return
-        # Choose a currently predictable student with a known PA so the entire demo is usable.
-        eligible=[s for s in student_rows(c) if s['pembimbing_akademik'] and s['prediction']['lama_studi_perkiraan_bulan'] is not None and (s['jumlah_prestasi'] or 0)<3]
-        demo=eligible[0];pa=demo['pembimbing_akademik']
-        other=next(s for s in eligible if s['pembimbing_akademik']!=pa)
-        missing=[s for s in student_rows(c) if not s['pembimbing_akademik'] and s['status_mahasiswa']=='aktif']
-        creds=[]
-        for role,ref,login in [('admin','Administrator','ADMIN-DEMO'),('kajur','Ketua Jurusan','KAJUR-DEMO'),('dosen',pa,'DOSEN-DEMO'),('mahasiswa',demo['nim'],None),('mahasiswa',other['nim'],None),('dosen',other['pembimbing_akademik'],'DOSEN-DEMO-2'),('mahasiswa',missing[0]['nim'],None),('mahasiswa',missing[1]['nim'],None)]:
-            login,pw=create_account(c,role,ref,login);creds.append(f'{role}: {login}\nSandi: {pw}\nReferensi: {ref}')
-        DB.parent.mkdir(parents=True,exist_ok=True)
-        path=DB.parent/'AKUN_DEMO.txt';path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\n\n'+'\n\n'.join(creds)+'\n',encoding='utf-8')
-        os.chmod(path,0o600);print('Akun demo dibuat di',path)
+        marker="ti2-mode-"+MODE
+        exists=c.execute("SELECT 1 FROM students LIMIT 1").fetchone()
+        mode=c.execute("SELECT name FROM app_migrations WHERE name LIKE 'ti2-mode-%'").fetchone()
+        if (mode and mode[0]!=marker) or (exists and not mode):
+            raise RuntimeError('Basis data berbeda mode atau belum dimigrasikan. Gunakan database baru.')
+        if not mode:
+            c.execute('INSERT INTO app_migrations(name) VALUES(?)',(marker,))
+            bootstrap_students(c)
+            init_pa_catalog(c)
+            bootstrap_local(c)
+            if DEMO:
+                seed_demo_mentoring(c)
+        else:
+            init_pa_catalog(c)
+            migrate_official_advisor_names(c)
+        signature='ridge6-'+hashlib.sha256(json.dumps(MODEL6,sort_keys=True).encode()).hexdigest()
+        if not c.execute('SELECT 1 FROM app_migrations WHERE name=?',(signature,)).fetchone():
+            recalculate(c)
+            c.execute("DELETE FROM app_migrations WHERE name LIKE 'ridge6-%'")
+            c.execute("INSERT INTO app_migrations(name) VALUES(?)",(signature,))
 
-# The six original columns define identity and model inputs, not descriptive titles.
-SEED_PRESTASI_COLUMNS=('nim','jenis_prestasi','tingkat_prestasi','prestasi_diraih','semester_ke','terverifikasi')
+def bootstrap_students(c):
+    import csv
+    file=ROOT/'data/topik2'/('demo.csv' if DEMO else 'identitas.csv')
+    if not file.exists():
+        if DEMO:raise RuntimeError('CSV demonstrasi tidak ditemukan.')
+        return
+    with file.open(encoding='utf-8-sig',newline='') as f:
+        for r in csv.DictReader(f):
+            nim=r['nim'].strip().upper()
+            pa=canonical_advisor_name(r['pa'])
+            cohort=int(r['angkatan'])
+            s=dict(nim=nim,nama_mahasiswa=r['nama'],status_mahasiswa=r['status'],
+                   pembimbing_akademik=pa,angkatan=cohort,mandiri_complete=False,
+                   ipk_sem4=None,ipk_terakhir_tersedia=None,sks_kumulatif_sem4=None)
+            for i in range(1,5):
+                s[f'ips_sem{i}']=s[f'sks_sem{i}']=s[f'status_sem{i}']=None
+            if DEMO and r.get('ipk_sem4'):
+                for i in range(1,5):
+                    s[f'ips_sem{i}']=float(r[f'ips_sem{i}'])
+                    s[f'sks_sem{i}']=int(r[f'sks_sem{i}'])
+                    s[f'status_sem{i}']='aktif'
+                s.update(ipk_sem4=float(r['ipk_sem4']),ipk_terakhir_tersedia=float(r['ipk_sem4']),
+                         sks_kumulatif_sem4=sum(s[f'sks_sem{i}'] for i in range(1,5)),
+                         mandiri_complete=True,semester_ipk_terakhir=4)
+            c.execute('INSERT INTO students(nim,advisor,cohort,data,achievement_source,covered) VALUES(?,?,?,?,?,0)',
+                      (nim,pa,cohort,json.dumps(s,ensure_ascii=False),'belum diketahui'))
+
+def bootstrap_local(c):
+    if os.getenv('DATABASE_URL'):
+        bootstrap_production_accounts(c)
+        return
+    accounts=[('kajur','Ketua Jurusan','kajur'),('admin','Administrator','admin')]
+    if DEMO:
+        demo=next(s for s in student_rows(c) if s['angkatan']==2024 and s['pembimbing_akademik'] and s['mandiri_complete'])
+        accounts.extend([('dosen',demo['pembimbing_akademik'],'dosen'),('mahasiswa',demo['nim'],None)])
+        draft=next(s for s in student_rows(c) if s['pembimbing_akademik']==demo['pembimbing_akademik'] and not s['mandiri_complete'] and s['status_mahasiswa']=='aktif')
+        accounts.append(('mahasiswa',draft['nim'],None))
+    creds=[]
+    for role,ref,login in accounts:
+        login,password=create_account(c,role,ref,login)
+        creds.append(f'{role} | {login} | {password}')
+    path=DB.parent/'AKUN_LOKAL.txt'
+    path.write_text('Peran | Login | Sandi awal (simpan pribadi)\n'+'\n'.join(creds),encoding='utf-8')
+    os.chmod(path,0o600)
+
 def achievement_seed_rows(file):
     df=normalisasi_kolom(academic_excel(file,'prestasi')).drop_duplicates(subset=list(SEED_PRESTASI_COLUMNS))
     for row in cleanframe(df):
@@ -236,7 +266,7 @@ def seed_demo_mentoring(c,cohorts=(2022,2023,2024,2025,2026)):
         candidates=[s for s in rows if s['angkatan']==cohort and s['status_mahasiswa']=='aktif' and s['pembimbing_akademik']]
         # Place a login-enabled student in the four-session group without changing the 0–4 distribution.
         if len(candidates)>=5:
-            preferred=next((i for i,s in enumerate(candidates) if s['nim']=='E1E124058'),None)
+            preferred=None
             if preferred is None:preferred=next((i for i,s in enumerate(candidates) if s['nim'] in accounts and s['nim'] not in existing),None)
             if preferred is not None:candidates[4],candidates[preferred]=candidates[preferred],candidates[4]
         planned.extend((s,i%5) for i,s in enumerate(candidates) if s['nim'] not in existing)
@@ -269,97 +299,6 @@ def seed_demo_mentoring(c,cohorts=(2022,2023,2024,2025,2026)):
             c.execute('INSERT INTO mentoring_demo(id) VALUES(?)',(mid,))
         sync_confirmation(c,s['nim'])
 
-def seed_legacy_accounts(c):
-    """Import only validated account records; seed on a fresh V7 database.
-    Existing V7 instances are intentionally not reset on restart.
-    """
-    legacy=json.loads(LEGACY_ACCOUNTS.read_text(encoding='utf-8'))
-    users=legacy['users'];aliases=legacy['aliases']
-    if len(users)!=35 or len(aliases)!=7:
-        raise RuntimeError('Paket akun V6 tidak lengkap.')
-    for r in users:
-        role,ref,login=r['role'],r['ref'],r['login']
-        if role=='mahasiswa':
-            if login!=ref or not c.execute('SELECT 1 FROM students WHERE nim=?',(ref,)).fetchone():
-                raise RuntimeError('Identitas mahasiswa V6 tidak cocok dengan data V7.')
-        elif role=='dosen':
-            if not c.execute('SELECT 1 FROM advisor_catalog WHERE name=?',(ref,)).fetchone():
-                raise RuntimeError('Identitas dosen V6 tidak cocok dengan SK PA.')
-        elif role!='admin':
-            raise RuntimeError('Peran akun V6 tidak valid.')
-        # Same PBKDF2 format and rounds, verified against the supplied V6 login list.
-        c.execute('INSERT INTO users(role,login,ref,password,local_initial) VALUES(?,?,?,?,1)',(role,login,ref,r['password']))
-    for a in aliases:
-        user=c.execute('SELECT id FROM users WHERE role=? AND login=?',(a['role'],a['login'])).fetchone()
-        if not user or a['role']!='dosen' or c.execute('SELECT 1 FROM users WHERE role=? AND lower(login)=lower(?)',(a['role'],a['alias'])).fetchone():
-            raise RuntimeError('Alias login V6 tidak cocok.')
-        c.execute('INSERT INTO login_aliases(role,alias,user_id) VALUES(?,?,?)',(a['role'],a['alias'],user['id']))
-    login,password=create_account(c,'kajur','Ketua Jurusan','kajur','kajur')
-    DB.parent.mkdir(parents=True,exist_ok=True)
-    path=DB.parent/'AKUN_DEMO.txt'
-    path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\n'
-                    '35 akun lama (Admin, 7 Dosen, 27 Mahasiswa) tetap memakai username dan sandi pada AKUN_LOGIN_V6.txt yang Anda miliki.\n'
-                    'NIP dosen juga tetap dapat digunakan.\n\n'
-                    f'kajur: {login}\nSandi: {password}\nPortal: http://127.0.0.1:8000/kajur/login\n',encoding='utf-8')
-    os.chmod(path,0o600)
-    print('Akun V6 dipertahankan; akun Kajur lokal tersedia di',path)
-
-def migrate_extra_student_accounts(c):
-    """Add only the five requested local accounts; keep every existing account."""
-    if os.environ.get('MONITOR_TEST_FIXTURES')=='1':return
-    for nim,name in EXTRA_STUDENT_ACCOUNTS.items():
-        row=c.execute('SELECT data,cohort,advisor FROM students WHERE nim=?',(nim,)).fetchone()
-        if not row or row['cohort']!=2024 or json.loads(row['data'])['nama_mahasiswa'].strip().upper()!=name:
-            raise RuntimeError('Identitas akun tambahan tidak cocok dengan dataset: '+nim)
-        lock_student(c,nim)
-        if c.execute("SELECT 1 FROM users WHERE role='mahasiswa' AND ref=?",(nim,)).fetchone():
-            continue
-        create_account(c,'mahasiswa',nim,password=nim)
-        audit(c,{'login':'sistem','role':'sistem'},'Tambah akun mahasiswa lokal',nim,None,{'login':nim,'role':'mahasiswa'},'Penambahan akun angkatan 2024 V7.6.1')
-
-
-def migrate_dosen_csv_accounts(c):
-    """Seed missing lecturer accounts from seed/akun_dosen_hash.json cleanly and idempotently.
-
-    Preserves the 7 legacy V6 accounts, upgrades any temporary local dummy 'dosen' account
-    to NIP/NIP, and skips any account already present by login or canonical ref.
-    """
-    if os.environ.get('MONITOR_TEST_FIXTURES') == '1' or not DOSEN_ACCOUNTS.is_file():
-        return
-    for row in json.loads(DOSEN_ACCOUNTS.read_text(encoding='utf-8')):
-        login, ref, pw_hash = row['login'], row['ref'], row['password']
-        dummy = c.execute(
-            "SELECT id FROM users WHERE role='dosen' AND lower(login)='dosen' AND ref=?",
-            (ref,),
-        ).fetchone()
-        if dummy:
-            if not c.execute("SELECT 1 FROM users WHERE role='dosen' AND lower(login)=lower(?)", (login,)).fetchone():
-                c.execute(
-                    "UPDATE users SET login=?,password=?,local_initial=1,auth_version=auth_version+1 WHERE id=?",
-                    (login, pw_hash, dummy['id']),
-                )
-            continue
-        if c.execute("SELECT 1 FROM users WHERE role='dosen' AND (lower(login)=lower(?) OR ref=?)", (login, ref)).fetchone():
-            continue
-        c.execute(
-            "INSERT INTO users(role,login,ref,password,local_initial) VALUES('dosen',?,?,?,1)",
-            (login, ref, pw_hash),
-        )
-
-
-def migrate_local_kajur(c):
-    # Only the untouched V7.5 demo default; never reset a changed password.
-    if os.environ.get('MONITOR_TEST_FIXTURES')=='1':return
-    old=c.execute("SELECT id,local_initial FROM users WHERE role='kajur' AND lower(login)='kajur-demo'").fetchone()
-    if old and old['local_initial'] and not c.execute("SELECT 1 FROM users WHERE role='kajur' AND lower(login)='kajur'").fetchone():
-        # Do not overwrite a customized account or a previously generated password.
-        c.execute("UPDATE users SET login=?,password=?,auth_version=auth_version+1 WHERE id=?",('kajur',hash_password('kajur'),old['id']))
-        audit(c,{'login':'sistem','role':'sistem'},'Migrasi akun Kajur lokal',str(old['id']),{'login':'KAJUR-DEMO'},{'login':'kajur'},'Revisi V7.6; akun demo lokal')
-        path=DB.parent/'AKUN_DEMO.txt'
-        path.write_text('AKUN LOKAL — SIMULASI, JANGAN BAGIKAN PUBLIK\nkajur: kajur\nSandi: kajur\nPortal: http://127.0.0.1:8000/kajur/login\n',encoding='utf-8')
-        os.chmod(path,0o600)
-
-
 def bootstrap_production_accounts(c):
     """Apply env-provided initial passwords for admin/kajur once while local_initial=1."""
     if os.environ.get('MONITOR_TEST_FIXTURES')=='1':
@@ -370,7 +309,10 @@ def bootstrap_production_accounts(c):
         if len(pw)<8:
             continue
         row=c.execute('SELECT id,login,local_initial FROM users WHERE role=? ORDER BY id LIMIT 1',(role,)).fetchone()
-        if row and row['local_initial']:
+        if not row:
+            create_account(c,role,role,role,pw)
+            c.execute('UPDATE users SET local_initial=0 WHERE role=?',(role,))
+        elif row['local_initial']:
             c.execute('UPDATE users SET password=?,local_initial=0,auth_version=auth_version+1 WHERE id=?',(hash_password(pw),row['id']))
             audit(c,{'login':'sistem','role':'sistem'},'Bootstrap kata sandi produksi',row['login'],{'local_initial':1},{'local_initial':0},f'Inisialisasi aman via {env_key}')
 
@@ -378,11 +320,32 @@ def init_pa_catalog(c):
     """Keep original SK directory even if the last advisee is reassigned. Idempotent migration."""
     names=set()
     for row in c.execute('SELECT data,advisor FROM students'):
-        original=json.loads(row['data']).get('pembimbing_akademik')
+        original=canonical_advisor_name(json.loads(row['data']).get('pembimbing_akademik'))
         if original:names.add(original)
-        if row['advisor']:names.add(row['advisor'])
+        adv=canonical_advisor_name(row['advisor'])
+        if adv:names.add(adv)
     for name in sorted(names):
         c.execute('INSERT INTO advisor_catalog(name) VALUES(?) ON CONFLICT(name) DO NOTHING',(name,))
+
+
+def migrate_official_advisor_names(c):
+    """Normalize existing PA names across operational tables to official names with degrees (Revisi #5)."""
+    if c.execute("SELECT 1 FROM app_migrations WHERE name='v10_advisor_names'").fetchone():
+        return
+    # Ensure all canonical names exist in advisor_catalog first to satisfy FK references.
+    existing_cat=[r['name'] for r in c.execute('SELECT name FROM advisor_catalog')]
+    for old_name in existing_cat:
+        canon=canonical_advisor_name(old_name)
+        if canon and canon!=old_name:
+            c.execute('INSERT INTO advisor_catalog(name) VALUES(?) ON CONFLICT(name) DO NOTHING',(canon,))
+            c.execute('UPDATE students SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute("UPDATE users SET ref=? WHERE role='dosen' AND ref=?",(canon,old_name))
+            c.execute('UPDATE mentoring SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE confirmations SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE notes SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('UPDATE pa_requests SET advisor=? WHERE advisor=?',(canon,old_name))
+            c.execute('DELETE FROM advisor_catalog WHERE name=?',(old_name,))
+    c.execute("INSERT INTO app_migrations(name) VALUES('v10_advisor_names') ON CONFLICT(name) DO NOTHING")
 
 def audit(c,u,action,target,before=None,after=None,reason=None):
     enc=lambda v:json.dumps(v,ensure_ascii=False) if v is not None else None

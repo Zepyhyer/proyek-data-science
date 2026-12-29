@@ -1,6 +1,6 @@
 import React from 'react';
 import { ROLE, dateTime } from '../../lib/formatters.js';
-import { Card, Form, Icon, Paging, Pill, Select, Table } from '../../components/CommonUI.jsx';
+import { Card, Form, Pill, Select, Table } from '../../components/CommonUI.jsx';
 
 export function Reminder({ d }) {
   const r = d.reminder;
@@ -20,10 +20,12 @@ export function Reminder({ d }) {
       <p><b>{r.completed || 0}/4</b> sesi bimbingan tercatat</p>
       <p>Jadwal berikutnya: <b>{r.deadline || 'Belum ditetapkan'}</b></p>
       {r.anchor && <small>Patokan terakhir: {r.anchor}</small>}
-      <p>
+      <p className="inline-form">
         {d.page !== 'bimbingan' && <a href="/bimbingan" className="btn soft">Buka bimbingan</a>}
         {done >= 4 && d.page !== 'bimbingan' && <a href="/konfirmasi" className="btn primary">Kartu Kontrol Kajur →</a>}
-        {d.s?.status_mahasiswa === 'aktif' && !d.s?.Dosen_PA && <a href="/pa" className="btn soft">Ajukan PA</a>}
+        {d.s?.status_mahasiswa === 'aktif' && !d.s?.Dosen_PA && (
+          <small className="muted">Menunggu penetapan Dosen PA oleh Ketua Jurusan.</small>
+        )}
       </p>
     </Card>
   );
@@ -82,6 +84,50 @@ export function MentoringAction({ app, d, m, actions }) {
   );
 }
 
+function MentoringChatThread({ app, d, m }) {
+  const role = d.u.role;
+  const [open, setOpen] = React.useState((m.messages || []).length > 0);
+  const canChat = ['mahasiswa', 'dosen', 'kajur'].includes(role) && ['Disetujui', 'Selesai'].includes(m.state);
+  if (!canChat) {
+    if (role === 'admin') return <small className="muted">Privat (Dosen &amp; Mahasiswa)</small>;
+    return <small className="muted">Tersedia setelah jadwal dikonfirmasi</small>;
+  }
+  const msgs = m.messages || [];
+  return (
+    <div className="v10-chat-wrap">
+      <button type="button" className="btn soft small" onClick={() => setOpen(v => !v)}>
+        {open ? 'Tutup Catatan' : 'Catatan Dua Arah'} ({msgs.length})
+      </button>
+      {open && (
+        <div className="v10-chat-box">
+          {msgs.length > 0 ? (
+            <div className="v10-chat-list">
+              {msgs.map(msg => {
+                const mine = msg.sender_role === role;
+                return (
+                  <div key={msg.id} className={'v10-chat-msg ' + (mine ? 'mine' : 'theirs')}>
+                    <div className="v10-chat-meta">
+                      <b>{msg.sender_name || ROLE[msg.sender_role] || msg.sender_role}</b>
+                      <small>{ROLE[msg.sender_role] || msg.sender_role} · {String(msg.created_at || '').slice(0, 16).replace('T', ' ')}</small>
+                    </div>
+                    <p>{msg.body}</p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <small className="muted">Belum ada pesan pada sesi ini. Mulai catatan bimbingan di bawah.</small>
+          )}
+          <Form app={app} d={d} action={'/bimbingan/' + m.id + '/messages'} cls="v10-chat-form">
+            <input name="body" required maxLength={1500} placeholder="Tulis catatan atau balasan bimbingan..." aria-label="Tulis catatan bimbingan" />
+            <button className="btn primary small" disabled={app.state.busy}>Kirim</button>
+          </Form>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Mentoring({ app, d, compact = false }) {
   const role = d.u.role;
   const s = d.s;
@@ -98,8 +144,7 @@ export function Mentoring({ app, d, compact = false }) {
     <>
       <div className="v71-guide-strip">
         <span>
-          <b>Alur Bimbingan:</b> 1. Mahasiswa ajukan jadwal → 2. Dosen PA konfirmasi &amp; tandai selesai → 3. Setelah <b>4 sesi selesai</b>, otomatis masuk ke Konfirmasi Kajur untuk cetak Kartu Kontrol PDF.
-          {role === 'mahasiswa' ? ' Jika salah tanggal/topik saat masih Menunggu PA, hubungi Dosen PA Anda untuk membatalkan agar dapat mengajukan ulang.' : ''}
+          <b>Alur Bimbingan:</b> 1. Mahasiswa ajukan jadwal → 2. Dosen PA konfirmasi &amp; bertukar catatan dua arah → 3. Tandai selesai → 4. Setelah <b>4 sesi selesai</b>, otomatis masuk ke Pengesahan Kartu Kajur untuk cetak PDF.
         </span>
       </div>
       <Reminder d={d} />
@@ -116,7 +161,9 @@ export function Mentoring({ app, d, compact = false }) {
               {app.state.pendingAction === '/bimbingan/request' ? 'Mengirim…' : 'Kirim permintaan'}
             </button>
           </Form>
-          {s?.status_mahasiswa === 'aktif' && !s?.Dosen_PA && <p>Ajukan PA terlebih dahulu melalui <a href="/pa">Pengajuan PA</a>.</p>}
+          {s?.status_mahasiswa === 'aktif' && !s?.Dosen_PA && (
+            <p className="muted">Dosen PA Anda belum ditetapkan oleh Ketua Jurusan. Pengajuan jadwal aktif setelah PA ditetapkan.</p>
+          )}
         </Card>
       )}
       {role === 'mahasiswa' && compact && (
@@ -125,8 +172,7 @@ export function Mentoring({ app, d, compact = false }) {
         </div>
       )}
       <div id="jadwal-bimbingan">
-        <Card title="Jadwal Bimbingan Akademik" sub="Empat sesi selesai diteruskan kepada Kajur." action={d.page !== 'bimbingan' ? <a href="/konfirmasi" className="btn soft">Konfirmasi &amp; PDF</a> : null}>
-          {d.flash && <div className="flash" role="status">{d.flash}</div>}
+        <Card title="Jadwal & Komunikasi Bimbingan Akademik" sub="Catatan dua arah aktif otomatis setelah jadwal dikonfirmasi oleh Dosen PA." action={d.page !== 'bimbingan' ? <a href="/konfirmasi" className="btn soft">Pengesahan &amp; PDF</a> : null}>
           {allApps.some(m => m.demo) && <p className="muted v76-data-note">Riwayat penelitian dapat memuat sesi demonstrasi.</p>}
           <div className="v71-chip-list" style={{ marginBottom: 10 }}>
             {[
@@ -141,7 +187,7 @@ export function Mentoring({ app, d, compact = false }) {
             ))}
           </div>
           <Table
-            head={['Mahasiswa', 'Dosen PA', 'Tanggal & waktu WITA', 'Status', ...(manage ? ['Tindakan'] : [])]}
+            head={['Mahasiswa', 'Dosen PA', 'Tanggal & waktu WITA', 'Status', 'Catatan Dua Arah', ...(manage ? ['Tindakan'] : [])]}
             rows={shownApps.map(m => {
               const a = [];
               if (manage) {
@@ -157,6 +203,7 @@ export function Mentoring({ app, d, compact = false }) {
                   <Pill s={({ ['Menunggu PA']: 'Telah Diajukan', Disetujui: 'Dikonfirmasi' })[m.state] || m.state} />
                   {m.state === 'Ditolak' && m.response && <small>{m.response}</small>}
                 </>,
+                <MentoringChatThread key={'chat-' + m.id + '-' + (m.messages || []).length} app={app} d={d} m={m} />,
                 ...(manage ? [a.length ? <MentoringAction key={m.id + '-' + m.state} app={app} d={d} m={m} actions={a} /> : '—'] : []),
               ];
             })}
@@ -166,4 +213,3 @@ export function Mentoring({ app, d, compact = false }) {
     </>
   );
 }
-

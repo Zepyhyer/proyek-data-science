@@ -3,7 +3,8 @@ from functools import lru_cache
 import csv, io, math, json, re
 from datetime import date
 import pandas as pd
-from model.akademik.model_runtime_revisi import load_bundle,prediksi_dari_berkas,hasil_ke_json_records,FEATURES,estimasi_fitur,bulan_bulat,teks_durasi
+from backend.app.core.config import MODEL6
+from backend.app.core.model6 import KEYS, features, infer, complete
 
 def display_status(s):
     st=s.get('status_mahasiswa')
@@ -14,52 +15,20 @@ def display_status(s):
     if p.get('lama_studi_perkiraan_bulan') is None:return 'Belum Diprediksi'
     return 'Tepat Waktu'
 
-LABELS={'ipk_sem4':'IPK semester 4','sks_kumulatif_sem4':'SKS semester 4','jml_mk_mengulang':'Mata kuliah mengulang','n_cuti':'Semester cuti','jumlah_prestasi':'Prestasi terverifikasi'}
-@lru_cache(maxsize=2)
-def get_bundle(model,manifest):return load_bundle(model,manifest)
-
 def delay_factors(features,p,model,manifest):
-    if not p.get('melewati_ambang') or p.get('lama_studi_perkiraan_bulan') is None:return []
-    try:
-        b=get_bundle(str(model),str(manifest));pipe=b['model'];scaler=pipe.named_steps['scale'];ridge=pipe.named_steps['model']
-        # Linear standardized contributions relative to the fitted training mean.
-        vals=[float(features[k]) for k in FEATURES]
-        if not all(math.isfinite(v) for v in vals):return []
-        z=scaler.transform(pd.DataFrame([vals],columns=FEATURES))[0]
-        out=[{'label':LABELS[k],'value':v,'months':round(float(coef*score),2)} for k,v,coef,score in zip(FEATURES,vals,ridge.coef_,z) if float(coef*score)>.15]
-        return sorted(out,key=lambda r:-r['months'])[:3]
-    except (KeyError,TypeError,ValueError):return []
+    return sorted([f for f in p.get('factors',[]) if f['months']>0],key=lambda f:-f['months'])
 
-def manual_prediction(form,model,manifest):
-    def number(k,lo,hi,integer=False):
-        try:v=float(str(form.get(k,'')).strip().replace(',','.'))
-        except (ValueError,TypeError):raise ValueError(LABELS.get(k,k)+' harus berupa angka.')
-        if not math.isfinite(v) or v<lo or (hi is not None and v>hi) or integer and (not v.is_integer() or v>9007199254740991):
-            batas=f'{lo}–{hi}' if hi is not None else f'{lo} atau lebih'
-            raise ValueError(LABELS.get(k,k)+f' harus {batas}'+(' (bilangan bulat).' if integer else '.'))
-        return int(v) if integer else v
-    cohort=number('angkatan',2018,2026,True)
-    features={k:number(k,lo,hi,integer) for k,lo,hi,integer in [('ipk_sem4',0,4,False),('sks_kumulatif_sem4',0,91,True),('jml_mk_mengulang',0,33,True),('n_cuti',0,3,True),('jumlah_prestasi',0,None,True)]}
-    # Hypothetical semester-four snapshot, not a real student or an academic record.
-    r={'nim':f'E1E1{cohort%100:02d}000','angkatan':cohort,'status_mahasiswa':'aktif','prestasi_tercakup':True,**features}
-    for i in range(1,5):r[f'status_sem{i}']='cuti' if i<=features['n_cuti'] else 'aktif'
-    snapshot=f'{cohort+2}-08-31'
-    p=hasil_ke_json_records(prediksi_dari_berkas(model,pd.DataFrame([r]),tanggal_data=snapshot,manifest=manifest))[0]
-    p.pop('nim',None)
-    extrapolated=False
-    # Never relax operational eligibility. This is explicitly a private what-if point
-    # computed from the same pipeline; no statistically calibrated range outside support.
-    if p.get('alasan')=='Jumlah prestasi di luar rentang data latih; perlu validasi atau pelatihan ulang':
-        bundle=get_bundle(str(model),str(manifest))
-        point=int(bulan_bulat(estimasi_fitur(bundle,pd.DataFrame([features])),bundle['batas_bulan'])[0])
-        end=pd.Timestamp(year=cohort,month=8,day=1)+pd.DateOffset(months=point)
-        p.update(status_kelayakan='Skenario ekstrapolasi',alasan=None,lama_studi_perkiraan_bulan=point,
-                 lama_studi_perkiraan_semester=math.ceil(point/6),lama_studi_perkiraan_teks=teks_durasi(point),
-                 perkiraan_bulan_lulus=str(end.to_period('M')),sisa_studi_bulan=max(0,point-24),
-                 melewati_ambang=point>48,rentang_teks=None,
-                 peringatan_domain='Jumlah prestasi melebihi rentang data latih. Ini hanya ilustrasi ekstrapolasi Ridge, tanpa rentang estimasi tervalidasi; bukan prediksi akademik. Batas durasi model tetap berlaku.')
-        extrapolated=True
-    return {'prediction':p,'features':features,'status':display_status({'status_mahasiswa':'aktif','prediction':p}),'factors':delay_factors(features,p,model,manifest),'snapshot':snapshot,'angkatan':cohort,'extrapolated':extrapolated}
+def manual_prediction(form,model=None,manifest=None):
+    if not MODEL6:raise ValueError('Menunggu model kelulusan.')
+    cohort=int(form.get('angkatan') or date.today().year-2)
+    if not 2015<=cohort<=2035:raise ValueError('Angkatan tidak valid.')
+    try:values=features(form)
+    except (TypeError,ValueError):raise ValueError('Periksa IPS 1–4, IPK, dan SKS kumulatif.')
+    x=dict(zip(KEYS,values))
+    p=infer(dict(x,angkatan=cohort),scenario=True)
+    if p['alasan']:raise ValueError(p['alasan'])
+    return dict(prediction=p,features=x,status=display_status({'prediction':p}),
+                factors=p['factors'],angkatan=cohort,extrapolated=False)
 
 HUMAN_KEYS={'foto_diperbarui':'Foto profil','dokumen_diperbarui':'Dokumen profil','pa':'Dosen PA','sumber':'Sumber penetapan','status':'Status','mulai':'Tanggal dan waktu','akhir':'Batas waktu lama','jadwal':'Tanggal dan waktu','dibagikan':'Dibagikan kepada mahasiswa','jumlah':'Jumlah mahasiswa','model':'Model','pengajuan':'Pengajuan','jadwal_dibatalkan':'Jadwal dibatalkan','nama':'Nama kegiatan','periode':'Periode','verifikasi':'Verifikasi'}
 def audit_values(raw):
@@ -116,6 +85,8 @@ def filtered(req,rows):
     from backend.app.shared.portal_contract import selected_sem, legacy_status
     q=req.query_params.get('q','').casefold().strip();year=req.query_params.get('year','');state=req.query_params.get('state','');status_filter=req.query_params.get('status','');student_status=req.query_params.get('student_status','').strip().lower();pa=req.query_params.get('pa',req.query_params.get('advisor',''))
     shown=[s for s in rows if (not q or q in (s['nim']+' '+s['nama_mahasiswa']).casefold()) and (not year or str(s['angkatan'])==year) and (not student_status or s['status_mahasiswa']==student_status) and (not status_filter or (legacy_status(s)==status_filter or display_status(s)==status_filter)) and (not pa or (pa=='missing' and not s['pembimbing_akademik']) or s['pembimbing_akademik']==pa)]
+    if req.query_params.get('lengkap') in ('ya','tidak'):
+        shown=[s for s in shown if complete(s)==(req.query_params['lengkap']=='ya')]
     if state in ('Dalam ambang','Melebihi ambang','Lewat tenggat berjalan','Belum diprediksi','Lulus (data simulasi)','DO (data simulasi)','Lulus','DO','Tepat Waktu','Telat Lulus','Belum Diprediksi'):shown=[s for s in shown if status(s)==state or display_status(s)==state]
     sem=selected_sem(req.query_params.get('sem','4'));cond=req.query_params.get('condition','')
     def delta(s):
@@ -123,9 +94,25 @@ def filtered(req,rows):
         return None if v is None or old is None else round(v-old,2)
     if cond:
         shown=[s for s in shown if {'up':lambda v:v is not None and v>0,'down':lambda v:v is not None and v<0,'stable':lambda v:v==0,'missing':lambda v:v is None}.get(cond,lambda v:True)(delta(s))]
+    risk_cat=req.query_params.get('risk_cat','').strip().lower()
+    if risk_cat:
+        def _matches_risk(s):
+            p=s.get('prediction') or {}
+            m=p.get('lama_studi_perkiraan_bulan')
+            late=display_status(s)=='Telat Lulus'
+            if risk_cat in ('berisiko','risky'):return late
+            if risk_cat in ('tinggi','high'):return late and m is not None and m>60
+            if risk_cat in ('sedang','moderate'):return late and m is not None and 54<m<=60
+            if risk_cat=='rendah':return late and m is not None and 48<m<=54
+            if risk_cat in ('aman','ontime'):return display_status(s)=='Tepat Waktu'
+            if risk_cat in ('belum','pending'):return display_status(s)=='Belum Diprediksi'
+            return True
+        shown=[s for s in shown if _matches_risk(s)]
     sort=req.query_params.get('sort','')
     if sort in ('low','high'):
         shown.sort(key=lambda s:(s.get('ipk_terakhir_tersedia') is None,(s.get('ipk_terakhir_tersedia') or 0)*(1 if sort=='low' else -1),s['nim']))
+    elif sort=='risk' or (pa and not sort):
+        shown.sort(key=risk_sort_key)
     return shown
 
 
@@ -172,7 +159,7 @@ def _opt_text(raw, limit=120):
 
 
 def build_student_data(fields, existing=None, advisor=None, is_create=False):
-    """Validate and normalize academic fields against the V7.2 inference schema."""
+    """Validasi isian semester 1–4 tanpa mengisi nilai yang hilang."""
     base=dict(existing or {})
     nim=str(fields.get('nim', base.get('nim',''))).strip().upper()
     if not re.fullmatch(r'[A-Z0-9][A-Z0-9_-]{3,31}', nim):
@@ -209,15 +196,14 @@ def build_student_data(fields, existing=None, advisor=None, is_create=False):
         ips_vals.append(ips)
 
     ipk_sem4=_opt_float(fields.get('ipk_sem4','') if 'ipk_sem4' in fields else base.get('ipk_sem4'), 'IPK semester 4', 0.0, 4.0)
-    sks=_opt_int(fields.get('sks_kumulatif_sem4','') if 'sks_kumulatif_sem4' in fields else base.get('sks_kumulatif_sem4'), 'SKS kumulatif semester 4', 0, 91)
-    mengulang=_opt_int(fields.get('jml_mk_mengulang','') if 'jml_mk_mengulang' in fields else base.get('jml_mk_mengulang'), 'Jumlah MK mengulang', 0, 33)
-
-    if statuses==['cuti']*4 and (ipk_sem4 is not None or (sks or 0)>0 or (mengulang or 0)>0):
-        raise ValueError('Jika seluruh semester 1–4 berstatus cuti, IPK harus kosong serta SKS dan MK mengulang 0.')
+    hours=[_opt_int(fields.get(f'sks_sem{i}',base.get(f'sks_sem{i}')),f'SKS semester {i}',1,24) for i in range(1,5)]
+    sks=sum(h or 0 for h in hours) if any(hours) else None
+    if fields.get('sks_kumulatif_sem4') and _opt_int(fields['sks_kumulatif_sem4'],'SKS',0,96)!=sks:
+        raise ValueError('Total SKS harus sama dengan jumlah SKS semester 1–4.')
     active_ips=[v for st,v in zip(statuses, ips_vals) if st=='aktif' and v is not None]
     n_aktif=statuses.count('aktif')
-    if n_aktif>0 and len(active_ips)==n_aktif and ipk_sem4 is not None:
-        if not (min(active_ips)-0.01<=ipk_sem4<=max(active_ips)+0.01):
+    if len(active_ips)==4 and ipk_sem4 is not None:
+        if not (min(active_ips)-0.05<=ipk_sem4<=max(active_ips)+0.05):
             raise ValueError('IPK semester 4 harus berada di antara IPS semester aktif.')
 
     ipk_last=_opt_float(fields.get('ipk_terakhir_tersedia','') if 'ipk_terakhir_tersedia' in fields else base.get('ipk_terakhir_tersedia'), 'IPK terakhir', 0.0, 4.0)
@@ -225,8 +211,7 @@ def build_student_data(fields, existing=None, advisor=None, is_create=False):
         ipk_last=ipk_sem4
         sem_last=4
     else:
-        if ipk_last is None and active_ips:
-            ipk_last=active_ips[-1]
+        ipk_last=None
         latest_sem=max((i for i,v in enumerate(ips_vals,1) if v is not None), default=None)
         sem_last=latest_sem if latest_sem is not None else (base.get('semester_ipk_terakhir') if ipk_last is not None else None)
 
@@ -245,12 +230,13 @@ def build_student_data(fields, existing=None, advisor=None, is_create=False):
         ipk_terakhir_tersedia=ipk_last,
         semester_ipk_terakhir=sem_last,
         sks_kumulatif_sem4=sks,
-        jml_mk_mengulang=mengulang,
+        mandiri_complete=bool(all(hours) and None not in ips_vals and ipk_sem4 is not None),
         prestasi_tercakup=bool(base.get('prestasi_tercakup', True)),
     )
     for i in range(1,5):
         out[f'status_sem{i}']=statuses[i-1]
         out[f'ips_sem{i}']=ips_vals[i-1]
+        out[f'sks_sem{i}']=hours[i-1]
     return nim, angkatan, out
 
 
@@ -261,7 +247,7 @@ def _academic_snapshot(d):
         'status': d.get('status_mahasiswa'),
         'ipk_sem4': d.get('ipk_sem4'),
         'sks_sem4': d.get('sks_kumulatif_sem4'),
-        'mk_mengulang': d.get('jml_mk_mengulang'),
+        'sks_per_semester': [d.get(f'sks_sem{i}') for i in range(1,5)],
         'ips': [d.get(f'ips_sem{i}') for i in range(1,5)],
         'status_sem': [d.get(f'status_sem{i}') for i in range(1,5)],
     }
@@ -312,7 +298,7 @@ def import_students_csv_rows(c, u, raw_bytes: bytes, *, audit_fn, lock_fn, recal
         'jenis_kelamin':'jenis_kelamin','jalur_masuk':'jalur_masuk','asal_daerah':'asal_daerah','golongan_ukt':'golongan_ukt','ukt':'golongan_ukt',
         'status_sem1':'status_sem1','status_sem2':'status_sem2','status_sem3':'status_sem3','status_sem4':'status_sem4',
         'ips_sem1':'ips_sem1','ips_sem2':'ips_sem2','ips_sem3':'ips_sem3','ips_sem4':'ips_sem4',
-        'ipk_sem4':'ipk_sem4','ipk':'ipk_sem4','sks_kumulatif_sem4':'sks_kumulatif_sem4','sks_sem4':'sks_kumulatif_sem4','sks':'sks_kumulatif_sem4',
+        'ipk_sem4':'ipk_sem4','ipk':'ipk_sem4','sks_kumulatif_sem4':'sks_kumulatif_sem4',**{f'sks_sem{i}':f'sks_sem{i}' for i in range(1,5)},'sks':'sks_kumulatif_sem4',
         'jml_mk_mengulang':'jml_mk_mengulang','mk_mengulang':'jml_mk_mengulang',
     }
     for idx, raw_row in enumerate(reader, 2):
@@ -388,3 +374,189 @@ def remove_unused_student(c, u, nim: str, confirm_nim: str, reason: str, *, audi
         c.execute('DELETE FROM topic3_minat WHERE nim=?', (real_nim,))
     c.execute('DELETE FROM students WHERE nim=?', (real_nim,))
     audit_fn(c, u, 'Hapus data mahasiswa salah input', real_nim, _academic_snapshot(old_data), None, reason)
+
+
+# Revisi #14: Kontrak skema fitur model terbaru (semester 1-4 tanpa cuti, MK mengulang, dan prestasi).
+NEW_MODEL_SCHEMA = dict(version='ridge-6',required_features=KEYS,
+                        active_runtime=MODEL6['version'] if MODEL6 else None)
+
+def completeness_info(s):
+    flags=[s.get(f'ips_sem{i}') is not None and s.get(f'sks_sem{i}') is not None for i in range(1,5)]
+    ok=complete(s)
+    return dict(completed_semesters=sum(flags),sem_flags=flags,is_complete_sem4=ok,
+                completeness_label='Lengkap' if ok else f'{sum(flags)} dari 4 semester')
+
+def delay_months(s):
+    p = s.get("prediction") or {}
+    m = p.get("lama_studi_perkiraan_bulan")
+    if m is not None and m > 48:
+        return round(float(m) - 48.0, 1)
+    if p.get("melewati_batas_berjalan"):
+        elapsed = p.get("masa_studi_berjalan_bulan")
+        if elapsed is not None and elapsed > 48:
+            return round(float(elapsed) - 48.0, 1)
+        return 1.0
+    return 0.0
+
+
+def is_risky_student(s):
+    """Strict Revisi #10 filter: active student with estimated duration > 48 months (excludes unpredicted)."""
+    if s.get("status_mahasiswa") != "aktif":
+        return False
+    p = s.get("prediction") or {}
+    m = p.get("lama_studi_perkiraan_bulan")
+    if m is None:
+        return False
+    return m > 48
+
+
+def risk_sort_key(s):
+    """Revisi #7: Terlambat (keterlambatan terbesar) -> Tepat Waktu -> Belum Diprediksi -> Lulus/DO."""
+    st = display_status(s)
+    if st == "Telat Lulus":
+        return (0, -delay_months(s), s.get("nim", ""))
+    if st == "Tepat Waktu":
+        p = s.get("prediction") or {}
+        return (1, -(p.get("lama_studi_perkiraan_bulan") or 0), s.get("nim", ""))
+    if st == "Belum Diprediksi":
+        return (2, 0, s.get("nim", ""))
+    return (3, 0, s.get("nim", ""))
+
+
+def save_mandiri_draft(c, u, nim, fields, *, audit_fn, lock_fn, recalculate_fn):
+    """Revisi #12: Mahasiswa mengisi IPS/SKS semester 1-4. IPK dihitung otomatis dan dapat menyimpan draf.
+    Data kosong tidak pernah dihitung sebagai nol; hasil prediksi dikunci sampai sem 4 lengkap & valid.
+    """
+    lock_fn(c, nim)
+    row = c.execute("SELECT nim,advisor,cohort,data FROM students WHERE nim=?", (nim,)).fetchone()
+    if not row:
+        raise ValueError("Data mahasiswa tidak ditemukan.")
+    old_data = json.loads(row["data"])
+    if old_data.get("status_mahasiswa", "aktif").lower() != "aktif":
+        raise ValueError("Pengisian akademik mandiri hanya untuk mahasiswa berstatus aktif.")
+    new_data = dict(old_data)
+
+    ips_vals = []
+    sks_vals = []
+    for i in range(1, 5):
+        ips = _opt_float(fields.get(f"ips_sem{i}", ""), f"IPS semester {i}", 0.0, 4.0)
+        sks = _opt_int(fields.get(f"sks_sem{i}", ""), f"SKS semester {i}", 1, 24)
+        new_data[f"ips_sem{i}"] = ips
+        new_data[f"sks_sem{i}"] = sks
+        if ips is not None:
+            new_data[f"status_sem{i}"] = "aktif"
+        ips_vals.append(ips)
+        sks_vals.append(sks)
+
+    # Do not trust a separately submitted IPK or cumulative credit count.
+    from decimal import Decimal, ROUND_HALF_UP
+    filled_sks = [v for v in sks_vals if v is not None]
+    sks_total_temp = sum(filled_sks) if filled_sks else None
+    complete_input = all(v is not None for v in ips_vals + sks_vals)
+    ipk_sem4 = None
+    if complete_input:
+        points = sum(Decimal(str(ips))*credits for ips,credits in zip(ips_vals,sks_vals))
+        ipk_sem4 = float((points / sks_total_temp).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    is_complete = complete_input and fields.get("khs") == "1"
+    if is_complete:
+        if sks_total_temp is not None and sks_total_temp > 96:
+            raise ValueError("Total SKS semester 1–4 melebihi batas wajar (maks. 96 SKS).")
+        min_ips, max_ips = min(ips_vals), max(ips_vals)
+        if not (min_ips - 0.05 <= ipk_sem4 <= max_ips + 0.05):
+            raise ValueError("IPK kumulatif semester 4 harus berada di antara rentang IPS semester 1–4.")
+        new_data["ipk_sem4"] = ipk_sem4
+        new_data["ipk_terakhir_tersedia"] = ipk_sem4
+        new_data["semester_ipk_terakhir"] = 4
+        new_data["sks_kumulatif_sem4"] = sks_total_temp
+        new_data["mandiri_complete"] = True
+    else:
+        new_data["ipk_sem4"] = ipk_sem4
+        new_data["sks_kumulatif_sem4"] = sks_total_temp
+        new_data["ipk_terakhir_tersedia"] = ipk_sem4
+        new_data["semester_ipk_terakhir"] = max((i for i, v in enumerate(ips_vals, 1) if v is not None), default=None)
+        new_data["mandiri_complete"] = False
+
+    c.execute("UPDATE students SET data=? WHERE nim=?", (json.dumps(new_data, ensure_ascii=False), nim))
+    if is_complete:
+        recalculate_fn(c, [nim])
+    else:
+        locked_pred = {
+            "nim": nim,
+            "angkatan": row["cohort"],
+            "status_kelayakan": "Belum lengkap",
+            "alasan": "Lengkapi IPS dan SKS, lalu konfirmasi KHS.",
+            "lama_studi_perkiraan_bulan": None,
+            "melewati_ambang": False,
+            "melewati_batas_berjalan": False,
+            "perlu_tindak_lanjut_pa": False,
+        }
+        c.execute("UPDATE students SET prediction=? WHERE nim=?", (json.dumps(locked_pred, ensure_ascii=False), nim))
+    audit_fn(
+        c,
+        u,
+        "Simpan data akademik mandiri" if is_complete else "Simpan draf akademik mandiri",
+        nim,
+        _academic_snapshot(old_data),
+        _academic_snapshot(new_data) | {"lengkap_sem4": is_complete},
+        "Pengisian mandiri oleh mahasiswa",
+    )
+    return is_complete, completeness_info(new_data)
+
+
+def parse_nim_upload_bytes(raw_bytes, filename=""):
+    """Parse Excel (.xlsx) or CSV containing a list of NIMs for Revisi #11."""
+    ext = (filename or "").lower().rsplit(".", 1)[-1] if "." in (filename or "") else ""
+    nims = []
+    if ext not in ('xlsx','csv'):raise ValueError('Gunakan CSV atau XLSX.')
+    if ext=='xlsx':
+        import zipfile
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as z:
+                if sum(m.file_size for m in z.infolist())>25*1024*1024:raise ValueError("Isi Excel terlalu besar.")
+        except zipfile.BadZipFile:
+            raise ValueError('File XLSX tidak valid.')
+        try:
+            df = pd.read_excel(io.BytesIO(raw_bytes),nrows=1001)
+        except Exception:
+            raise ValueError("Berkas Excel tidak valid atau tidak dapat dibaca.")
+        if df.empty:
+            raise ValueError("Berkas Excel kosong.")
+        nim_col = next((c for c in df.columns if "nim" in str(c).strip().lower()), df.columns[0])
+        for val in df[nim_col].dropna().tolist():
+            tok = str(val).strip().upper()
+            if tok and tok != "NIM":
+                nims.append(tok)
+    else:
+        try:
+            text = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                text = raw_bytes.decode("latin-1")
+            except Exception:
+                raise ValueError("Berkas CSV harus berformat UTF-8.")
+        sample = text[:2048]
+        delim = ";" if sample.count(";") > sample.count(",") else ","
+        reader = list(csv.reader(io.StringIO(text), delimiter=delim))
+        if not reader:
+            raise ValueError("Berkas CSV kosong.")
+        header = [h.strip().lower() for h in reader[0]]
+        nim_idx = next((i for i, h in enumerate(header) if "nim" in h), None)
+        start_row = 1 if nim_idx is not None else 0
+        col_idx = nim_idx if nim_idx is not None else 0
+        for row in reader[start_row:]:
+            if col_idx < len(row):
+                tok = str(row[col_idx]).strip().upper()
+                if tok and tok != "NIM":
+                    nims.append(tok)
+    # Deduplicate preserving order
+    seen = set()
+    unique = []
+    for x in nims:
+        if x not in seen:
+            seen.add(x)
+            unique.append(x)
+    if not unique:
+        raise ValueError("Tidak ada NIM valid yang ditemukan pada berkas unggahan.")
+    if len(unique) > 1000:
+        raise ValueError("Maksimal 1000 NIM per unggahan.")
+    return unique

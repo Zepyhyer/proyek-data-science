@@ -284,7 +284,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
     e.preventDefault();
     setErr('');
     if (!/^E1E1\d{2}[A-Z0-9]{2,8}$/.test(cleanNim)) {
-      setErr('Format NIM wajib diawali E1E1 + 2 digit angkatan + nomor urut (contoh: E1E126001).');
+      setErr('Format NIM wajib diawali E1E1 + 2 digit angkatan + nomor urut (contoh: E1E1YYXXX).');
       return;
     }
     if (nama.trim().length < 2) {
@@ -375,7 +375,7 @@ function CreateMabaAccountModal({ open, onClose, app, d }) {
                 maxLength={14}
                 value={nim}
                 onChange={e => setNim(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-                placeholder="Contoh: E1E126001"
+                placeholder="Contoh: E1E1YYXXX"
                 autoComplete="off"
               />
             </label>
@@ -694,7 +694,7 @@ function CreateOtherAccountModal({ open, onClose, app, d }) {
                 required
                 value={refVal}
                 onChange={e => setRefVal(e.target.value.toUpperCase())}
-                placeholder="Contoh: E1E124001"
+                placeholder="Contoh: E1E1YYXXX"
                 autoComplete="off"
               />
             </label>
@@ -984,7 +984,7 @@ export function Guide({ d }) {
         <h3>Mulai menggunakan portal</h3>
         <p>Gunakan navigasi samping, filter pencarian, dan TI Academic Assistant untuk mengakses seluruh layanan akademik Program Studi Teknik Informatika UHO secara terpadu.</p>
         <h3>Pemantauan &amp; Estimasi Kelulusan</h3>
-        <p>Sistem menghitung perkiraan lama studi dan identifikasi dini kebutuhan pendampingan menggunakan capaian semester 4 (IPK, SKS kumulatif, mata kuliah mengulang, semester cuti, dan prestasi kuliah terverifikasi hingga semester 4) dengan ambang tepat waktu 48 bulan.</p>
+        <p>Lengkapi IPS dan SKS semester 1–4 serta IPK kumulatif semester 4 sesuai KHS. Estimasi di atas 48 bulan masuk daftar pendampingan. Hasil tersedia saat data lengkap dan model aktif.</p>
         <h3>Penetapan PA &amp; Bimbingan Akademik</h3>
         <p>Mahasiswa baru atau mahasiswa aktif tanpa Penasihat Akademik dapat mengisi minat bakat agar selaras dengan rekomendasi dosen PA. Pengajuan jadwal bimbingan disetujui Dosen PA, dan setelah 4 sesi selesai akan diteruskan ke Ketua Jurusan untuk pengesahan Kartu Kontrol PDF beserta QR verifikasi.</p>
         <h3>Tugas Akhir &amp; Evaluasi Perkuliahan</h3>
@@ -1077,10 +1077,10 @@ export function AuditMetodologiPage({ d }) {
       {tab === 'prediksi' && (
         <Card title="Parameter Model Estimasi Studi &amp; Deteksi Kemiripan Judul" sub="Konfigurasi model yang terpasang pada portal akademik.">
           <div className="v75-risk-grid">
-            <div><small>Model Estimasi Lama Studi</small><b>{d.model_version || 'Ridge Regression V7.2'}</b></div>
+            <div><small>Model Estimasi Lama Studi</small><b>{d.model_version || 'Belum tersedia'}</b></div>
             <div><small>Snapshot Data</small><b>{d.snapshot || '—'}</b></div>
             <div><small>Ambang Kelulusan Tepat Waktu</small><b>48 bulan (8 semester)</b></div>
-            <div><small>Fitur Prediksi</small><b>IPK Sem 4, SKS Sem 4, MK Mengulang, Cuti, Prestasi</b></div>
+            <div><small>Fitur Prediksi</small><b>IPS 1–4, IPK dan SKS kumulatif semester 4</b></div>
             <div><small>Deteksi Kemiripan Judul</small><b>TF-IDF Unigram + Bigram Cosine Similarity</b></div>
             <div><small>Arsip Judul TA Terindeks</small><b>{health4?.total_ta ?? health4?.ta_count ?? 'Aktif'} arsip</b></div>
           </div>

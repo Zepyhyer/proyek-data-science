@@ -20,9 +20,10 @@ def init_portal(c):
     """)
     if c.execute("SELECT 1 FROM integrated_migrations WHERE name='demo-graduation-v8'").fetchone():return
     import os
-    if os.getenv('MONITOR_TEST_FIXTURES')!='1':
+    from backend.app.core.config import DEMO
+    if DEMO and os.getenv('MONITOR_TEST_FIXTURES')!='1':
         base={s['nim']:s for s in student_rows(c)}
-        monitor=json.loads((ROOT/'data/tugas_akhir/data.json').read_text())['monitor']
+        monitor=json.loads((ROOT/'data/tugas_akhir/data.json').read_text(encoding="utf-8"))['monitor']
         # Select only matching active records. Prefer advanced stages, then stable NIM order.
         order={'Skripsi':0,'Ujian Skripsi':0,'Hasil':1,'Seminar Hasil':1,'Proposal':2}
         for cohort,limit in ((2021,12),(2022,5)):
@@ -57,6 +58,17 @@ def alerts(c,u,rows,base):
         if nim and nim not in active:track=False
         key='t'+str(t)+'-'+str(key)
         out.append(dict(id=key,nim=nim or '',name=name or s.get('nama_mahasiswa') or TOPIC_LINKS[t][0],advisor=s.get('pembimbing_akademik') or '',status=states.get(key,'Belum ditindaklanjuti'),reason=reason,duration=None,unread=key not in read,kind='integrasi',topic=t,type=typ,priority=priority,cohort=s.get('angkatan'),trackable=track,urgent=urgent,target=target or topic_link(t,u)['url']))
+    if role in ('mahasiswa','dosen'):
+        messages=c.execute('SELECT m.nim,m.advisor,x.id,x.sender_role FROM mentoring_messages x JOIN mentoring m ON m.id=x.mentoring_id WHERE '+('m.nim=?' if role=='mahasiswa' else 'm.advisor=?')+' AND x.sender_role<>? ORDER BY x.created DESC',(u['ref'],role))
+        seen=set()
+        for msg in messages:
+            if msg['nim'] in seen or msg['nim'] not in active:continue
+            seen.add(msg['nim'])
+            add(2,'pesan-'+msg['id'],'Pesan bimbingan baru','Bimbingan',nim=msg['nim'],target='/bimbingan',track=False)
+        if role=='dosen':
+            for rec in c.execute("SELECT id,target AS nim FROM audit_log WHERE action='Rekomendasi pendampingan PA' AND after_value=?",(json.dumps({'pa':u['ref']},ensure_ascii=False),)):
+                if rec['nim'] in active:
+                    add(2,'rekomendasi-'+rec['id'],'Kajur meminta pendampingan akademik','Risiko studi','Tinggi',rec['nim'],'/detail/'+rec['nim']+'#bimbingan')
     # TA: source rows matched by NIM, use live graduated status from the common directory.
     if role in ('admin','kajur','dosen','mahasiswa'):
         from backend.app.modules.tugas_akhir.service import store

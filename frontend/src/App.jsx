@@ -1,3 +1,4 @@
+import { duration } from './features/akademik/PredictionStatus.jsx';
 import './features/tugas_akhir/tugas_akhir.css';
 import React from 'react';
 import {
@@ -54,6 +55,10 @@ import {
   Profile360,
   ProfileEdit,
   Achievements,
+  RingkasanPrediksiView,
+  PrediksiKelulusanHub,
+  MahasiswaBerisikoView,
+  PrediksiSayaMandiriView,
 } from './features/akademik/index.jsx';
 import {
   Reminder,
@@ -155,7 +160,10 @@ function Pages({ app, d }) {
           <Stat name="IPK" v={fmt(s.ipk)} icon="cap" />
           <Stat name="IPS terakhir" v={fmt(s.ips)} />
           <Stat name="SKS" v={fmt(s.sks, 0)} icon="book" />
-          <Stat name="Estimasi studi (bulan)" v={fmt(s.prediction?.lama_studi_perkiraan_bulan, 1)} icon="alert" color="red" />
+          <div className="t2forecast"><Stat name="Estimasi kelulusan"
+            v={s.prediction?.lama_studi_perkiraan_bulan!=null?duration(s.prediction.lama_studi_perkiraan_bulan):'Belum tersedia'}
+            icon={s.prediction?.lama_studi_perkiraan_bulan!=null?'cap':'lock'}
+            color={s.prediction?.lama_studi_perkiraan_bulan>48?'red':'blue'}/></div>
         </div>
         <ActionFocus d={d} />
         <div className="two-col">
@@ -240,16 +248,13 @@ function Pages({ app, d }) {
         <Semester s={s} />
       </>
     );
-  } else if (student && p === 'prediksi') {
-    body = (
-      <>
-        <div className="two-col">
-          <Risk s={s} d={d} app={app} />
-          <ManualPredict app={app} d={d} />
-        </div>
-      </>
-    );
-  } else if (['mahasiswa', 'monitoring', 'prediksi', 'laporan'].includes(p)) {
+  } else if (p === 'ringkasan-prediksi') {
+    body = <RingkasanPrediksiView app={app} d={d} />;
+  } else if (p === 'mahasiswa-berisiko') {
+    body = <MahasiswaBerisikoView app={app} d={d} />;
+  } else if (p === 'prediksi') {
+    body = student ? <PrediksiSayaMandiriView app={app} d={d} /> : <PrediksiKelulusanHub app={app} d={d} />;
+  } else if (['mahasiswa', 'monitoring', 'laporan'].includes(p)) {
     body = (
       <>
         {p === 'prediksi' && (admin ? (
@@ -291,7 +296,7 @@ function Pages({ app, d }) {
           }
         >
           <Filters app={app} d={d} monitor={p === 'monitoring'} />
-          <StudentTable rows={d.table_rows} monitor={p === 'monitoring'} />
+          <StudentTable rows={d.table_rows} monitor={p === 'monitoring'} hidePrivateGrades={Boolean(d.hide_private_grades)} />
           <Paging d={d} />
         </Card>
       </>
@@ -724,7 +729,7 @@ class App extends React.Component {
               >
                 <Icon name="menu" />
               </button>
-              <span className="crumb"><span className="v8-crumb-root">{crumbPrefix}</span><span className="v8-crumb-sep" aria-hidden="true">/</span><b>{d.title}</b></span>
+              {d.demo && <span className="pill warning">Demo</span>}<span className="crumb"><span className="v8-crumb-root">{crumbPrefix}</span><span className="v8-crumb-sep" aria-hidden="true">/</span><b>{d.title}</b></span>
               <div className="top-actions">
                 <form
                   className="global-search"

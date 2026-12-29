@@ -1,24 +1,32 @@
 import React from 'react';
 import { Icon } from './CommonUI.jsx';
 
+// Revisi #1, #2, #3, #4: 4-grup sidebar (UTAMA, LAYANAN AKADEMIK [T1-T5], BIMBINGAN AKADEMIK, ADMINISTRASI)
 export const NAV_GROUPS = [
-  ['Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
-  ['Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
-  ['Prediksi Kelulusan', 'cap', ['dosen', 'mahasiswa', 'monitoring', 'prediksi', 'pa', 'prestasi', 'bimbingan', 'konfirmasi']],
-  ['Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi-detail', 'prestasi-saya']],
-  ['EDOM', 'bars', ['edom', 'edom-kelola', 'edom-isi', 'edom-saya']],
+  ['T1', 'Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
+  ['T2', 'Prediksi Kelulusan', 'cap', ['ringkasan-prediksi', 'prediksi', 'mahasiswa-berisiko']],
+  ['T3', 'Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi', 'prestasi-detail', 'prestasi-saya']],
+  ['T4', 'Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
+  ['T5', 'EDOM', 'bars', ['edom', 'edom-kelola', 'edom-isi', 'edom-saya']],
 ];
 
 export function findNavGroup(page) {
-  const hit = NAV_GROUPS.find(([, , keys]) => keys.includes(page));
-  return hit ? hit[0] : '';
+  const hit = NAV_GROUPS.find(([, , , keys]) => keys.includes(page));
+  return hit ? hit[1] : '';
 }
 
 export function Navigation({ d }) {
-  const flatTop = [['UTAMA', ['dashboard']], ['LAYANAN TERPADU', ['profil']]];
-  const flatBottom = [['ADMINISTRASI', ['laporan', 'pengguna', 'audit', 'pengaturan']]];
-  const activeTopic = (NAV_GROUPS.find(([, , keys]) => keys.includes(d.page)) || [])[0] || null;
-  const [openGroups, setOpenGroups] = React.useState([]);
+  const flatTop = [
+    ['UTAMA', ['dashboard', 'mahasiswa', 'profil', 'peringatan']],
+  ];
+  const flatBimbingan = [
+    ['BIMBINGAN AKADEMIK', ['dosen', 'pa', 'bimbingan', 'konfirmasi']],
+  ];
+  const flatBottom = [
+    ['ADMINISTRASI', ['laporan', 'pengguna', 'audit', 'pengaturan']],
+  ];
+  const activeTopic = (NAV_GROUPS.find(([, , , keys]) => keys.includes(d.page)) || [])[1] || null;
+  const [openGroups, setOpenGroups] = React.useState(() => (activeTopic ? [activeTopic] : []));
   const prevTopic = React.useRef(activeTopic);
 
   React.useEffect(() => {
@@ -50,8 +58,8 @@ export function Navigation({ d }) {
     </a>
   );
 
-  const topicItems = NAV_GROUPS.map(([title, ic, keys]) => {
-    const links = d.nav.filter(([p]) => keys.includes(p));
+  const topicItems = NAV_GROUPS.map(([, title, ic, keys]) => {
+    const links = keys.map(key => d.nav.find(([p])=>p===key)).filter(Boolean);
     if (!links.length) return null;
     if (['mahasiswa', 'dosen'].includes(d.u.role) && title === 'EDOM' && links.length === 1) {
       const [p, l, lic] = links[0];
@@ -74,32 +82,27 @@ export function Navigation({ d }) {
     );
   }).filter(Boolean);
 
+  const renderSection = ([title, keys]) => {
+    const links = keys.map(key => d.nav.find(([p])=>p===key)).filter(Boolean);
+    return links.length ? (
+      <div className="v71-nav-group" key={title}>
+        <span className="nav-label">{title}</span>
+        {links.map(([p, l, ic]) => renderLink(p, l, ic))}
+      </div>
+    ) : null;
+  };
+
   return (
     <nav aria-label="Menu utama">
-      {flatTop.map(([title, keys]) => {
-        const links = d.nav.filter(([p]) => keys.includes(p));
-        return links.length ? (
-          <div className="v71-nav-group" key={title}>
-            <span className="nav-label">{title}</span>
-            {links.map(([p, l, ic]) => renderLink(p, l, ic))}
-          </div>
-        ) : null;
-      })}
+      {flatTop.map(renderSection)}
       {topicItems.length > 0 && (
         <div className="v71-nav-group">
           <span className="nav-label">LAYANAN AKADEMIK</span>
           {topicItems}
         </div>
       )}
-      {flatBottom.map(([title, keys]) => {
-        const links = d.nav.filter(([p]) => keys.includes(p));
-        return links.length ? (
-          <div className="v71-nav-group" key={title}>
-            <span className="nav-label">{title}</span>
-            {links.map(([p, l, ic]) => renderLink(p, l, ic))}
-          </div>
-        ) : null;
-      })}
+      {flatBimbingan.map(renderSection)}
+      {flatBottom.map(renderSection)}
     </nav>
   );
 }

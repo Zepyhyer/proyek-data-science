@@ -87,6 +87,30 @@ const EdomPortalPages = React.lazy(() => import('./features/edom/index.jsx').the
 
 syncMotion(motionPreference());
 
+function isChunkLoadError(err) {
+  const msg = String(err?.message || err || '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError/i.test(msg);
+}
+
+function reloadOnceForStaleChunk() {
+  try {
+    const key = 'uho-chunk-reload-ts';
+    const prev = Number(sessionStorage.getItem(key) || '0');
+    if (Date.now() - prev > 15000) {
+      sessionStorage.setItem(key, String(Date.now()));
+      window.location.reload();
+      return true;
+    }
+  } catch { }
+  return false;
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('vite:preloadError', e => {
+    if (reloadOnceForStaleChunk()) e.preventDefault();
+  });
+}
+
 class PageErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -95,6 +119,11 @@ class PageErrorBoundary extends React.Component {
   static getDerivedStateFromError(err) {
     return { err };
   }
+  componentDidCatch(err) {
+    if (isChunkLoadError(err)) {
+      reloadOnceForStaleChunk();
+    }
+  }
   componentDidUpdate(prevProps) {
     if (prevProps.resetKey !== this.props.resetKey && this.state.err) {
       this.setState({ err: null });
@@ -102,12 +131,16 @@ class PageErrorBoundary extends React.Component {
   }
   render() {
     if (this.state.err) {
+      const stale = isChunkLoadError(this.state.err);
       return (
-        <Card title="Halaman gagal ditampilkan" sub="Terjadi kesalahan saat merender tampilan ini.">
+        <Card
+          title={stale ? 'Pembaruan sistem tersedia' : 'Halaman gagal ditampilkan'}
+          sub={stale ? 'Versi halaman di browser perlu dimuat ulang agar sinkron dengan pembaruan server.' : 'Terjadi kesalahan saat merender tampilan ini.'}
+        >
           <div className="error" role="alert">{String(this.state.err?.message || this.state.err)}</div>
           <div className="inline-form" style={{ marginTop: 12 }}>
-            <a className="btn primary" href="/dashboard">Kembali ke Beranda</a>
-            <button type="button" className="btn soft" onClick={() => location.reload()}>Muat ulang halaman</button>
+            <button type="button" className="btn primary" onClick={() => location.reload()}>Muat ulang halaman</button>
+            <a className="btn soft" href="/dashboard">Kembali ke Beranda</a>
           </div>
         </Card>
       );

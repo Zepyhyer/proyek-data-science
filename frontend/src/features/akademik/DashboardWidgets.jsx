@@ -121,54 +121,83 @@ export function Stats({ d }) {
   );
 }
 
+const STAT_WAVE = (
+  <svg className="v7-stat-wave" viewBox="0 0 160 50" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 50Q60 46 95 23T160 4V50Z" fill="currentColor" opacity=".10" />
+    <path d="M40 50Q105 41 128 24T160 17V50Z" fill="currentColor" opacity=".12" />
+  </svg>
+);
+
 export function Overview({ app, d }) {
   const o = d.overall;
   const rate = o.mean_months;
   const coverage = o.coverage == null ? 0 : Math.max(0, Math.min(1, o.coverage)) * 100;
+  const metrics = [
+    {
+      key: 'rate',
+      color: 'blue',
+      icon: 'clock',
+      title: 'Rata-rata lama studi',
+      infoLabel: 'Cara membaca estimasi',
+      infoText: 'Rata-rata durasi mahasiswa yang memenuhi syarat estimasi. Ambang tepat waktu 48 bulan (8 semester).',
+      value: <><MotionNumber value={fmt(rate, 1)} /><span className="v71-denominator"> bln</span></>,
+      sub: <small>Ambang tepat waktu 48 bulan</small>,
+    },
+    {
+      key: 'risk',
+      color: 'red',
+      icon: 'users',
+      title: 'Perlu pendampingan PA',
+      infoLabel: 'Arti prioritas',
+      infoText: 'Estimasi melewati 48 bulan atau masa studi berjalan melampaui tenggat memerlukan pendampingan.',
+      value: <MotionNumber value={o.risk} />,
+      sub: <small>Estimasi melewati 48 bulan</small>,
+    },
+    {
+      key: 'coverage',
+      color: 'blue',
+      icon: 'database',
+      title: 'Cakupan estimasi',
+      infoLabel: 'Arti cakupan',
+      infoText: 'Jumlah mahasiswa yang telah dihitung estimasinya dibandingkan seluruh mahasiswa.',
+      value: <><MotionNumber value={o.predicted} /><span className="v71-denominator"> / {o.total}</span></>,
+      sub: (
+        <div className="v71-coverage">
+          <div className="v7-coverage-track" role="progressbar" aria-label="Cakupan prediksi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage}>
+            <i style={{ width: coverage + '%' }} />
+          </div>
+          <small>{pct(o.coverage)}</small>
+        </div>
+      ),
+    },
+    {
+      key: 'eligible',
+      color: 'green',
+      icon: 'target',
+      title: 'Data lengkap',
+      infoLabel: 'Syarat estimasi',
+      infoText: 'Mahasiswa aktif dengan data akademik semester 1–4 (IPS, IPK, dan SKS kumulatif) yang lengkap.',
+      value: <MotionNumber value={o.eligible} />,
+      sub: <small>Memenuhi syarat estimasi</small>,
+    },
+  ];
   return (
     <Card cls="v7-overview v71-overview v76-compact" title={<><Icon name="cap" /> Estimasi Kelulusan Program Studi</>} action={<Predict app={app} d={d} label="Perbarui estimasi semua" />}>
-      <div className="v71-overview-grid">
-        <div className="v71-rate">
-          <div className="v71-ring" style={{ '--rate': (rate == null ? 0 : Math.max(0, Math.min(1, rate / 72)) * 100) + '%' }}>
-            <div>
-              <strong><MotionNumber value={fmt(rate, 1)} /></strong>
-              <small>bulan</small>
+      <div className="v71-overview-grid v71-overview-unified">
+        {metrics.map(m => (
+          <div key={m.key} className={'stat card v6-card v7-stat v7-stat-' + m.color + ' v71-stat-card'}>
+            <span className="v71-stat-wave-clip" aria-hidden="true">{STAT_WAVE}</span>
+            <span className={'stat-icon ' + m.color}><Icon name={m.icon} /></span>
+            <div className="v7-stat-copy">
+              <div className="v71-stat-head">
+                <b>{m.title}</b>
+                <Info label={m.infoLabel}>{m.infoText}</Info>
+              </div>
+              <strong className={m.color + '-text'}>{m.value}</strong>
+              {m.sub}
             </div>
           </div>
-          <div className="v71-rate-label">
-            Rata-rata estimasi lama studi <Info label="Cara membaca estimasi">Rata-rata durasi mahasiswa yang memenuhi syarat estimasi. Ambang tepat waktu 48 bulan (8 semester).</Info>
-          </div>
-        </div>
-        <div className="v71-metric v71-metric-red">
-          <div className="v71-metric-top">
-            <span className="v71-metric-icon"><Icon name="users" /></span>
-            <Info label="Arti prioritas">Estimasi melewati 48 bulan atau masa studi berjalan melampaui tenggat memerlukan pendampingan.</Info>
-          </div>
-          <strong><MotionNumber value={o.risk} /></strong>
-          <b>Perlu pendampingan PA</b>
-        </div>
-        <div className="v71-metric v71-metric-blue">
-          <div className="v71-metric-top">
-            <span className="v71-metric-icon"><Icon name="database" /></span>
-            <Info label="Arti cakupan">Jumlah mahasiswa yang telah dihitung estimasinya dibandingkan seluruh mahasiswa.</Info>
-          </div>
-          <strong><MotionNumber value={o.predicted} /><span className="v71-denominator"> / {o.total}</span></strong>
-          <b>Cakupan estimasi</b>
-          <div className="v71-coverage">
-            <div className="v7-coverage-track" role="progressbar" aria-label="Cakupan prediksi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage}>
-              <i style={{ width: coverage + '%' }} />
-            </div>
-            <small>{pct(o.coverage)}</small>
-          </div>
-        </div>
-        <div className="v71-metric v71-metric-green">
-          <div className="v71-metric-top">
-            <span className="v71-metric-icon"><Icon name="target" /></span>
-            <Info label="Syarat estimasi">Mahasiswa aktif dengan data akademik semester 1–4 (IPS, IPK, dan SKS kumulatif) yang lengkap.</Info>
-          </div>
-          <strong><MotionNumber value={o.eligible} /></strong>
-          <b>Data lengkap</b>
-        </div>
+        ))}
       </div>
       <div className="v71-overview-footer">
         <span><Icon name="info" /> Ambang tepat waktu: 48 bulan.</span>
@@ -301,23 +330,30 @@ export function ActionFocus({ d }) {
   const pendingCf = (d.confirm || []).filter(c => c.state === 'Menunggu Kajur').length;
   const isStaff = ['admin', 'kajur'].includes(role);
   const cards = [];
-  if (role === 'dosen' || isStaff) cards.push(['Pengajuan PA Menunggu', d.pa_pending || 0, '/pa', 'Tinjau PA']);
-  if (role === 'dosen' || isStaff) cards.push(['Jadwal Bimbingan Menunggu', pendingApps, '/bimbingan', 'Konfirmasi']);
-  if (isStaff) cards.push(['Kartu 4 Sesi Menunggu', pendingCf, '/konfirmasi', 'Sahkan PDF']);
-  if (isStaff) cards.push(['Bukti Prestasi Menunggu', sum.prestasi_t3_pending || 0, '/prestasi-detail', 'Verifikasi']);
-  else cards.push(['Prestasi PA Menunggu', sum.prestasi_t2_pending || 0, '/prestasi', 'Lihat Prestasi']);
-  if (isStaff) cards.push(['Pengajuan Judul TA', sum.ta_pending || 0, '/ta-rekomendasi', 'Tinjau Judul']);
-  if (isStaff) cards.push(['Periode EDOM Aktif', sum.edom_open || 0, '/edom-kelola', 'Kelola EDOM']);
+  if (role === 'dosen' || isStaff) cards.push({ lbl: 'Pengajuan PA Menunggu', cnt: d.pa_pending || 0, href: '/pa', cta: 'Tinjau PA', icon: 'users', activeColor: 'gold' });
+  if (role === 'dosen' || isStaff) cards.push({ lbl: 'Jadwal Bimbingan Menunggu', cnt: pendingApps, href: '/bimbingan', cta: 'Konfirmasi', icon: 'message', activeColor: 'gold' });
+  if (isStaff) cards.push({ lbl: 'Kartu 4 Sesi Menunggu', cnt: pendingCf, href: '/konfirmasi', cta: 'Sahkan PDF', icon: 'file', activeColor: 'gold' });
+  if (isStaff) cards.push({ lbl: 'Bukti Prestasi Menunggu', cnt: sum.prestasi_t3_pending || 0, href: '/prestasi-detail', cta: 'Verifikasi', icon: 'cap', activeColor: 'gold' });
+  else cards.push({ lbl: 'Prestasi PA Menunggu', cnt: sum.prestasi_t2_pending || 0, href: '/prestasi', cta: 'Lihat Prestasi', icon: 'cap', activeColor: 'gold' });
+  if (isStaff) cards.push({ lbl: 'Pengajuan Judul TA', cnt: sum.ta_pending || 0, href: '/ta-rekomendasi', cta: 'Tinjau Judul', icon: 'book', activeColor: 'gold' });
+  if (isStaff) cards.push({ lbl: 'Periode EDOM Aktif', cnt: sum.edom_open || 0, href: '/edom-kelola', cta: 'Kelola EDOM', icon: 'chart', activeColor: 'green' });
   return (
     <Card title="Yang Perlu Tindakan Hari Ini" sub="Ringkasan antrean tugas yang menunggu keputusan atau verifikasi Anda.">
       <div className="v8-action-grid">
-        {cards.map(([lbl, cnt, href, cta]) => (
-          <a key={lbl} href={href} className={'v8-action-tile ' + (cnt > 0 ? 'has-work' : '')}>
-            <small>{lbl}</small>
-            <strong>{cnt}</strong>
-            <span className="btn soft small">{cta} →</span>
-          </a>
-        ))}
+        {cards.map(({ lbl, cnt, href, cta, icon, activeColor }) => {
+          const color = cnt > 0 ? activeColor : 'blue';
+          return (
+            <a key={lbl} href={href} className={'stat card v6-card v7-stat v7-stat-' + color + ' v8-action-stat'}>
+              <span className={'stat-icon ' + color}><Icon name={icon} /></span>
+              <div className="v7-stat-copy">
+                <b>{lbl}</b>
+                <strong className={color + '-text'}><MotionNumber value={cnt} /></strong>
+                <small className="v8-action-cta">{cta} →</small>
+              </div>
+              {STAT_WAVE}
+            </a>
+          );
+        })}
       </div>
     </Card>
   );

@@ -432,3 +432,33 @@ body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-r
 .t2-khs{display:flex!important;align-items:center;gap:10px}
 .t2-khs input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#245aca}
 @media(max-width:640px){.v10-filter-grid,.v10-ind-bar,.v10-mandiri-footer,.v10-mode-tabs{display:flex;flex-wrap:wrap;gap:8px}.v10-ind-bar>*{min-width:0;max-width:100%}.v10-mandiri-footer>*{max-width:100%}}
+
+/* Unified V7 stat card styling across Beranda Kajur/Admin (matching top 4 stat cards) */
+.v7-stat-blue{--accent:#397bdf;background:linear-gradient(145deg,#fff,#f4f8ff)}
+.v8-action-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.v8-action-stat{text-decoration:none;color:inherit;cursor:pointer}
+.v8-action-stat .v7-stat-copy{flex:1}
+.v8-action-stat .v8-action-cta{color:var(--blue);font-weight:600;font-size:11px;margin-top:2px;display:inline-flex;align-items:center;gap:4px}
+.v8-action-stat:hover .v8-action-cta{text-decoration:underline;color:var(--deep)}
+.v76-compact .v71-overview-grid.v71-overview-unified{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
+.v71-stat-card{overflow:visible}
+.v71-stat-card:has(.v71-info[open]){z-index:15}
+.v71-stat-wave-clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:-1}
+.v71-stat-card .v7-stat-copy{flex:1;min-width:0}
+.v71-stat-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.v71-stat-head b{flex:1;min-width:0}
+.v71-stat-head .v71-info summary{width:22px;height:22px;background:#ffffffb8;border:1px solid #e2eaf6}
+.v71-stat-head .v71-info summary .icon{width:14px;height:14px}
+.v71-stat-card .v7-stat-copy strong{font-size:clamp(21px,2vw,30px)}
+.v71-stat-card .v71-denominator{font-size:.55em;font-weight:650;color:#67768a;letter-spacing:0;white-space:nowrap}
+.v71-stat-card .v71-coverage{margin-top:4px;gap:6px}
+@media(max-width:1250px){
+ .v76-compact .v71-overview-grid.v71-overview-unified{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1100px){
+ .v8-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .v76-compact .v71-overview-grid.v71-overview-unified,
+ .v8-action-grid{grid-template-columns:minmax(0,1fr)}
+}

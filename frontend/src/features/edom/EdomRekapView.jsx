@@ -1085,8 +1085,17 @@ export function IntegratedEdom({ app, d, ui }) {
         headers: { Accept: 'application/json' },
         credentials: 'same-origin',
       });
-      if (!r.ok) throw Error('Data EDOM tidak tersedia');
-      setEdom(await r.json());
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        if (r.redirected) {
+          window.location.reload();
+          return;
+        }
+        throw Error('Sesi berakhir atau respons server tidak valid (' + r.status + '). Silakan muat ulang halaman.');
+      }
+      const j = await r.json();
+      if (!r.ok) throw Error(j?.detail || 'Data EDOM tidak tersedia (' + r.status + ')');
+      setEdom(j);
     } catch (e) {
       setError(e.message);
     }

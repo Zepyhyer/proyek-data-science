@@ -15,7 +15,8 @@ from backend.app.core.database import (
     stamp,
     student_rows,
 )
-from .ui_context import _seed_preview_topic3, ensure_topic_tables
+from .ui_context import _seed_preview_topic3, ensure_topic_tables, preview_classify_text
+from .service import clean_prestasi_for_model
 
 
 def ensure_topic3_schema(c) -> None:
@@ -39,6 +40,62 @@ def seed_topic3_sources(c) -> None:
             c.execute("UPDATE topic3_minat SET nama_mahasiswa=?,angkatan=? WHERE nim=?", (name, r["cohort"], r["nim"]))
             c.execute("UPDATE topic3_prestasi SET nama_mahasiswa=?,angkatan=? WHERE nim=?", (name, r["cohort"], r["nim"]))
         c.execute("INSERT INTO integrated_migrations VALUES('topik3-source')")
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topic3-pra-kuliah-tercatat-v1'").fetchone():
+        c.execute(
+            "UPDATE topic3_prestasi SET status_verifikasi='Tercatat (Pra-Kuliah)' "
+            "WHERE jenjang_prestasi='Saat SMA' AND status_verifikasi='Menunggu Verifikasi Kajur'"
+        )
+        c.execute("INSERT INTO integrated_migrations VALUES('topic3-pra-kuliah-tercatat-v1')")
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topic3-pilihan-a-clean-v1'").fetchone():
+        for pr in c.execute("SELECT id, nim, nama_kegiatan FROM topic3_prestasi WHERE jenjang_prestasi!='Saat Kuliah'").fetchall():
+            m = c.execute("SELECT prestasi_sma FROM topic3_minat WHERE nim=?", (pr["nim"],)).fetchone()
+            if m and not str(m["prestasi_sma"] or "").strip() and str(pr["nama_kegiatan"] or "").strip():
+                c.execute("UPDATE topic3_minat SET prestasi_sma=? WHERE nim=?", (pr["nama_kegiatan"], pr["nim"]))
+        to_del = c.execute(
+            """SELECT id, nim FROM topic3_prestasi
+               WHERE jenjang_prestasi != 'Saat Kuliah'
+                  OR (created_at = '2026-12-23T17:02:58+00:00'
+                      AND coalesce(bukti_keikutsertaan, '') = ''
+                      AND coalesce(surat_tugas, '') = ''
+                      AND coalesce(sertifikat, '') = '')"""
+        ).fetchall()
+        for r in to_del:
+            unsync_report(c, r["id"], r["nim"])
+            c.execute("DELETE FROM integrated_reports WHERE id=?", (r["id"],))
+            c.execute("DELETE FROM topic3_prestasi WHERE id=?", (r["id"],))
+        c.execute("INSERT INTO integrated_migrations VALUES('topic3-pilihan-a-clean-v1')")
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topic3-recalc-60-40-v2'").fetchone():
+        for mr in c.execute("SELECT nim FROM topic3_minat").fetchall():
+            sync_student_minat_score(c, mr["nim"])
+        c.execute("INSERT INTO integrated_migrations VALUES('topic3-recalc-60-40-v2')")
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topic3-recalc-v3-catalog-sep'").fetchone():
+        for mr in c.execute("SELECT nim FROM topic3_minat").fetchall():
+            sync_student_minat_score(c, mr["nim"])
+        c.execute("INSERT INTO integrated_migrations VALUES('topic3-recalc-v3-catalog-sep')")
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='topic3-recalc-v4-canonical-syn'").fetchone():
+        for mr in c.execute("SELECT nim FROM topic3_minat").fetchall():
+            sync_student_minat_score(c, mr["nim"])
+        c.execute("INSERT INTO integrated_migrations VALUES('topic3-recalc-v4-canonical-syn')")
+
+
+def sync_student_minat_score(c, nim: str) -> None:
+    """Hitung ulang skor & rekomendasi Topik 3 mahasiswa (60% Prestasi + 40% Minat)."""
+    m = c.execute("SELECT keyword_minat, prestasi_sma FROM topic3_minat WHERE nim=?", (nim,)).fetchone()
+    if not m:
+        return
+    kw = str(m["keyword_minat"] or "").strip()
+    pra = clean_prestasi_for_model(m["prestasi_sma"] or "")
+    kul_rows = c.execute(
+        "SELECT nama_kegiatan, prestasi_diraih, tingkat FROM topic3_prestasi WHERE nim=? AND jenjang_prestasi='Saat Kuliah' AND status_verifikasi LIKE 'Terverifikasi%'",
+        (nim,),
+    ).fetchall()
+    kul_txt = "; ".join(f"{r['prestasi_diraih']} {r['nama_kegiatan']} ({r['tingkat']})" for r in kul_rows)
+    combined_p = "; ".join(x for x in (pra, kul_txt) if x)
+    kat, skor, recs, top_kw = preview_classify_text(kw, combined_p)
+    c.execute(
+        "UPDATE topic3_minat SET kategori_utama=?, skor_kecocokan=?, distribusi_json=?, top_keywords_json=? WHERE nim=?",
+        (kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), nim),
+    )
 
 
 def init_topic3(c=None) -> None:

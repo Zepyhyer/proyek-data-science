@@ -1,4 +1,5 @@
 import React from 'react';
+import './minat_prestasi.css';
 import {
  MabaFormPage,
  Topic3KajurMinat,

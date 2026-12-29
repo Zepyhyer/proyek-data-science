@@ -2413,19 +2413,6 @@ export function Monitoring({app, d, ui, role}) {
                     <Pill kind={kategoriKind(r.kategori, r.lewat_batas, r.tahap, r.lewat_batas_tone)}>
                       {r.kategori}
                     </Pill>
-                    {r.lewat_batas && (
-                      <small
-                        className={
-                          r.lewat_batas_tone === 'warning' || r.tahap === 'Belum Proposal'
-                            ? 't1-orange-text'
-                            : 'red-text'
-                        }
-                      >
-                        {r.tahap === 'Belum Proposal'
-                          ? '>' + (r.batas_hari || 90) + ' hr · Belum Proposal'
-                          : '>' + (r.batas_hari || 180) + ' hr'}
-                      </small>
-                    )}
                     {r.kategori === 'Lulus' && r.tahun_lulus && <small className="t1-year-sub">Tahun {r.tahun_lulus}</small>}
                   </div>,
                   dash(r.P1),

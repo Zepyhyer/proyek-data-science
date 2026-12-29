@@ -233,7 +233,7 @@ class DataRepository:
                 if k:
                     ml_lookup[k] = payload
 
-        # 3. Publikasi (dimuat sebelum penguji agar nama dosen internal lengkap untuk pencocokan fuzzy)
+        # 3. Publikasi (sementara dimuat, nanti disaring khusus dosen internal TI UHO setelah dosen.csv dimuat)
         pub_raw = safe_read_table(DATA_PATH / "Riwayat_publikasi.csv")
         pub_rows = []
         if pub_raw is not None and not pub_raw.empty:
@@ -325,37 +325,14 @@ class DataRepository:
                     "catatan_verifikasi": vp.get("catatan_verifikasi"),
                 }
 
-        if not self.pub_df.empty:
-            for _, r in self.pub_df.iterrows():
-                key = r["nama_key"]
-                if not key:
-                    continue
-                if key not in dosen_map:
-                    vp = VERIFIED_PROFILES.get(key, {})
-                    dosen_map[key] = {
-                        "nip": r["nip"],
-                        "nama_key": key,
-                        "nama_dosen": r["nama_dosen"],
-                        "status_aktif": "aktif",
-                        "asal_prodi": vp.get("asal_prodi", "Teknik Informatika / Mitra"),
-                        "bidang_keilmuan": vp.get("bidang_keilmuan"),
-                        "kelompok_keahlian": vp.get("kelompok_keahlian"),
-                        "kode_kk": vp.get("kode_kk"),
-                        "is_internal": bool(r["nip"]),
-                        "is_penguji": False,
-                        "frekuensi_menguji": 0,
-                        "frekuensi_membimbing": 0,
-                        "tahun_menguji_min": None,
-                        "tahun_menguji_max": None,
-                        "jumlah_publikasi": 0,
-                        "sinta_id": vp.get("sinta_id"),
-                        "sinta_score_3yr": vp.get("sinta_score_3yr"),
-                        "google_scholar_url": build_scholar_search_url(r["nama_dosen"]),
-                        "sinta_url": build_sinta_search_url(r["nama_dosen"]),
-                        "catatan_verifikasi": vp.get("catatan_verifikasi"),
-                    }
-                elif not dosen_map[key]["nip"] and r["nip"]:
-                    dosen_map[key]["nip"] = r["nip"]
+        # Saring publikasi agar hanya dosen internal (dosen.csv) dan sinkronkan NIP & nama bergelar
+        if not self.pub_df.empty and dosen_map:
+            self.pub_df = self.pub_df[self.pub_df["nama_key"].isin(dosen_map)].copy().reset_index(drop=True)
+            for idx in range(len(self.pub_df)):
+                k = self.pub_df.at[idx, "nama_key"]
+                if k in dosen_map:
+                    self.pub_df.at[idx, "nip"] = dosen_map[k]["nip"]
+                    self.pub_df.at[idx, "nama_dosen"] = dosen_map[k]["nama_dosen"]
 
         known_keys = list(dosen_map.keys())
 
@@ -479,7 +456,7 @@ class DataRepository:
                         dosen_map[resolved_key] = {
                             "nip": None,
                             "nama_key": resolved_key,
-                            "nama_dosen": p_name,
+                            "nama_dosen": vp.get("nama_dosen", p_name),
                             "status_aktif": "penguji",
                             "asal_prodi": vp.get("asal_prodi", "Penguji Eksternal / Lintas Prodi (Perlu Verifikasi)"),
                             "bidang_keilmuan": vp.get("bidang_keilmuan"),
@@ -531,6 +508,19 @@ class DataRepository:
         ])
 
     def _build_derived_analytics(self):
+        if not self.pub_df.empty and not self.dosen_df.empty:
+            internal_df = self.dosen_df[self.dosen_df["is_internal"] == True]
+            internal_map = {
+                r["nama_key"]: (r.get("nip"), r.get("nama_dosen"))
+                for _, r in internal_df.iterrows()
+            }
+            if internal_map:
+                self.pub_df = self.pub_df[self.pub_df["nama_key"].isin(internal_map)].copy().reset_index(drop=True)
+                for i in range(len(self.pub_df)):
+                    k = self.pub_df.at[i, "nama_key"]
+                    self.pub_df.at[i, "nip"] = internal_map[k][0]
+                    self.pub_df.at[i, "nama_dosen"] = internal_map[k][1]
+
         if not self.roadmap_df.empty:
             tema_texts = []
             for _, r in self.roadmap_df.iterrows():
@@ -697,6 +687,7 @@ class DataRepository:
                         "jumlah_publikasi": int(cnt),
                     }
                     for dk, cnt in dosen_counts.most_common(6)
+                    if dk in dosen_name_map
                 ]
 
                 n_ta = len(ta_match)
@@ -870,6 +861,19 @@ class DataRepository:
                     })
 
         kk_options = [{"kode": "ALL", "nama": "Semua Kelompok Keahlian"}]
+        if not self.pub_df.empty and not self.dosen_df.empty:
+            internal_df = self.dosen_df[self.dosen_df["is_internal"] == True]
+            internal_map = {
+                r["nama_key"]: (r.get("nip"), r.get("nama_dosen"))
+                for _, r in internal_df.iterrows()
+            }
+            if internal_map:
+                self.pub_df = self.pub_df[self.pub_df["nama_key"].isin(internal_map)].copy().reset_index(drop=True)
+                for i in range(len(self.pub_df)):
+                    k = self.pub_df.at[i, "nama_key"]
+                    self.pub_df.at[i, "nip"] = internal_map[k][0]
+                    self.pub_df.at[i, "nama_dosen"] = internal_map[k][1]
+
         if not self.roadmap_df.empty:
             for kk_code, grp in self.roadmap_df.groupby("kode_kk"):
                 kk_options.append({"kode": kk_code, "nama": str(grp["kelompok_keahlian"].iloc[0])})

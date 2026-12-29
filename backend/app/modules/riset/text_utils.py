@@ -51,6 +51,7 @@ VERIFIED_PROFILES: Dict[str, Any] = {
         "sinta_url": "https://sinta.kemdiktisaintek.go.id/authors/profile/6002210",
     },
     "erich nov putra razak": {
+        "nama_dosen": "Erich Nov Putra Razak, S.T., M.Eng.",
         "asal_prodi": "S1 Teknik Sipil UHO (Penguji Lintas Prodi)",
         "bidang_keilmuan": "Teknik Sipil, Hidrologi, Hidrolika, Sistem Geospasial",
         "kelompok_keahlian": "Lintas Prodi - Teknik Sipil (FT)",
@@ -85,7 +86,7 @@ ACADEMIC_TITLE_PATTERNS = [
     r"\bs\.?\s*kom\.?\b", r"\bs\.?\s*korn\.?\b", r"\bm\.?\s*kom\.?\b", r"\bm\.?\s*kom\b",
     r"\bs\.?\s*t\.?\b", r"\bm\.?\s*t\.?\b", r"\bm\.?\s*ta\.?\b",
     r"\bm\.?\s*eng\.?\b", r"\bs\.?\s*si\.?\b", r"\bm\.?\s*si\.?\b",
-    r"\bm\.?\s*sc\.?\b", r"\bm\.?\s*m\.?\s*si\.?\b", r"\bmmsi\b",
+    r"\bm\.?\s*sc\.?\b", r"\bm\.?\s*m\.?\s*s\.?\s*i\.?\b", r"\bm\.?\s*m\.?\s*si\.?\b", r"\bmm\.?\s*si\.?\b", r"\bmmsi\b",
     r"\bm\.?\s*cs\.?\b", r"\bm\.?\s*a\.?\b",
     r"\bs\.?\s*pd\.?\b", r"\bm\.?\s*pd\.?\b",
     r"\bs\.?\s*e\.?\b", r"\bm\.?\s*m\.?\b", r"\bs\.?\s*sos\.?\b",

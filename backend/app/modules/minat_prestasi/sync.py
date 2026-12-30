@@ -170,23 +170,30 @@ def unsync_report(c, pid: int, nim: str) -> None:
 
 
 def minat_bimbingan_payload(c, advisor_ref) -> dict:
-    """Build advisor view payload for mentored students' interest mappings."""
+    """Build advisor view payload for active mentored students' interest mappings."""
+    from .service import format_term_label, is_display_interest_term
+    from .ui_context import active_student_map
+
     ref = advisor_ref["ref"] if isinstance(advisor_ref, Mapping) else advisor_ref
+    act_map = active_student_map(c)
     rows = []
     for r in c.execute(
-        "SELECT s.nim,s.data,s.cohort,m.keyword_minat,m.prestasi_sma,m.kategori_utama,m.skor_kecocokan,m.top_keywords_json,m.distribusi_json,m.sumber_input FROM students s LEFT JOIN topic3_minat m ON s.nim=m.nim WHERE s.advisor=? ORDER BY s.cohort DESC,s.nim",
+        "SELECT s.nim,s.cohort,m.keyword_minat,m.prestasi_sma,m.kategori_utama,m.skor_kecocokan,m.top_keywords_json,m.distribusi_json,m.sumber_input FROM students s LEFT JOIN topic3_minat m ON s.nim=m.nim WHERE s.advisor=? ORDER BY s.cohort DESC,s.nim",
         (ref,),
     ):
+        if r["nim"] not in act_map:
+            continue
         d = dict(r)
-        sd = json.loads(d.pop("data"))
+        st = act_map[r["nim"]]
         kw = json.loads(d.pop("top_keywords_json") or "[]") if d.get("keyword_minat") else []
         recs = json.loads(d.pop("distribusi_json") or "[]") if d.get("keyword_minat") else []
         rows.append(
             {
                 **d,
-                "name": sd["nama_mahasiswa"],
-                "status_mahasiswa": sd.get("status_mahasiswa", "aktif"),
+                "name": st.get("nama_mahasiswa", r["nim"]),
+                "status_mahasiswa": "aktif",
                 "top_keywords": kw,
+                "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in kw if is_display_interest_term(t)],
                 "recommendations": recs if isinstance(recs, list) else [],
             }
         )

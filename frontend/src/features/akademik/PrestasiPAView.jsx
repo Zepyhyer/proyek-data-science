@@ -12,8 +12,8 @@ export function Achievements({ app, d }) {
         <Card
           title="Laporan Bukti Prestasi Mahasiswa"
           sub={role === 'mahasiswa'
-            ? 'Pelaporan prestasi (Saat Kuliah &amp; Pra-Kuliah) terpusat melalui unggah bukti PDF/foto; prestasi kuliah terverifikasi semester 1–4 otomatis dihitung pada estimasi lama studi.'
-            : 'Daftar laporan bukti prestasi mahasiswa bimbingan Anda (verifikasi berkas oleh Admin/Kajur).'}
+            ? 'Pelaporan prestasi saat kuliah terpusat melalui unggah bukti PDF/foto; prestasi kuliah terverifikasi semester 1–4 otomatis dihitung pada estimasi lama studi.'
+            : 'Daftar laporan bukti prestasi saat kuliah mahasiswa bimbingan Anda (verifikasi berkas oleh Admin/Kajur).'}
           action={role === 'mahasiswa' ? <a className="btn primary small" href="/prestasi-saya">Lapor &amp; Kelola Prestasi →</a> : null}
         >
           <Table
@@ -22,7 +22,7 @@ export function Achievements({ app, d }) {
               <>{r.nama_mahasiswa}<small>{r.nim}</small></>,
               <><b>{r.nama_kegiatan}</b><small>{r.waktu_kegiatan}</small></>,
               <>
-                <span className="pill pending">{r.jenjang_prestasi === 'Saat SMA' ? 'Pra-Kuliah' : r.jenjang_prestasi}</span>
+                <span className="pill neutral">{r.jenjang_prestasi === 'Saat SMA' ? 'Pra-Kuliah' : r.jenjang_prestasi}</span>
                 <small>{r.jenis_prestasi} · {r.tingkat}{r.semester != null ? (Number(r.semester) === 0 ? ' · Pra-Kuliah' : ' · Sem ' + r.semester) : ''}</small>
               </>,
               <b>{r.prestasi_diraih}</b>,

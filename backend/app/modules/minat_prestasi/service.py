@@ -44,7 +44,7 @@ STOPWORDS_ID = {
     "ekskul", "klub", "pelajar", "provinsi", "daerah", "nasional", "kota",
     "penyusunan", "proposal", "sistem", "berbasis", "pengelola", "karya", "produk",
     "konten", "meraih", "kelas", "tahun", "periode", "besar", "masuk", "xi", "xii",
-    "disenggalarakan", "diselenggarakan", "diadakan", "sman", "smans", "umum",
+    "disenggalarakan", "diselenggarakan", "diadakan", "sman", "smans", "umum", "antar",
 }
 
 # Kata umum tidak boleh sendirian memicu rekomendasi tanpa istilah spesifik lain
@@ -389,6 +389,27 @@ def clean_prestasi_for_model(raw: str) -> str:
     items = [strip_organizer_phrases(it) for it in extract_prestasi_items(raw)]
     cleaned = "; ".join(x for x in items if x)
     return cleaned or strip_organizer_phrases(raw)
+
+
+NON_INTEREST_DISPLAY_TERMS = {
+    "osis", "pramuka", "pmr", "mpk", "paskibra", "rohis", "organisasi", "ekskul", "kir",
+    "remas", "bem", "hmj", "hima", "himpunan",
+    "finalis", "juara", "peringkat", "peraih", "medali", "emas", "perak", "perunggu",
+    "lolos", "paralel", "sertifikat", "umum", "akademik", "non_akademik",
+    "kab", "kabupaten", "kota", "provinsi", "nasional", "internasional", "tingkat",
+    "kendari", "uho", "sultra", "sekolah", "sma", "smk", "smp", "lks",
+    "antar", "perna", "mengikut", "o2sn", "fls2n", "fls3n", "osn", "osnk", "ksn",
+    "5th", "and", "sinyal_peringkat", "sinyal_cerdas_cermat",
+}
+
+
+def is_display_interest_term(term: str) -> bool:
+    """Return True if term represents an actual interest/field rather than SMA org history or award noise."""
+    t = str(term or "").strip().lower()
+    if not t or t.isdigit() or len(t) < 2:
+        return False
+    parts = t.split()
+    return not all(p in NON_INTEREST_DISPLAY_TERMS or p.isdigit() for p in parts)
 
 
 def format_term_label(term: str) -> str:

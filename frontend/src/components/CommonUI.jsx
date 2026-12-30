@@ -210,9 +210,17 @@ export function Card({ title, sub, action, children, cls = '' }) {
   );
 }
 
-export function Stat({ name, v, icon = 'chart', color = 'blue', sub }) {
+export function Stat({ name, v, icon = 'chart', color = 'blue', sub, onClick, title }) {
+  const interactive = typeof onClick === 'function';
   return (
-    <div className={'stat card v6-card v7-stat v7-stat-' + color}>
+    <div
+      className={'stat card v6-card v7-stat v7-stat-' + color + (interactive ? ' v71-stat-clickable' : '')}
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      title={title || (interactive ? 'Klik untuk melihat daftar rinci ' + name : undefined)}
+      onClick={onClick}
+      onKeyDown={interactive ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); } } : undefined}
+    >
       <span className={'stat-icon ' + color}><Icon name={icon} /></span>
       <div className="v7-stat-copy">
         <b>{name}</b>

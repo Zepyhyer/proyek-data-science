@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card as DefaultCard, Stat as DefaultStat, Table as DefaultTable, Icon as DefaultIcon } from '../../components/CommonUI.jsx';
-import { SearchSuggest, hasWholeWord } from './MinatPortalView.jsx';
+import { SearchSuggest, dedupeKeywordLabels, hasWholeWord } from './MinatPortalView.jsx';
 
 export function MinatBimbinganView({ d, ui }) {
   const { Card, Stat, Table, Icon } = { Card: DefaultCard, Stat: DefaultStat, Table: DefaultTable, Icon: DefaultIcon, ...ui };
@@ -32,15 +32,15 @@ export function MinatBimbinganView({ d, ui }) {
     const kwMap = new Map();
     const recMap = new Map();
     for (const r of all) {
-      for (const t of (r.top_keywords || [])) {
-        if (hasWholeWord(t, qLower)) kwMap.set(t, (kwMap.get(t) || 0) + 1);
+      for (const item of dedupeKeywordLabels(r)) {
+        if (hasWholeWord(`${item.term} ${item.label}`, qLower)) kwMap.set(item.label, (kwMap.get(item.label) || 0) + 1);
       }
       for (const rc of (r.recommendations || [])) {
         if (rc.name && hasWholeWord(rc.name, qLower)) recMap.set(rc.name, (recMap.get(rc.name) || 0) + 1);
       }
     }
-    const kws = [...kwMap.entries()].slice(0, 4).map(([t, cnt]) => ({
-      key: 'mbkw-' + t, val: t, label: `#${t}`, sub: `${cnt} mahasiswa bimbingan`, badge: 'Kata Kunci', badgeTone: 'neutral',
+    const kws = [...kwMap.entries()].slice(0, 4).map(([lbl, cnt]) => ({
+      key: 'mbkw-' + lbl, val: lbl, label: lbl, sub: `${cnt} mahasiswa bimbingan`, badge: 'Kata Kunci', badgeTone: 'neutral',
     }));
     const recs = [...recMap.entries()].slice(0, 4).map(([nm, cnt]) => ({
       key: 'mbrec-' + nm, val: nm, label: nm, sub: `${cnt} mahasiswa cocok`, badge: 'Rekomendasi', badgeTone: 'pending',
@@ -89,16 +89,16 @@ export function MinatBimbinganView({ d, ui }) {
           </div>
         </div>
         <Table
-          cls="v71-table-spacious"
-          head={['Mahasiswa', 'Angkatan', 'Minat & Kata Kunci', 'Rekomendasi Teratas', 'Skor', 'Aksi']}
+          cls="v71-table-spacious v71-table-compact"
+          head={['Mahasiswa', 'Angkatan', 'Minat & Kata Kunci', 'Rekomendasi Teratas', 'Skor', 'Tindakan']}
           rows={shown.map(r => [
             <div className="person"><span className="avatar">{String(r.name || '?')[0]}</span><div><b>{r.name}</b><small>{r.nim}</small></div></div>,
-            r.cohort,
+            <span className="v71-angk-tag">{r.cohort}</span>,
             <div style={{ maxWidth: 280 }}>
               <span>{r.keyword_minat || '—'}</span>
-              {r.top_keywords?.length > 0 && (
+              {dedupeKeywordLabels(r).length > 0 && (
                 <div className="v71-chip-list">
-                  {r.top_keywords.slice(0, 4).map(k => <span key={k} className="v71-chip">#{k}</span>)}
+                  {dedupeKeywordLabels(r).slice(0, 4).map(k => <span key={k.term} className="v71-chip">{k.label}</span>)}
                 </div>
               )}
             </div>,

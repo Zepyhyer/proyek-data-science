@@ -14,7 +14,21 @@ import json
 import re
 
 from backend.app.core.config import ROOT as ROOT_DIR
-from .service import analyze_interest_tfidf, clean_prestasi_text, extract_prestasi_items, format_term_label
+from backend.app.core.database import student_rows
+from .service import analyze_interest_tfidf, clean_prestasi_text, extract_prestasi_items, format_term_label, is_display_interest_term
+
+
+MINAT_COHORT_MIN = 2023
+MINAT_COHORT_MAX = 2026
+
+
+def active_student_map(c) -> dict[str, dict]:
+    """Return active students keyed by NIM (in students AND operational status_mahasiswa == 'aktif')."""
+    return {
+        x["nim"]: x
+        for x in student_rows(c, operational=True)
+        if str(x.get("status_mahasiswa") or "").strip().lower() == "aktif"
+    }
 
 TOPICS_CATALOG = [
     {
@@ -363,28 +377,57 @@ def build_recommendations(kat: str, dist) -> dict:
     return {"items": [], "lomba": rec["lomba"], "ukm": rec["ukm"], "hmj": rec["hmj"], "sekunder": sec}
 
 
-def import_csv_minat_rows(c, raw_bytes: bytes) -> int:
+def _csv_name_matches(csv_name: str, db_name: str) -> bool:
+    cn = re.sub(r"[^a-z0-9\s]", " ", (csv_name or "").casefold()).strip()
+    dn = re.sub(r"[^a-z0-9\s]", " ", (db_name or "").casefold()).strip()
+    if not cn or not dn:
+        return True
+    c_compact = re.sub(r"\s+", "", cn)
+    d_compact = re.sub(r"\s+", "", dn)
+    if c_compact == d_compact or c_compact in d_compact or d_compact in c_compact:
+        return True
+    c_toks = {t for t in cn.split() if len(t) >= 3}
+    d_toks = {t for t in dn.split() if len(t) >= 3}
+    if c_toks & d_toks:
+        return True
+    from difflib import SequenceMatcher
+    for ct in cn.split():
+        for dt in dn.split():
+            if len(ct) >= 4 and len(dt) >= 4 and SequenceMatcher(None, ct, dt).ratio() >= 0.78:
+                return True
+    return SequenceMatcher(None, c_compact, d_compact).ratio() >= 0.65
+
+
+def import_csv_minat_rows(c, raw_bytes: bytes, return_detail: bool = False):
     ensure_topic_tables(c)
     text = raw_bytes.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     count = 0
+    skipped = 0
+    mismatches: list[str] = []
     for row in reader:
         low_map = {str(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
         nim = re.sub(r"\s+", "", (low_map.get("nim") or low_map.get("nomor pendaftaran") or "").upper())
         kw = low_map.get("minat") or low_map.get("keyword_minat") or low_map.get("bidang minat") or ""
-        if not nim or not kw or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+        if not nim or not kw or kw in ("-", "—", "n/a", "N/A") or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            skipped += 1
             continue
         hp = _normalize_hp(low_map.get("no_hp") or low_map.get("no hp") or low_map.get("whatsapp") or "")
-        nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
+        nama_csv = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
         ang_raw = str(low_map.get("angkatan") or "").strip()
         ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
         if ident:
             nim = ident["nim"]
-            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            db_name = json.loads(ident["data"])["nama_mahasiswa"]
+            if nama_csv and not _csv_name_matches(nama_csv, db_name):
+                skipped += 1
+                mismatches.append(f"{nim}: {nama_csv} ≠ {db_name}")
+                continue
+            nama_mhs = db_name
             ang_val = ident["cohort"]
         else:
-            nama_mhs = nama_mhs or nim
+            nama_mhs = nama_csv or nim
             ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
         prestasi_sma = low_map.get("prestasi_sma") or low_map.get("prestasi saat sma") or ""
         kuliah_rows = c.execute(
@@ -412,17 +455,20 @@ def import_csv_minat_rows(c, raw_bytes: bytes) -> int:
             (nim, nama_mhs, ang_val, hp, kw, "", "", prestasi_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), "Import CSV Kajur", now),
         )
         count += 1
+    if return_detail:
+        return count, skipped, mismatches
     return count
 
 
-def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", sync_fn=None) -> tuple[int, int]:
-    """Import achievement CSV rows into topic3_prestasi (skipping exact duplicates)."""
+def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", sync_fn=None, return_detail: bool = False):
+    """Import achievement CSV rows into topic3_prestasi (skipping duplicates and NIM-name mismatches)."""
     ensure_topic_tables(c)
     text = raw_bytes.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     created = 0
     skipped = 0
+    mismatches: list[str] = []
     tingkat_map = {"internasional": "Internasional", "nasional": "Nasional", "provinsi": "Provinsi", "regional": "Provinsi", "lokal": "Lokal"}
     valid_status = {"Menunggu Verifikasi Kajur", "Terverifikasi Kajur", "Terverifikasi Admin Prodi", "Tercatat (Pra-Kuliah)", "Ditolak"}
 
@@ -435,13 +481,19 @@ def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", syn
             skipped += 1
             continue
 
+        nama_csv = (low_map.get("nama_mahasiswa") or low_map.get("nama") or "").strip()
         ident = c.execute("SELECT nim, data, cohort FROM students WHERE upper(nim)=?", (nim,)).fetchone()
         if ident:
             nim = ident["nim"]
-            nama_mhs = json.loads(ident["data"])["nama_mahasiswa"]
+            db_name = json.loads(ident["data"])["nama_mahasiswa"]
+            if nama_csv and not _csv_name_matches(nama_csv, db_name):
+                skipped += 1
+                mismatches.append(f"{nim}: {nama_csv} ≠ {db_name}")
+                continue
+            nama_mhs = db_name
             ang_val = ident["cohort"]
         else:
-            nama_mhs = (low_map.get("nama_mahasiswa") or low_map.get("nama") or nim).strip()
+            nama_mhs = nama_csv or nim
             ang_raw = str(low_map.get("angkatan") or "").strip()
             ang_val = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
 
@@ -495,10 +547,12 @@ def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", syn
             skipped += 1
             continue
 
+        catatan = (low_map.get("catatan_verifikasi") or low_map.get("catatan") or "").strip()
+
         c.execute(
             """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            (nim, nama_mhs, hp, ang_val, tahun, jenis, tingkat, kegiatan, tempat, waktu, capaian, pembimbing, jenjang, "", bukti, "", status, "Impor CSV", now),
+            (nim, nama_mhs, hp, ang_val, tahun, jenis, tingkat, kegiatan, tempat, waktu, capaian, pembimbing, jenjang, "", bukti, "", status, catatan, now),
         )
         pid = c.execute("SELECT MAX(id) FROM topic3_prestasi WHERE nim=?", (nim,)).fetchone()[0]
         c.execute("INSERT INTO integrated_reports(id,semester) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET semester=excluded.semester", (pid, sem))
@@ -507,6 +561,8 @@ def import_csv_prestasi_rows(c, raw_bytes: bytes, actor_role: str = "kajur", syn
             if row_db:
                 sync_fn(c, dict(row_db))
         created += 1
+    if return_detail:
+        return created, skipped, mismatches
     return created, skipped
 
 
@@ -522,63 +578,40 @@ def build_topic3_kajur_context(c, query_params) -> dict:
     sumber_filter = (query_params.get("sumber") or "").strip()
     sort_by = (query_params.get("sort") or "angkatan_desc").strip()
 
-    rows = c.execute(
-        """SELECT s.nim, s.cohort, s.advisor, s.data,
-                  m.no_hp, m.keyword_minat, m.pengalaman_kuliah, m.minat_sma, m.prestasi_sma,
-                  m.kategori_utama, m.skor_kecocokan, m.distribusi_json, m.top_keywords_json, m.sumber_input, m.updated_at
-           FROM students s
-           LEFT JOIN topic3_minat m ON s.nim = m.nim
-           ORDER BY s.cohort DESC, s.nim"""
-    ).fetchall()
-
-    extra_minat = c.execute(
-        """SELECT m.nim, m.nama_mahasiswa, m.angkatan, m.no_hp, m.keyword_minat, m.prestasi_sma,
-                  m.kategori_utama, m.skor_kecocokan, m.distribusi_json, m.top_keywords_json, m.sumber_input
-           FROM topic3_minat m
-           LEFT JOIN students s ON m.nim = s.nim
-           WHERE s.nim IS NULL
-           ORDER BY m.updated_at DESC, m.nim"""
-    ).fetchall()
+    act_map = {
+        nim_k: st
+        for nim_k, st in active_student_map(c).items()
+        if MINAT_COHORT_MIN <= int(st.get("angkatan") or 0) <= MINAT_COHORT_MAX
+    }
+    minat_map = {
+        r["nim"]: dict(r)
+        for r in c.execute(
+            """SELECT nim, no_hp, keyword_minat, pengalaman_kuliah, minat_sma, prestasi_sma,
+                      kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, sumber_input, updated_at
+               FROM topic3_minat"""
+        ).fetchall()
+    }
 
     combined_items = []
-    for r in rows:
-        sd = json.loads(r["data"])
-        st_mhs = str(sd.get("status_mahasiswa") or "aktif").strip().lower()
+    for st in act_map.values():
+        nim_k = st["nim"]
+        mr = minat_map.get(nim_k, {})
         combined_items.append(
             {
-                "nim": r["nim"],
-                "nama": sd.get("nama_mahasiswa", r["nim"]),
-                "angkatan": r["cohort"],
-                "is_aktif": st_mhs == "aktif",
-                "advisor": r["advisor"] or "—",
-                "ipk": sd.get("ipk_sem4"),
-                "no_hp": r["no_hp"] or "",
-                "keyword_minat": r["keyword_minat"] or "",
-                "prestasi_sma": r["prestasi_sma"] or "",
-                "kategori_utama": r["kategori_utama"] or "",
-                "skor_kecocokan": r["skor_kecocokan"],
-                "distribusi_json": r["distribusi_json"],
-                "top_keywords_json": r["top_keywords_json"],
-                "sumber_input": r["sumber_input"] or "—",
-            }
-        )
-    for r in extra_minat:
-        combined_items.append(
-            {
-                "nim": r["nim"],
-                "nama": r["nama_mahasiswa"] or r["nim"],
-                "angkatan": r["angkatan"] or 2026,
+                "nim": nim_k,
+                "nama": st.get("nama_mahasiswa", nim_k),
+                "angkatan": st.get("angkatan"),
                 "is_aktif": True,
-                "advisor": "—",
-                "ipk": None,
-                "no_hp": r["no_hp"] or "",
-                "keyword_minat": r["keyword_minat"] or "",
-                "prestasi_sma": r["prestasi_sma"] or "",
-                "kategori_utama": r["kategori_utama"] or "",
-                "skor_kecocokan": r["skor_kecocokan"],
-                "distribusi_json": r["distribusi_json"],
-                "top_keywords_json": r["top_keywords_json"],
-                "sumber_input": r["sumber_input"] or "—",
+                "advisor": st.get("pembimbing_akademik") or "—",
+                "ipk": st.get("ipk_sem4"),
+                "no_hp": mr.get("no_hp") or "",
+                "keyword_minat": mr.get("keyword_minat") or "",
+                "prestasi_sma": mr.get("prestasi_sma") or "",
+                "kategori_utama": mr.get("kategori_utama") or "",
+                "skor_kecocokan": mr.get("skor_kecocokan"),
+                "distribusi_json": mr.get("distribusi_json"),
+                "top_keywords_json": mr.get("top_keywords_json"),
+                "sumber_input": mr.get("sumber_input") or "—",
             }
         )
 
@@ -586,13 +619,15 @@ def build_topic3_kajur_context(c, query_params) -> dict:
     for pr in c.execute(
         """SELECT p.id, p.nim, p.tahun, p.jenis_prestasi, p.tingkat, p.nama_kegiatan,
                   p.tempat_pelaksanaan, p.waktu_kegiatan, p.prestasi_diraih, p.nama_pembimbing,
-                  p.jenjang_prestasi, p.surat_tugas, p.bukti_keikutsertaan, p.sertifikat,
+                  p.jenjang_prestasi, p.surat_tugas, p.bukti_keikutsertaan, p.tautan_bukti, p.sertifikat,
                   p.status_verifikasi, p.catatan_verifikasi, COALESCE(ir.semester, 0) AS semester
            FROM topic3_prestasi p
            LEFT JOIN integrated_reports ir ON ir.id = p.id
            ORDER BY p.id DESC"""
     ).fetchall():
         pdict = dict(pr)
+        if pdict["nim"] not in act_map:
+            continue
         bucket = prestasi_by_nim.setdefault(pdict["nim"], {"kuliah": [], "pra": []})
         if str(pdict.get("jenjang_prestasi") or "") == "Saat Kuliah":
             bucket["kuliah"].append(pdict)
@@ -615,6 +650,7 @@ def build_topic3_kajur_context(c, query_params) -> dict:
     bibit_unclaimed = 0
     aktif_strong_match = 0
     aktif_berprestasi_kuliah = 0
+    cat_pool: set[str] = set()
     kpi_mhs_count = 0
     kpi_scope_filled = 0
     kpi_prestasi_awal = 0
@@ -630,25 +666,6 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         recs_list = raw_dist if isinstance(raw_dist, list) else []
         if has_minat:
             filled_count += 1
-            for t in set(top_kw):
-                lbl = format_term_label(t)
-                pop_kw_students.setdefault(lbl, set()).add(r["nim"])
-                pop_kw_rep_term.setdefault(lbl, t)
-            lomba_ukm_only = [it for it in recs_list if it.get("kind") != "Organisasi"]
-            if len(lomba_ukm_only) >= 1:
-                pop_rec1_counter[(lomba_ukm_only[0].get("name", ""), lomba_ukm_only[0].get("kind", "Rekomendasi"))] += 1
-            if len(lomba_ukm_only) >= 2:
-                pop_rec2_counter[(lomba_ukm_only[1].get("name", ""), lomba_ukm_only[1].get("kind", "Rekomendasi"))] += 1
-            lomba_only = [it for it in lomba_ukm_only if it.get("kind") == "Lomba"]
-            ukm_only = [it for it in lomba_ukm_only if it.get("kind") == "UKM"]
-            if len(lomba_only) >= 1:
-                pop_lomba1_counter[(lomba_only[0].get("name", ""), "Lomba")] += 1
-            if len(lomba_only) >= 2:
-                pop_lomba2_counter[(lomba_only[1].get("name", ""), "Lomba")] += 1
-            if len(ukm_only) >= 1:
-                pop_ukm1_counter[(ukm_only[0].get("name", ""), "UKM")] += 1
-            if len(ukm_only) >= 2:
-                pop_ukm2_counter[(ukm_only[1].get("name", ""), "UKM")] += 1
             if r["sumber_input"]:
                 sources_set.add(r["sumber_input"])
         hp = r["no_hp"] or ""
@@ -671,22 +688,14 @@ def build_topic3_kajur_context(c, query_params) -> dict:
                 aktif_strong_match += 1
             if has_kuliah_ver:
                 aktif_berprestasi_kuliah += 1
-        in_kpi_scope = (str(r["angkatan"]) == year_filter) if year_filter else is_aktif
-        if in_kpi_scope:
-            kpi_mhs_count += 1
-            if has_minat:
-                kpi_scope_filled += 1
-                kpi_kw_counter.update(set(top_kw))
-            if has_pra and not has_kuliah:
-                kpi_prestasi_awal += 1
-            if has_kuliah_ver:
-                kpi_berprestasi_kuliah += 1
         rec = {
             "nim": r["nim"],
             "nama": r["nama"],
             "angkatan": r["angkatan"],
             "is_aktif": is_aktif,
             "is_bibit": is_bibit,
+            "has_pra": has_pra,
+            "has_kuliah_ver": has_kuliah_ver,
             "advisor": r["advisor"],
             "ipk": r["ipk"],
             "no_hp": hp,
@@ -700,12 +709,16 @@ def build_topic3_kajur_context(c, query_params) -> dict:
             "kategori_utama": kat or "Belum Mengisi Minat",
             "skor_kecocokan": r["skor_kecocokan"],
             "top_keywords": top_kw,
-            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw],
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw if is_display_interest_term(t)],
             "recommendations": recs_list,
             "rekomendasi": build_recommendations(kat, raw_dist) if has_minat else None,
             "sumber_input": r["sumber_input"] or "—",
             "lomba_top": (recs_list[0]["name"] if recs_list else (kat if has_minat else "")),
         }
+        all_lomba_ukm = [it for it in recs_list if it.get("kind") != "Organisasi"]
+        for it in all_lomba_ukm[:1]:
+            if it.get("name"):
+                cat_pool.add(it["name"])
         if len(talents) < 6 and has_minat and hp:
             talents.append(rec)
         if status_filter == "sudah" and not has_minat:
@@ -718,13 +731,13 @@ def build_topic3_kajur_context(c, query_params) -> dict:
             continue
         if status_filter == "kandidat" and not is_strong:
             continue
-        if prestasi_filter == "punya" and not (has_kuliah or has_pra):
+        if prestasi_filter == "punya" and not (has_kuliah_ver or has_pra):
             continue
-        if prestasi_filter == "kuliah" and not has_kuliah:
+        if prestasi_filter == "kuliah" and not has_kuliah_ver:
             continue
         if prestasi_filter == "pra" and not has_pra:
             continue
-        if prestasi_filter == "belum" and (has_kuliah or has_pra):
+        if prestasi_filter == "belum" and (has_kuliah_ver or has_pra):
             continue
         if year_filter and str(rec["angkatan"]) != year_filter:
             continue
@@ -753,6 +766,10 @@ def build_topic3_kajur_context(c, query_params) -> dict:
 
     if sort_by == "angkatan_asc":
         records.sort(key=lambda x: (int(x["angkatan"] or 0), x["nim"]))
+    elif sort_by == "nim_asc":
+        records.sort(key=lambda x: str(x["nim"]).casefold())
+    elif sort_by == "nim_desc":
+        records.sort(key=lambda x: str(x["nim"]).casefold(), reverse=True)
     elif sort_by == "skor_desc":
         records.sort(key=lambda x: (x["skor_kecocokan"] is None, -(x["skor_kecocokan"] or 0), -int(x["angkatan"] or 0), x["nim"]))
     elif sort_by == "skor_asc":
@@ -771,30 +788,67 @@ def build_topic3_kajur_context(c, query_params) -> dict:
             "SELECT token, target_scope, label, created_by, is_active, created_at, COALESCE(form_mode, 'minat') AS form_mode FROM topic3_invites WHERE COALESCE(form_mode, 'minat') = 'minat' ORDER BY is_active DESC, created_at DESC LIMIT 8"
         ).fetchall()
     ]
-    prestasi_pending = c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
-    prestasi_pending_kuliah = c.execute(
-        "SELECT COUNT(*) FROM topic3_prestasi WHERE jenjang_prestasi='Saat Kuliah' AND status_verifikasi LIKE 'Menunggu%'"
-    ).fetchone()[0]
-    prestasi_pending_pra = max(0, prestasi_pending - prestasi_pending_kuliah)
-    prestasi_total = c.execute("SELECT COUNT(*) FROM topic3_prestasi").fetchone()[0]
-    mhs_berprestasi_kuliah = c.execute(
-        "SELECT COUNT(DISTINCT nim) FROM topic3_prestasi WHERE jenjang_prestasi='Saat Kuliah' AND status_verifikasi LIKE 'Terverifikasi%'"
-    ).fetchone()[0]
+    all_act_kuliah = [x for b in prestasi_by_nim.values() for x in b["kuliah"]]
+    all_act_pra = [x for b in prestasi_by_nim.values() for x in b["pra"]]
+    prestasi_pending_kuliah = sum(1 for x in all_act_kuliah if str(x.get("status_verifikasi") or "").startswith("Menunggu"))
+    prestasi_pending_pra = sum(1 for x in all_act_pra if str(x.get("status_verifikasi") or "").startswith("Menunggu"))
+    prestasi_pending = prestasi_pending_kuliah + prestasi_pending_pra
+    prestasi_total = len(all_act_kuliah) + len(all_act_pra)
+    mhs_berprestasi_kuliah = len({x["nim"] for x in all_act_kuliah if str(x.get("status_verifikasi") or "").startswith("Terverifikasi")})
     pra_nims = {r["nim"] for r in combined_items if str(r.get("prestasi_sma") or "").strip()} | {
-        r[0] for r in c.execute("SELECT DISTINCT nim FROM topic3_prestasi WHERE jenjang_prestasi!='Saat Kuliah'").fetchall()
+        x["nim"] for x in all_act_pra
     }
     mhs_berprestasi_pra = len(pra_nims)
     total_mhs = len(combined_items)
     participation_pct = round((filled_count / total_mhs) * 100, 1) if total_mhs else 0.0
     aktif_prestasi_pct = round((aktif_berprestasi_kuliah / aktif_count) * 100, 1) if aktif_count else 0.0
+    for rec in records:
+        kpi_mhs_count += 1
+        rec_has_minat = bool(rec["keyword_minat"])
+        top_kw = rec.get("top_keywords") or []
+        recs_list = rec.get("recommendations") or []
+        if rec_has_minat:
+            kpi_scope_filled += 1
+            seen_lbls: set[str] = set()
+            for t in top_kw:
+                if not is_display_interest_term(t):
+                    continue
+                lbl = format_term_label(t)
+                if lbl not in seen_lbls:
+                    seen_lbls.add(lbl)
+                    kpi_kw_counter[lbl] += 1
+                pop_kw_students.setdefault(lbl, set()).add(rec["nim"])
+                pop_kw_rep_term.setdefault(lbl, t)
+            lomba_ukm_only = [it for it in recs_list if it.get("kind") != "Organisasi"]
+            if len(lomba_ukm_only) >= 1:
+                pop_rec1_counter[(lomba_ukm_only[0].get("name", ""), lomba_ukm_only[0].get("kind", "Rekomendasi"))] += 1
+            if len(lomba_ukm_only) >= 2:
+                pop_rec2_counter[(lomba_ukm_only[1].get("name", ""), lomba_ukm_only[1].get("kind", "Rekomendasi"))] += 1
+            lomba_only = [it for it in lomba_ukm_only if it.get("kind") == "Lomba"]
+            ukm_only = [it for it in lomba_ukm_only if it.get("kind") == "UKM"]
+            if len(lomba_only) >= 1:
+                pop_lomba1_counter[(lomba_only[0].get("name", ""), "Lomba")] += 1
+            if len(lomba_only) >= 2:
+                pop_lomba2_counter[(lomba_only[1].get("name", ""), "Lomba")] += 1
+            if len(ukm_only) >= 1:
+                pop_ukm1_counter[(ukm_only[0].get("name", ""), "UKM")] += 1
+            if len(ukm_only) >= 2:
+                pop_ukm2_counter[(ukm_only[1].get("name", ""), "UKM")] += 1
+        if rec.get("is_bibit"):
+            kpi_prestasi_awal += 1
+        if rec.get("has_kuliah_ver"):
+            kpi_berprestasi_kuliah += 1
+
     kpi_top_term = kpi_kw_counter.most_common(1)[0] if kpi_kw_counter else None
+    kpi_top_term_key = pop_kw_rep_term.get(kpi_top_term[0], "") if kpi_top_term else ""
     kpi_berprestasi_pct = round((kpi_berprestasi_kuliah / kpi_mhs_count) * 100, 1) if kpi_mhs_count else 0.0
     kpi_data = {
         "cohort": year_filter or "",
         "mhs_count": kpi_mhs_count,
         "scope_filled": kpi_scope_filled,
         "prestasi_awal": kpi_prestasi_awal,
-        "top_interest_label": format_term_label(kpi_top_term[0]) if kpi_top_term else "",
+        "top_interest_label": kpi_top_term[0] if kpi_top_term else "",
+        "top_interest_term": kpi_top_term_key,
         "top_interest_count": kpi_top_term[1] if kpi_top_term else 0,
         "berprestasi_kuliah": kpi_berprestasi_kuliah,
         "berprestasi_pct": kpi_berprestasi_pct,
@@ -847,7 +901,7 @@ def build_topic3_kajur_context(c, query_params) -> dict:
         "popular_lomba_2": popular_lomba_2,
         "popular_ukm_1": popular_ukm_1,
         "popular_ukm_2": popular_ukm_2,
-        "categories": [r["name"] for r in popular_recs],
+        "categories": sorted(cat_pool) or [r["name"] for r in popular_recs],
         "cat_counts": popular_recs,
         "sources": sorted(sources_set) or ["Data Angkatan 2022", "Simulasi", "Portal Mahasiswa", "Tautan Undangan Minat", "Import CSV Kajur"],
         "talents": talents,
@@ -879,11 +933,10 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
     view_raw = (query_params.get("view") or "").strip().lower()
     if view_raw in ("mahasiswa", "laporan"):
         view_mode = view_raw
-    elif status_f == "Menunggu Verifikasi Kajur":
-        view_mode = "laporan"
     else:
-        view_mode = "mahasiswa"
+        view_mode = "laporan"
 
+    act_map = active_student_map(c)
     all_rows = [
         dict(r)
         for r in c.execute(
@@ -893,6 +946,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
                WHERE p.jenjang_prestasi = 'Saat Kuliah'
                ORDER BY p.id DESC"""
         ).fetchall()
+        if r["nim"] in act_map
     ]
     for r in all_rows:
         r["wa_url"] = format_wa_url(r.get("no_hp", ""))
@@ -912,7 +966,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
             continue
         if angkatan_f and str(r.get("angkatan", "")) != angkatan_f:
             continue
-        if q and q not in f"{r['nim']} {r['nama_mahasiswa']} {r['nama_kegiatan']} {r['prestasi_diraih']} {r['nama_pembimbing']}".lower():
+        if q and q not in f"{r['nim']} {r['nama_mahasiswa']} {r['nama_kegiatan']} {r.get('tempat_pelaksanaan') or ''} {r['prestasi_diraih']} {r['nama_pembimbing']} {r.get('no_hp') or ''}".lower():
             continue
         filtered.append(r)
 
@@ -931,6 +985,10 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         filtered.sort(key=lambda r: str(r.get("nama_mahasiswa") or "").casefold())
     elif sort_by == "nama_desc":
         filtered.sort(key=lambda r: str(r.get("nama_mahasiswa") or "").casefold(), reverse=True)
+    elif sort_by == "nim_asc":
+        filtered.sort(key=lambda r: str(r.get("nim") or "").casefold())
+    elif sort_by == "nim_desc":
+        filtered.sort(key=lambda r: str(r.get("nim") or "").casefold(), reverse=True)
     elif sort_by == "tingkat_desc":
         filtered.sort(key=lambda r: (0 if r.get("tingkat") in tingkat_rank else 1, -tingkat_rank.get(r.get("tingkat") or "", 0)))
     elif sort_by == "tingkat_asc":
@@ -945,21 +1003,17 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         ).fetchall()
     ]
 
-    stu_pool: dict[str, dict] = {}
-    aktif_nims: set[str] = set()
-    for st in c.execute("SELECT nim, cohort, data FROM students ORDER BY cohort DESC, nim").fetchall():
-        sd = json.loads(st["data"])
-        nm = sd.get("nama_mahasiswa", st["nim"])
-        if str(sd.get("status_mahasiswa") or "aktif").strip().lower() == "aktif":
-            aktif_nims.add(st["nim"])
-        stu_pool[st["nim"]] = {"nim": st["nim"], "nama": nm, "angkatan": st["cohort"], "count": 0}
+    stu_pool: dict[str, dict] = {
+        nim_k: {"nim": nim_k, "nama": st.get("nama_mahasiswa", nim_k), "angkatan": st.get("angkatan"), "count": 0}
+        for nim_k, st in act_map.items()
+    }
+    aktif_nims: set[str] = set(act_map.keys())
     act_counts: Counter[tuple[str, str, str]] = Counter()
     adv_counts: Counter[str] = Counter()
     for r in all_rows:
         nim_k = r["nim"]
-        if nim_k not in stu_pool:
-            stu_pool[nim_k] = {"nim": nim_k, "nama": r["nama_mahasiswa"] or nim_k, "angkatan": r.get("angkatan") or 2026, "count": 0}
-        stu_pool[nim_k]["count"] += 1
+        if nim_k in stu_pool:
+            stu_pool[nim_k]["count"] += 1
         if r.get("nama_kegiatan"):
             act_counts[(r["nama_kegiatan"], str(r.get("tahun") or ""), r.get("tingkat") or "")] += 1
         adv = (r.get("nama_pembimbing") or "").strip()
@@ -969,11 +1023,11 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
     kuliah_rows = [r for r in all_rows if r.get("jenjang_prestasi") == "Saat Kuliah"]
     pra_rows = [r for r in all_rows if r.get("jenjang_prestasi") != "Saat Kuliah"]
     kuliah_ver = [r for r in kuliah_rows if str(r.get("status_verifikasi") or "").startswith("Terverifikasi")]
-    kuliah_intl = sum(1 for r in kuliah_rows if r.get("tingkat") == "Internasional")
-    kuliah_nas = sum(1 for r in kuliah_rows if r.get("tingkat") == "Nasional")
+    kuliah_intl = sum(1 for r in kuliah_ver if r.get("tingkat") == "Internasional")
+    kuliah_nas = sum(1 for r in kuliah_ver if r.get("tingkat") == "Nasional")
     kuliah_podium = sum(
         1
-        for r in kuliah_rows
+        for r in kuliah_ver
         if re.search(r"juara\s*[123]\b|emas|perak|perunggu", str(r.get("prestasi_diraih") or ""), re.I)
     )
     kuliah_mhs_nims = {r["nim"] for r in kuliah_ver}
@@ -982,36 +1036,45 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
     aktif_berprestasi_pct = round((aktif_mhs_berprestasi / aktif_count) * 100, 1) if aktif_count else 0.0
     menunggu_kuliah = sum(1 for r in kuliah_rows if str(r.get("status_verifikasi") or "").startswith("Menunggu"))
     menunggu_pra = sum(1 for r in pra_rows if str(r.get("status_verifikasi") or "").startswith("Menunggu"))
-    years_sorted = sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True)
+    filtered_ver = [r for r in filtered if str(r.get("status_verifikasi") or "").startswith("Terverifikasi")]
+    filtered_menunggu = [r for r in filtered if str(r.get("status_verifikasi") or "").startswith("Menunggu")]
+    years_sorted = sorted({r["tahun"] for r in filtered if r.get("tahun")}, reverse=True)
     year_counts = [
         {
             "year": y,
-            "total": sum(1 for r in all_rows if r.get("tahun") == y),
-            "kuliah": sum(1 for r in kuliah_rows if r.get("tahun") == y),
-            "pra": sum(1 for r in pra_rows if r.get("tahun") == y),
+            "total": sum(1 for r in filtered if r.get("tahun") == y),
+            "kuliah": sum(1 for r in filtered_ver if r.get("tahun") == y),
+            "pra": 0,
         }
         for y in years_sorted
+    ]
+    all_years_sorted = sorted({r["tahun"] for r in all_rows if r.get("tahun")}, reverse=True)
+    year_chips = [
+        {
+            "year": y,
+            "total": sum(1 for r in all_rows if r.get("tahun") == y and (not angkatan_f or str(r.get("angkatan", "")) == angkatan_f)),
+        }
+        for y in all_years_sorted
     ]
     latest_y = year_counts[0] if year_counts else None
     prev_y = year_counts[1] if len(year_counts) > 1 else None
 
-    scope_rows = [r for r in all_rows if str(r.get("angkatan", "")) == angkatan_f] if angkatan_f else all_rows
+    scope_rows = filtered
     scope_kuliah = [r for r in scope_rows if r.get("jenjang_prestasi") == "Saat Kuliah"]
-    scope_pra = [r for r in scope_rows if r.get("jenjang_prestasi") != "Saat Kuliah"]
-    scope_kuliah_ver = [r for r in scope_kuliah if str(r.get("status_verifikasi") or "").startswith("Terverifikasi")]
-    scope_intl = sum(1 for r in scope_kuliah if r.get("tingkat") == "Internasional")
-    scope_nas = sum(1 for r in scope_kuliah if r.get("tingkat") == "Nasional")
+    scope_kuliah_ver = filtered_ver
+    scope_intl = sum(1 for r in scope_kuliah_ver if r.get("tingkat") == "Internasional")
+    scope_nas = sum(1 for r in scope_kuliah_ver if r.get("tingkat") == "Nasional")
     scope_juara = sum(
         1
-        for r in scope_kuliah
+        for r in scope_kuliah_ver
         if re.search(r"juara\s*[123]\b|emas|perak|perunggu", str(r.get("prestasi_diraih") or ""), re.I)
     )
-    scope_menunggu_kuliah = sum(1 for r in scope_kuliah if str(r.get("status_verifikasi") or "").startswith("Menunggu"))
-    scope_menunggu_pra = sum(1 for r in scope_pra if str(r.get("status_verifikasi") or "").startswith("Menunggu"))
-    scope_pra_tercatat = sum(1 for r in scope_pra if str(r.get("status_verifikasi") or "") != "Ditolak")
-    scope_years = sorted({r["tahun"] for r in scope_rows if r.get("tahun")}, reverse=True)
+    scope_menunggu_kuliah = len(filtered_menunggu)
+    scope_menunggu_pra = 0
+    scope_pra_tercatat = 0
+    scope_years = sorted({r["tahun"] for r in scope_kuliah_ver if r.get("tahun")}, reverse=True)
     target_year = int(tahun_f) if tahun_f.isdigit() else (scope_years[0] if scope_years else (latest_y["year"] if latest_y else None))
-    target_year_count = sum(1 for r in scope_rows if r.get("tahun") == target_year) if target_year else 0
+    target_year_count = sum(1 for r in scope_kuliah_ver if r.get("tahun") == target_year) if target_year else 0
     cohorts = sorted({int(r["angkatan"]) for r in all_rows if r.get("angkatan")}, reverse=True)
 
     grouped_map: dict[str, list[dict]] = {}
@@ -1070,6 +1133,10 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
     elif sort_by == "nama_desc":
         student_rows.sort(key=lambda x: x["nim"])
         student_rows.sort(key=lambda x: str(x["nama_mahasiswa"]).casefold(), reverse=True)
+    elif sort_by == "nim_asc":
+        student_rows.sort(key=lambda x: str(x["nim"]).casefold())
+    elif sort_by == "nim_desc":
+        student_rows.sort(key=lambda x: str(x["nim"]).casefold(), reverse=True)
     elif sort_by == "tingkat_desc":
         student_rows.sort(key=lambda x: (-x["highest_rank"], -x["total"], str(x["nama_mahasiswa"]).casefold()))
     elif sort_by == "tingkat_asc":
@@ -1106,6 +1173,7 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
         "prev_year": prev_y["year"] if prev_y else None,
         "prev_year_total": prev_y["total"] if prev_y else 0,
         "year_counts": year_counts,
+        "year_chips": [yc for yc in year_chips if yc["total"] > 0],
         "cohorts": cohorts,
         "kpi": {
             "angkatan": angkatan_f,
@@ -1118,12 +1186,12 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
             "year_label": target_year,
             "year_count": target_year_count,
             "all_count": len(scope_rows),
-            "menunggu": scope_menunggu_kuliah + scope_menunggu_pra,
+            "menunggu": scope_menunggu_kuliah,
             "menunggu_kuliah": scope_menunggu_kuliah,
             "menunggu_pra": scope_menunggu_pra,
             "pra_tercatat": scope_pra_tercatat,
         },
-        "years": years_sorted,
+        "years": all_years_sorted,
         "rows": filtered,
         "student_rows": student_rows,
         "view_mode": view_mode,
@@ -1139,8 +1207,10 @@ def build_topic3_prestasi_kajur(c, query_params) -> dict:
 
 def build_topic3_student_context(c, nim: str) -> dict:
     ensure_topic_tables(c)
-    row = c.execute("SELECT nim, cohort, advisor, data FROM students WHERE nim=?", (nim,)).fetchone()
-    sd = json.loads(row["data"]) if row else {}
+    act_map = active_student_map(c)
+    if nim not in act_map:
+        return {"nim": nim, "nama": nim, "angkatan": None, "advisor": "—", "minat": None, "prestasi": []}
+    st = act_map[nim]
     m = c.execute("SELECT * FROM topic3_minat WHERE nim=?", (nim,)).fetchone()
     minat = None
     if m:
@@ -1170,7 +1240,7 @@ def build_topic3_student_context(c, nim: str) -> dict:
             "ukm_top3": ukm_top3,
             "distribusi": raw_dist,
             "top_keywords": top_kw,
-            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw],
+            "top_keyword_labels": [{"term": t, "label": format_term_label(t)} for t in top_kw if is_display_interest_term(t)],
             "sumber_input": m["sumber_input"],
             "updated_at": m["updated_at"],
             "rekomendasi": build_recommendations(kat, raw_dist),
@@ -1181,16 +1251,28 @@ def build_topic3_student_context(c, nim: str) -> dict:
             """SELECT p.*, ir.semester AS semester
                FROM topic3_prestasi p
                LEFT JOIN integrated_reports ir ON ir.id = p.id
-               WHERE p.nim=?
+               WHERE p.nim=? AND p.jenjang_prestasi = 'Saat Kuliah'
+               ORDER BY p.id DESC""",
+            (nim,),
+        ).fetchall()
+    ]
+    prestasi_pra_legacy = [
+        dict(r)
+        for r in c.execute(
+            """SELECT p.*, ir.semester AS semester
+               FROM topic3_prestasi p
+               LEFT JOIN integrated_reports ir ON ir.id = p.id
+               WHERE p.nim=? AND p.jenjang_prestasi != 'Saat Kuliah'
                ORDER BY p.id DESC""",
             (nim,),
         ).fetchall()
     ]
     return {
         "nim": nim,
-        "nama": sd.get("nama_mahasiswa", nim),
-        "angkatan": row["cohort"] if row else 2026,
-        "advisor": row["advisor"] if row else "—",
+        "nama": st.get("nama_mahasiswa", nim),
+        "angkatan": st.get("angkatan"),
+        "advisor": st.get("pembimbing_akademik") or "—",
         "minat": minat,
         "prestasi": prestasi,
+        "prestasi_pra_legacy": prestasi_pra_legacy,
     }

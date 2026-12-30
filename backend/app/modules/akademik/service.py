@@ -138,11 +138,13 @@ def paginate(req,rows,size=18):
 
 
 def achievements(c,u):
+    from backend.app.modules.minat_prestasi.ui_context import active_student_map
+    act_map = active_student_map(c)
     if u['role']=='dosen':
         w=' WHERE s.advisor=?';params=(u['ref'],)
     elif u['role']=='mahasiswa':w=' WHERE a.nim=?';params=(u['ref'],)
     else:w='';params=()
-    return [dict(r)|{'name':json.loads(r['data'])['nama_mahasiswa'],'illustrative_title':(r['seed_title']+' '+str(r['seed_year'])) if r['seed_title'] and r['detail_state']!='Terverifikasi' else None} for r in c.execute('SELECT a.*,s.data,s.cohort,ad.title AS detail_title,COALESCE(ad.period,CAST(am.year AS TEXT)) AS period,am.title AS seed_title,am.year AS seed_year,am.source_note AS seed_source,ad.evidence AS detail_evidence,ad.state AS detail_state,ad.review_note AS detail_review_note FROM achievements a JOIN students s ON a.nim=s.nim LEFT JOIN achievement_details ad ON ad.id=a.id LEFT JOIN achievement_seed_metadata am ON am.id=a.id'+w+' ORDER BY a.created DESC,a.id',params)]
+    return [dict(r)|{'name':json.loads(r['data'])['nama_mahasiswa'],'illustrative_title':(r['seed_title']+' '+str(r['seed_year'])) if r['seed_title'] and r['detail_state']!='Terverifikasi' else None} for r in c.execute('SELECT a.*,s.data,s.cohort,ad.title AS detail_title,COALESCE(ad.period,CAST(am.year AS TEXT)) AS period,am.title AS seed_title,am.year AS seed_year,am.source_note AS seed_source,ad.evidence AS detail_evidence,ad.state AS detail_state,ad.review_note AS detail_review_note FROM achievements a JOIN students s ON a.nim=s.nim LEFT JOIN achievement_details ad ON ad.id=a.id LEFT JOIN achievement_seed_metadata am ON am.id=a.id'+w+' ORDER BY a.created DESC,a.id',params) if r['nim'] in act_map]
 
 
 def _opt_float(raw, label, lo=0.0, hi=4.0):

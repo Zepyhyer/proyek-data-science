@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import io
 import json
 from pathlib import Path
@@ -95,14 +95,59 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
 
     _maba_submits: dict[str, list[float]] = {}
 
+    def _is_empty_marker(v: str) -> bool:
+        s = re.sub(r"\s+", " ", str(v or "")).strip().casefold()
+        if not s or s in ("-", "--", "---", "—", "n/a", "na", "none", "null", "tidak ada", "nihil", "kosong"):
+            return True
+        return not re.sub(r"[\s\-–—_.,:/\\]+", "", s)
+
+    def _has_real_evidence(*vals) -> bool:
+        return any(not _is_empty_marker(v) for v in vals)
+
+    def _validate_prestasi_date(waktu: str, cohort: int) -> int:
+        w = str(waktu or "").strip()
+        today = date.today()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", w):
+            try:
+                dt = datetime.strptime(w, "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(400, "Tanggal kegiatan tidak valid.")
+            if dt > today:
+                raise HTTPException(400, "Tanggal kegiatan tidak boleh di masa depan.")
+            yr = dt.year
+        elif re.fullmatch(r"\d{4}", w):
+            yr = int(w)
+            if yr > today.year:
+                raise HTTPException(400, "Tahun kegiatan tidak boleh di masa depan.")
+            if yr < 1990:
+                raise HTTPException(400, "Tahun kegiatan tidak valid.")
+        else:
+            raise HTTPException(400, "Format waktu kegiatan harus tanggal YYYY-MM-DD atau tahun YYYY.")
+        if cohort and yr < cohort:
+            raise HTTPException(400, f"Tahun kegiatan ({yr}) tidak boleh lebih kecil dari angkatan ({cohort}) untuk prestasi Saat Kuliah.")
+        return yr
+
+    def _ensure_no_duplicate_prestasi(c, nim: str, kegiatan: str, capaian: str, waktu: str, exclude_pid: int | None = None) -> None:
+        row = c.execute(
+            """SELECT id FROM topic3_prestasi
+               WHERE upper(nim)=? AND lower(trim(nama_kegiatan))=? AND lower(trim(prestasi_diraih))=? AND trim(waktu_kegiatan)=?""",
+            (nim.upper(), kegiatan.strip().lower(), capaian.strip().lower(), waktu.strip()),
+        ).fetchone()
+        if row and (exclude_pid is None or int(row["id"]) != int(exclude_pid)):
+            raise HTTPException(400, "Laporan prestasi ganda terdeteksi (kegiatan, capaian, dan waktu yang sama sudah tercatat).")
+
     def _name_matches(input_name: str, expected_name: str) -> bool:
-        in_tokens = [t for t in re.findall(r"[a-z0-9]+", input_name.casefold()) if len(t) >= 3]
-        db_tokens = [t for t in re.findall(r"[a-z0-9]+", expected_name.casefold()) if len(t) >= 3]
-        if in_tokens and db_tokens:
-            return bool(set(in_tokens) & set(db_tokens))
-        return " ".join(re.findall(r"[a-z0-9]+", input_name.casefold())) == " ".join(
-            re.findall(r"[a-z0-9]+", expected_name.casefold())
-        )
+        in_tokens = [t for t in re.findall(r"[a-z0-9]+", input_name.casefold()) if len(t) >= 2]
+        db_tokens = [t for t in re.findall(r"[a-z0-9]+", expected_name.casefold()) if len(t) >= 2]
+        if not in_tokens or not db_tokens:
+            return False
+        common = set(in_tokens) & set(db_tokens)
+        if len(db_tokens) == 1:
+            return in_tokens == db_tokens
+        if len(in_tokens) < 2:
+            return len(in_tokens[0]) >= 5 and in_tokens[0] in db_tokens and len(db_tokens) <= 2
+        needed = min(2, len(db_tokens))
+        return len(common) >= needed and (len(common) / len(in_tokens)) >= 0.5
 
     def _check_invite_rate(req: Request, token: str) -> None:
         ip_key = (req.client.host if req.client else "unknown") + ":" + token
@@ -164,8 +209,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         else:
             jenjang = "Saat Kuliah"
         link_bukti = str(f.get("link_bukti_keikutsertaan", "")).strip()
-        if not kegiatan or not tempat or not waktu or not capaian:
-            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi.")
+        if _is_empty_marker(kegiatan) or _is_empty_marker(tempat) or _is_empty_marker(waktu) or _is_empty_marker(capaian):
+            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi (tidak boleh kosong atau hanya tanda '-').")
         if link_bukti and not link_bukti.startswith(("https://", "http://")):
             raise HTTPException(400, "Tautan bukti harus HTTP/HTTPS.")
         return {
@@ -274,10 +319,10 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             raise HTTPException(400, "Token undangan tidak ditemukan.")
         if not nim or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
             raise HTTPException(400, "Masukkan NIM atau nomor registrasi yang valid (minimal 4 karakter huruf/angka).")
-        if len(nama_lengkap) < 2 or len(nama_lengkap) > 160:
+        if len(nama_lengkap) < 2 or len(nama_lengkap) > 160 or _is_empty_marker(nama_lengkap):
             raise HTTPException(400, "Masukkan nama lengkap yang valid.")
-        if not kw or len(kw) > 3000 or len(prestasi_sma) > 2000:
-            raise HTTPException(400, "Minat wajib diisi (maksimum 3000 karakter).")
+        if _is_empty_marker(kw) or len(kw) > 3000 or len(prestasi_sma) > 2000:
+            raise HTTPException(400, "Minat wajib diisi dengan benar (tidak boleh kosong atau hanya tanda '-', maks. 3000 karakter).")
 
         _check_invite_rate(req, token)
 
@@ -379,20 +424,21 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         sr_file = await _save_t3_upload(f.get("file_sertifikat"), "SR")
         link_val = pdata["link_bukti"]
         if not any([st_file, bk_file, sr_file, link_val]):
-            raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan Google Drive/publikasi).")
-        tahun = _extract_year(pdata["waktu"])
+            raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan bukti/publikasi).")
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
         init_status = "Tercatat (Pra-Kuliah)" if pdata["jenjang"] == "Saat SMA" else "Menunggu Verifikasi Kajur"
         with connect() as c:
             ensure_topic_tables(c)
             inv, _, final_nim, final_name, final_cohort = _validate_invite_scope(c, token, nim, nama_lengkap, angkatan_raw)
+            if _is_empty_marker(nama_lengkap):
+                raise HTTPException(400, "Masukkan nama lengkap yang valid.")
             if inv["form_mode"] != "prestasi":
                 raise HTTPException(400, "Tautan ini khusus untuk pengisian minat.")
             if pdata["jenjang"] != "Saat Kuliah":
                 raise HTTPException(400, "Prestasi pra-kuliah dicatat melalui formulir Minat & Bakat, bukan Verifikasi Berkas Prestasi.")
-            if tahun < final_cohort:
-                raise HTTPException(400, f"Tahun kegiatan ({tahun}) tidak boleh lebih kecil dari angkatan ({final_cohort}) untuk prestasi Saat Kuliah.")
+            tahun = _validate_prestasi_date(pdata["waktu"], final_cohort)
+            _ensure_no_duplicate_prestasi(c, final_nim, pdata["kegiatan"], pdata["capaian"], pdata["waktu"])
             sem = report_semester(f, pdata["jenjang"], final_cohort)
             c.execute(
                 """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,tautan_bukti,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
@@ -449,8 +495,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         pengalaman = str(f.get("pengalaman_kuliah", "")).strip()
         minat_sma = str(f.get("minat_sma", "")).strip()
         prestasi_sma = str(f.get("prestasi_sma", "")).strip()
-        if not kw or len(kw)>3000 or any(len(x)>2000 for x in (pengalaman,minat_sma,prestasi_sma)):
-            raise HTTPException(400, "Minat wajib diisi; maksimum 3000 karakter.")
+        if _is_empty_marker(kw) or len(kw)>3000 or any(len(x)>2000 for x in (pengalaman,minat_sma,prestasi_sma)):
+            raise HTTPException(400, "Minat wajib diisi dengan benar (tidak boleh kosong atau '-', maks. 3000 karakter).")
         kat, skor, recs, top_kw = preview_classify_text(
             " ".join(x for x in (kw, pengalaman, minat_sma) if x), prestasi_sma
         )
@@ -497,8 +543,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         prestasi_sma = str(f.get("prestasi_sma", "")).strip()
         if not nim or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
             raise HTTPException(400, "NIM tidak valid (minimal 4 karakter huruf/angka tanpa spasi).")
-        if not kw or len(kw) > 3000 or len(prestasi_sma) > 2000:
-            raise HTTPException(400, "Minat wajib diisi (maksimum 3000 karakter).")
+        if _is_empty_marker(kw) or len(kw) > 3000 or len(prestasi_sma) > 2000:
+            raise HTTPException(400, "Minat wajib diisi (tidak boleh hanya '-', maksimum 3000 karakter).")
 
         kat, skor, recs, top_kw = preview_classify_text(kw, prestasi_sma)
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -678,8 +724,13 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             raise HTTPException(400, "Pilih file CSV terlebih dahulu.")
         raw = await up.read()
         with connect() as c:
-            n = import_csv_minat_rows(c, raw)
-        flash(req, f"{n} data minat mahasiswa berhasil diimpor dari CSV.")
+            n, skipped, mismatches = import_csv_minat_rows(c, raw, return_detail=True)
+        msg = f"{n} data minat mahasiswa berhasil diimpor dari CSV."
+        if skipped:
+            msg += f" {skipped} baris dilewati."
+        if mismatches:
+            msg += " Nama tidak cocok NIM: " + "; ".join(mismatches[:3]) + ("..." if len(mismatches) > 3 else "")
+        flash(req, msg)
         return redirect("/minat-bakat")
 
     @router.get("/minat/template-csv")
@@ -724,7 +775,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
     @router.get("/minat/export")
     def minat_export(req: Request):
         u = user(req)
-        if not u or u["role"] not in ("admin","kajur"):
+        if not u or u["role"] not in ("admin", "kajur"):
             raise HTTPException(403)
         with connect() as c:
             ctx = build_topic3_kajur_context(c, req.query_params)
@@ -732,37 +783,47 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         w = csv.writer(o)
         w.writerow(
             [
+                "Nama",
                 "NIM",
-                "Nama Mahasiswa",
                 "Angkatan",
-                "Dosen PA",
+                "No. WA",
                 "Minat",
-                "Prestasi SMA",
+                "Prestasi Saat Kuliah",
+                "Prestasi Sebelum Kuliah",
+                "Rekomendasi",
+                "Skor (%)",
                 "Kata Kunci Minat",
-                "Rekomendasi Utama",
-                "Skor Tertinggi (%)",
-                "Daftar Rekomendasi & Skor",
                 "Sumber Input",
+                "Dosen PA",
             ]
         )
         safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
         for r in ctx["records"]:
-            recs_str = "; ".join(f"{x['name']} ({x['score']}%)" for x in r.get("recommendations", []))
+            kul_str = "; ".join(
+                f"{x['nama_kegiatan']} ({x['prestasi_diraih']}, {x['tingkat']}, {x['status_verifikasi']})"
+                for x in (r.get("prestasi_kuliah") or [])
+            )
+            pra_items = r.get("prestasi_sma_items") or []
+            pra_str = "; ".join(pra_items) if pra_items else (r.get("prestasi_sma") or "")
+            kw_labels = list(dict.fromkeys(x["label"] for x in (r.get("top_keyword_labels") or [])))
+            recs = r.get("recommendations") or []
+            rec_top = f"{recs[0]['kind']}: {recs[0]['name']}" if recs else ("Data belum cukup" if r.get("minat") else "")
             w.writerow(
                 [
                     safe(x)
                     for x in [
-                        r["nim"],
                         r["nama"],
+                        r["nim"],
                         r["angkatan"],
-                        r["advisor"],
+                        r["no_hp"],
                         r["minat"],
-                        r["prestasi_sma"],
-                        ", ".join(r["top_keywords"]),
-                        r["lomba_top"] or r["kategori_utama"],
-                        r["skor_kecocokan"] or "",
-                        recs_str,
+                        kul_str,
+                        pra_str,
+                        rec_top,
+                        r["skor_kecocokan"] if r["skor_kecocokan"] is not None else "",
+                        ", ".join(kw_labels),
                         r["sumber_input"],
+                        r["advisor"],
                     ]
                 ]
             )
@@ -807,21 +868,20 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         jenjang = "Saat Kuliah"
         init_status = "Menunggu Verifikasi Kajur"
         link_bukti = str(f.get("link_bukti_keikutsertaan", "")).strip()
-        if not kegiatan or not tempat or not waktu or not capaian:
-            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi.")
+        if _is_empty_marker(kegiatan) or _is_empty_marker(tempat) or _is_empty_marker(waktu) or _is_empty_marker(capaian):
+            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi (tidak boleh kosong atau hanya tanda '-').")
         st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST")
         bk_file = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")
         sr_file = await _save_t3_upload(f.get("file_sertifikat"), "SR")
         if link_bukti and not link_bukti.startswith(("https://","http://")): raise HTTPException(400,"Tautan bukti harus HTTP/HTTPS.")
-        if not any([st_file, bk_file, sr_file, link_bukti]):
-            raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan Google Drive/publikasi).")
-        tahun = _extract_year(waktu)
+        if not _has_real_evidence(st_file, bk_file, sr_file, link_bukti):
+            raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan bukti/publikasi).")
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with connect() as c:
             ensure_topic_tables(c)
             st = owned(c, u, u["ref"])
-            if tahun < int(st["angkatan"] or tahun):
-                raise HTTPException(400, f"Tahun kegiatan ({tahun}) tidak boleh lebih kecil dari angkatan ({st['angkatan']}) untuk prestasi Saat Kuliah.")
+            tahun = _validate_prestasi_date(waktu, int(st["angkatan"] or 0))
+            _ensure_no_duplicate_prestasi(c, u["ref"], kegiatan, capaian, waktu)
             nama = st["nama_mahasiswa"]
             sem=report_semester(f,jenjang,st["angkatan"])
             c.execute(
@@ -875,8 +935,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         jenjang = "Saat Kuliah"
         next_status = "Menunggu Verifikasi Kajur"
         link_bukti = str(f.get("link_bukti_keikutsertaan", "")).strip()
-        if not kegiatan or not tempat or not waktu or not capaian:
-            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi.")
+        if _is_empty_marker(kegiatan) or _is_empty_marker(tempat) or _is_empty_marker(waktu) or _is_empty_marker(capaian):
+            raise HTTPException(400, "Lengkapi kolom wajib laporan prestasi (tidak boleh kosong atau hanya tanda '-').")
         with connect() as c:
             ensure_topic_tables(c)
             row = c.execute("SELECT * FROM topic3_prestasi WHERE id=? AND nim=?", (pid, u["ref"])).fetchone()
@@ -884,9 +944,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 raise HTTPException(404, "Laporan prestasi tidak ditemukan.")
             if row["status_verifikasi"] == "Terverifikasi Kajur":
                 raise HTTPException(403, "Prestasi yang sudah terverifikasi Kajur tidak dapat diubah.")
-            tahun = _extract_year(waktu)
-            if tahun < int(row["angkatan"] or tahun):
-                raise HTTPException(400, f"Tahun kegiatan ({tahun}) tidak boleh lebih kecil dari angkatan ({row['angkatan']}) untuk prestasi Saat Kuliah.")
+            tahun = _validate_prestasi_date(waktu, int(row["angkatan"] or 0))
+            _ensure_no_duplicate_prestasi(c, u["ref"], kegiatan, capaian, waktu, exclude_pid=pid)
             st_file = await _save_t3_upload(f.get("file_surat_tugas"), "ST") or row["surat_tugas"]
             bk_new = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")
             old_bk = "" if str(row["bukti_keikutsertaan"] or "").startswith("http") else (row["bukti_keikutsertaan"] or "")
@@ -898,7 +957,7 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 old_link = row["bukti_keikutsertaan"]
             final_link = link_bukti if "link_bukti_keikutsertaan" in f else (old_link or "")
             if not any([st_file, bk_file, sr_file, final_link]):
-                raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan Google Drive/publikasi).")
+                raise HTTPException(400, "Lampirkan minimal satu bukti prestasi (unggah PDF/gambar atau tempel tautan bukti/publikasi).")
             c.execute(
                 """UPDATE topic3_prestasi
                    SET no_hp=?,tahun=?,jenis_prestasi=?,tingkat=?,nama_kegiatan=?,tempat_pelaksanaan=?,waktu_kegiatan=?,prestasi_diraih=?,nama_pembimbing=?,jenjang_prestasi=?,surat_tugas=?,bukti_keikutsertaan=?,tautan_bukti=?,sertifikat=?,status_verifikasi=?,catatan_verifikasi=''
@@ -965,7 +1024,10 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             lock_student(c,row["nim"])
             row=c.execute("SELECT * FROM topic3_prestasi WHERE id=?",(pid,)).fetchone()
             if row["status_verifikasi"] in ("Terverifikasi Kajur","Terverifikasi Admin Prodi"): raise HTTPException(409,"Laporan telah terkunci.")
-            if status in ("Terverifikasi Kajur","Terverifikasi Admin Prodi"): sync_report(c,dict(row))
+            if status.startswith("Terverifikasi"):
+                if not _has_real_evidence(row["surat_tugas"], row["bukti_keikutsertaan"], row["tautan_bukti"], row["sertifikat"]) or _is_empty_marker(row["tempat_pelaksanaan"]):
+                    raise HTTPException(400, "Status Terverifikasi wajib melampirkan minimal 1 bukti dan mengisi tempat/penyelenggara.")
+                sync_report(c,dict(row))
             c.execute("UPDATE topic3_prestasi SET status_verifikasi=?,catatan_verifikasi=? WHERE id=?", (status, catatan, pid))
             sync_student_minat_score(c, row["nim"])
         flash(req, f"Status prestasi #{pid} diperbarui: {status}.")
@@ -996,7 +1058,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         bk_file = await _save_t3_upload(f.get("file_bukti_keikutsertaan"), "BK")
         sr_file = await _save_t3_upload(f.get("file_sertifikat"), "SR")
         link_val = pdata["link_bukti"]
-        tahun = _extract_year(pdata["waktu"])
+        if status.startswith("Terverifikasi") and (not _has_real_evidence(st_file, bk_file, sr_file, link_val) or _is_empty_marker(pdata["tempat"])):
+            raise HTTPException(400, "Status Terverifikasi wajib melampirkan minimal 1 bukti dan mengisi tempat/penyelenggara.")
         now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
         with connect() as c:
@@ -1009,8 +1072,8 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             else:
                 final_name = nama_in or nim
                 final_cohort = int(ang_raw) if ang_raw.isdigit() and 2018 <= int(ang_raw) <= 2035 else _extract_year(nim)
-            if tahun < final_cohort:
-                raise HTTPException(400, f"Tahun kegiatan ({tahun}) tidak boleh lebih kecil dari angkatan ({final_cohort}) untuk prestasi Saat Kuliah.")
+            tahun = _validate_prestasi_date(pdata["waktu"], final_cohort)
+            _ensure_no_duplicate_prestasi(c, nim, pdata["kegiatan"], pdata["capaian"], pdata["waktu"])
             sem = report_semester(f, pdata["jenjang"], final_cohort)
             c.execute(
                 """INSERT INTO topic3_prestasi(nim,nama_mahasiswa,no_hp,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,tempat_pelaksanaan,waktu_kegiatan,prestasi_diraih,nama_pembimbing,jenjang_prestasi,surat_tugas,bukti_keikutsertaan,tautan_bukti,sertifikat,status_verifikasi,catatan_verifikasi,created_at)
@@ -1067,11 +1130,12 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             if not old_link and str(row["bukti_keikutsertaan"] or "").startswith("http"):
                 old_link = row["bukti_keikutsertaan"]
             link_val = pdata["link_bukti"] if "link_bukti_keikutsertaan" in f else (old_link or "")
-            tahun = _extract_year(pdata["waktu"])
             if pdata["jenjang"] != "Saat Kuliah":
                 raise HTTPException(400, "Prestasi pra-kuliah dicatat melalui menu Pemetaan Minat & Bakat.")
-            if tahun < final_cohort:
-                raise HTTPException(400, f"Tahun kegiatan ({tahun}) tidak boleh lebih kecil dari angkatan ({final_cohort}) untuk prestasi Saat Kuliah.")
+            tahun = _validate_prestasi_date(pdata["waktu"], final_cohort)
+            _ensure_no_duplicate_prestasi(c, nim, pdata["kegiatan"], pdata["capaian"], pdata["waktu"], exclude_pid=pid)
+            if status.startswith("Terverifikasi") and (not _has_real_evidence(st_file, bk_file, sr_file, link_val) or _is_empty_marker(pdata["tempat"])):
+                raise HTTPException(400, "Status Terverifikasi wajib melampirkan minimal 1 bukti dan mengisi tempat/penyelenggara.")
             sem = report_semester(f, pdata["jenjang"], final_cohort)
 
             unsync_report(c, pid, row["nim"])
@@ -1190,10 +1254,12 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
         if not raw or len(raw) > 5 * 1024 * 1024:
             raise HTTPException(400, "File CSV kosong atau melebihi 5 MB.")
         with connect() as c:
-            created, skipped = import_csv_prestasi_rows(c, raw, actor_role=u["role"], sync_fn=sync_report)
+            created, skipped, mismatches = import_csv_prestasi_rows(c, raw, actor_role=u["role"], sync_fn=sync_report, return_detail=True)
         msg = f"Impor CSV prestasi selesai: {created} ditambahkan"
         if skipped:
-            msg += f", {skipped} baris dilewati (duplikat/tidak lengkap)"
+            msg += f", {skipped} baris dilewati (duplikat/tidak lengkap/salah NIM)"
+        if mismatches:
+            msg += ". Nama tidak cocok NIM: " + "; ".join(mismatches[:3]) + ("..." if len(mismatches) > 3 else "")
         flash(req, msg + ".")
         return redirect("/prestasi-detail")
 
@@ -1215,65 +1281,45 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
     @router.get("/prestasi-bukti/export")
     def prestasi_export(req: Request):
         u = user(req)
-        if not u or u["role"] not in ("admin","kajur"):
+        if not u or u["role"] not in ("admin", "kajur"):
             raise HTTPException(403)
         with connect() as c:
             ctx = build_topic3_prestasi_kajur(c, req.query_params)
         o = io.StringIO()
         w = csv.writer(o)
-        w.writerow(
-            [
-                "ID",
-                "NIM",
-                "Nama Mahasiswa",
-                "No HP / WA",
-                "Angkatan",
-                "Tahun",
-                "Jenjang",
-                "Jenis",
-                "Tingkat",
-                "Nama Kegiatan",
-                "Tempat",
-                "Waktu",
-                "Capaian",
-                "Pembimbing",
-                "Surat Tugas",
-                "Bukti Keikutsertaan",
-                "Tautan Bukti",
-                "Sertifikat",
-                "Status Verifikasi",
-                "Catatan Kajur",
-            ]
-        )
         safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
-        for r in ctx["rows"]:
-            w.writerow(
-                [
-                    safe(x)
-                    for x in [
-                        r["id"],
-                        r["nim"],
-                        r["nama_mahasiswa"],
-                        r.get("no_hp", ""),
-                        r["angkatan"],
-                        r.get("tahun", ""),
-                        r["jenjang_prestasi"],
-                        r["jenis_prestasi"],
-                        r["tingkat"],
-                        r["nama_kegiatan"],
-                        r["tempat_pelaksanaan"],
-                        r["waktu_kegiatan"],
-                        r["prestasi_diraih"],
-                        r["nama_pembimbing"],
-                        r.get("surat_tugas", ""),
-                        r.get("bukti_keikutsertaan", ""),
-                        r.get("tautan_bukti", ""),
-                        r.get("sertifikat", ""),
-                        r["status_verifikasi"],
-                        r.get("catatan_verifikasi", ""),
-                    ]
-                ]
-            )
+        ev_str = lambda rep: "; ".join(
+            v
+            for v in [
+                rep.get("tautan_bukti", ""),
+                rep.get("surat_tugas", ""),
+                rep.get("bukti_keikutsertaan", ""),
+                rep.get("sertifikat", ""),
+            ]
+            if v
+        )
+        if ctx.get("view_mode") == "mahasiswa":
+            w.writerow(["Nama", "NIM", "Angkatan", "Prestasi", "Tingkat", "Berkas Bukti", "Status"])
+            for s in ctx["student_rows"]:
+                lat = s.get("latest") or {}
+                prs_txt = f"{lat.get('nama_kegiatan') or '—'} ({s['total']} prestasi · {lat.get('prestasi_diraih') or ''})"
+                tkt_txt = f"{s.get('highest_tingkat') or '—'}" + (f" ({s['highest_year']})" if s.get("highest_year") else "")
+                all_ev = "; ".join(filter(None, (ev_str(rep) for rep in (s.get("reports") or []))))
+                if s.get("menunggu_count", 0) > 0:
+                    st_lbl = "Menunggu" if (s["menunggu_count"] == 1 and s["total"] == 1) else f"Menunggu ({s['menunggu_count']})"
+                elif s.get("terverifikasi_count", 0) > 0:
+                    st_lbl = "Terverifikasi"
+                else:
+                    st_lbl = "Ditolak"
+                w.writerow([safe(x) for x in [s["nama_mahasiswa"], s["nim"], s["angkatan"], prs_txt, tkt_txt, all_ev or "—", st_lbl]])
+        else:
+            w.writerow(["Nama", "NIM", "Angkatan", "Kegiatan", "Tingkat", "Berkas Bukti", "Status"])
+            for r in ctx["rows"]:
+                keg_txt = f"{r['nama_kegiatan']} · {r['prestasi_diraih']} ({r.get('waktu_kegiatan') or r.get('tahun') or ''})"
+                tkt_txt = f"{r['tingkat']} · {r['jenis_prestasi']}" + (f" · Sem {r['semester']}" if r.get("semester") else "")
+                st_raw = str(r.get("status_verifikasi") or "")
+                st_lbl = "Terverifikasi" if st_raw.startswith("Terverifikasi") else ("Menunggu" if st_raw.startswith("Menunggu") else "Ditolak")
+                w.writerow([safe(x) for x in [r["nama_mahasiswa"], r["nim"], r["angkatan"], keg_txt, tkt_txt, ev_str(r) or "—", st_lbl]])
         return StreamingResponse(
             iter(["\ufeff" + o.getvalue()]),
             media_type="text/csv; charset=utf-8",

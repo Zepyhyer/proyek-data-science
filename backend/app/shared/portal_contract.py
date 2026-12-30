@@ -126,15 +126,19 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p in ('detail','profil') and (p=='detail' or raw):
         nim_d=ctx['s']['nim'] if p=='detail' else raw[0]['nim']
         if p=='detail':d['s']=student_view(ctx['s'],sem);d['chart']=chart([d['s']])
-        from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
+        from backend.app.modules.minat_prestasi.ui_context import active_student_map, ensure_topic_tables
         ensure_topic_tables(c)
-        m3=c.execute("SELECT keyword_minat,kategori_utama,skor_kecocokan,top_keywords_json,sumber_input FROM topic3_minat WHERE nim=?",(nim_d,)).fetchone()
-        p3=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(nim_d,))]
+        act_map=active_student_map(c)
+        is_act=nim_d in act_map
+        m3=c.execute("SELECT keyword_minat,prestasi_sma,kategori_utama,skor_kecocokan,top_keywords_json,sumber_input FROM topic3_minat WHERE nim=?",(nim_d,)).fetchone() if is_act else None
+        p3=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? AND p.jenjang_prestasi='Saat Kuliah' ORDER BY p.id DESC",(nim_d,))] if is_act else []
+        p3_pra=[dict(r) for r in c.execute("SELECT p.id,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? AND p.jenjang_prestasi!='Saat Kuliah' ORDER BY p.id DESC",(nim_d,))] if is_act else []
         from backend.app.modules.tugas_akhir.service import store
         ta_st=store();ta_mon=[r for r in ta_st.scoped_monitor('admin','') if r['nim']==nim_d];ta_sub=ta_st.list_pengajuan('mahasiswa',nim_d)
         d['detail_360']={
             'minat':({**dict(m3),'top_keywords':json.loads(m3['top_keywords_json'] or '[]')} if m3 else None),
             'prestasi_berkas':p3,
+            'prestasi_pra_berkas':p3_pra,
             'ta_monitor':ta_mon[0] if ta_mon else None,
             'ta_pengajuan':ta_sub[0] if ta_sub else None,
         }
@@ -187,8 +191,14 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
             ta_subs=ta_store.list_pengajuan('mahasiswa',u['ref'])
             d['action_summary']={'minat_filled':has_minat,'edom_pending':edom_todo,'ta_stage':ta_rows[0]['tahap'] if ta_rows else None,'ta_submitted':bool(ta_subs)}
         else:
-            t3_pending=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0] if u['role'] in ('admin','kajur') else c.execute("SELECT COUNT(*) FROM topic3_prestasi p JOIN students s ON s.nim=p.nim WHERE s.advisor=? AND p.status_verifikasi LIKE 'Menunggu%'",(u['ref'],)).fetchone()[0]
-            t2_pending=c.execute("SELECT COUNT(*) FROM achievements WHERE state='Menunggu verifikasi'").fetchone()[0] if u['role'] in ('admin','kajur') else c.execute("SELECT COUNT(*) FROM achievements a JOIN students s ON s.nim=a.nim WHERE s.advisor=? AND a.state='Menunggu verifikasi'",(u['ref'],)).fetchone()[0]
+            from backend.app.modules.minat_prestasi.ui_context import active_student_map
+            act_map=active_student_map(c)
+            if u['role'] in ('admin','kajur'):
+                t3_pending=sum(1 for r in c.execute("SELECT nim FROM topic3_prestasi WHERE jenjang_prestasi='Saat Kuliah' AND status_verifikasi LIKE 'Menunggu%'") if r['nim'] in act_map)
+                t2_pending=sum(1 for r in c.execute("SELECT nim FROM achievements WHERE state='Menunggu verifikasi'") if r['nim'] in act_map)
+            else:
+                t3_pending=sum(1 for r in c.execute("SELECT p.nim FROM topic3_prestasi p JOIN students s ON s.nim=p.nim WHERE s.advisor=? AND p.jenjang_prestasi='Saat Kuliah' AND p.status_verifikasi LIKE 'Menunggu%'",(u['ref'],)) if r['nim'] in act_map)
+                t2_pending=sum(1 for r in c.execute("SELECT a.nim FROM achievements a JOIN students s ON s.nim=a.nim WHERE s.advisor=? AND a.state='Menunggu verifikasi'",(u['ref'],)) if r['nim'] in act_map)
             ta_pending=sum(1 for x in ta_store.list_pengajuan('admin' if u['role'] in ('admin','kajur') else u['role'],u['ref']) if str(x.get('status','')).lower() in ('menunggu','otomatis','diajukan'))
             edom_open=c.execute("SELECT COUNT(*) FROM edom_periods WHERE is_open=1").fetchone()[0]
             d['action_summary']={'prestasi_t3_pending':t3_pending,'prestasi_t2_pending':t2_pending,'ta_pending':ta_pending,'edom_open':edom_open}
@@ -209,16 +219,17 @@ def make_payload(ctx,c,scope,reminder_fn,confirmations,appointments,achievements
     if p=='profil' and u['role']=='mahasiswa':d['profile_achievements']=[{k:a.get(k) for k in ('id','kind','category','level','title','detail_title','detail_state','illustrative_title','result','semester','period','state')} for a in ctx.get('profile_achievements',[])]
     if p=='prestasi':
         d['achievements']=strip_records(ctx.get('achievements',[]))
-        from backend.app.modules.minat_prestasi.ui_context import ensure_topic_tables
+        from backend.app.modules.minat_prestasi.ui_context import active_student_map, ensure_topic_tables
         ensure_topic_tables(c)
+        act_map=active_student_map(c)
         if u['role']=='mahasiswa':
             from backend.app.modules.minat_prestasi.ui_context import build_topic3_student_context
             d['topic3']=build_topic3_student_context(c,u['ref'])
-            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? ORDER BY p.id DESC",(u['ref'],))]
+            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE p.nim=? AND p.jenjang_prestasi='Saat Kuliah' ORDER BY p.id DESC",(u['ref'],)) if r['nim'] in act_map]
         elif u['role']=='dosen':
-            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p JOIN students s ON s.nim=p.nim LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE s.advisor=? ORDER BY p.id DESC",(u['ref'],))]
+            d['topic3_prestasi_items']=[dict(r) for r in c.execute("SELECT p.id,p.nim,p.nama_mahasiswa,p.jenjang_prestasi,p.jenis_prestasi,p.tingkat,p.nama_kegiatan,p.waktu_kegiatan,p.prestasi_diraih,p.status_verifikasi,p.catatan_verifikasi,ir.semester FROM topic3_prestasi p JOIN students s ON s.nim=p.nim LEFT JOIN integrated_reports ir ON ir.id=p.id WHERE s.advisor=? AND p.jenjang_prestasi='Saat Kuliah' ORDER BY p.id DESC",(u['ref'],)) if r['nim'] in act_map]
         else:
-            d['topic3_prestasi_pending']=c.execute("SELECT COUNT(*) FROM topic3_prestasi WHERE status_verifikasi LIKE 'Menunggu%'").fetchone()[0]
+            d['topic3_prestasi_pending']=sum(1 for r in c.execute("SELECT nim FROM topic3_prestasi WHERE jenjang_prestasi='Saat Kuliah' AND status_verifikasi LIKE 'Menunggu%'") if r['nim'] in act_map)
     if p=='pa':d['pa_requests']=strip_records(ctx.get('pa_requests',[]))
     if p=='pengguna' and ctx.get('accounts'):d['accounts']=[{**a,'name':next((s['Nama_Mahasiswa'] for s in all_views if s['NIM']==a['ref']),a['ref'])} for a in ctx['accounts']]
     return d

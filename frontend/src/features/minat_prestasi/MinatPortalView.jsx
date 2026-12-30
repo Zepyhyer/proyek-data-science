@@ -355,17 +355,17 @@ export class SearchSuggest extends React.Component{
 export class Topic3KajurMinat extends React.Component{
  constructor(props){
   super(props);
-  this.state={detailModal:null,detailTab:'minat',kpiModal:null,kpiSearch:'',kpiTag:'',editing:null,creating:false,clearAllOpen:false,clearConfirm:'',qInput:props.d?.query?.q||'',selectMode:false,selected:[],selectAllFiltered:false,formNim:'',formNama:'',formAngkatan:2027,openColMenu:null,openActionMenu:null,recTab:'lomba'};
+  this.state={detailModal:null,detailTab:'minat',kpiModal:null,kpiSearch:'',kpiTag:'',kpiFillTab:'sudah',editing:null,creating:false,clearAllOpen:false,clearConfirm:'',qInput:props.d?.query?.q||'',selectMode:false,selected:[],selectAllFiltered:false,formNim:'',formNama:'',formAngkatan:2027,openColMenu:null,openActionMenu:null,recTab:'lomba'};
  }
  onKey=e=>{if(e.key==='Escape'&&(this.state.detailModal||this.state.kpiModal||this.state.creating||this.state.editing||this.state.clearAllOpen))this.closeModals();}
  componentDidMount(){window.addEventListener('keydown',this.onKey);}
  componentWillUnmount(){window.removeEventListener('keydown',this.onKey);}
- closeModals=()=>{this.props.app?.setState?.({error:'',actionError:''});this.setState({detailModal:null,kpiModal:null,kpiSearch:'',kpiTag:'',creating:false,editing:null,clearAllOpen:false,clearConfirm:''});}
+ closeModals=()=>{this.props.app?.setState?.({error:'',actionError:''});this.setState({detailModal:null,kpiModal:null,kpiSearch:'',kpiTag:'',kpiFillTab:'sudah',creating:false,editing:null,clearAllOpen:false,clearConfirm:''});}
  openForm=st=>{this.props.app?.setState?.({error:'',actionError:''});this.setState(st);}
  componentDidUpdate(prev){
   if(prev.d!==this.props.d){
    const nextQ=this.props.d?.query?.q||'';
-   this.setState({editing:null,creating:false,detailModal:null,kpiModal:null,kpiSearch:'',kpiTag:'',clearAllOpen:false,clearConfirm:'',selectMode:false,selected:[],selectAllFiltered:false,qInput:nextQ,openColMenu:null,openActionMenu:null});
+   this.setState({editing:null,creating:false,detailModal:null,kpiModal:null,kpiSearch:'',kpiTag:'',kpiFillTab:'sudah',clearAllOpen:false,clearConfirm:'',selectMode:false,selected:[],selectAllFiltered:false,qInput:nextQ,openColMenu:null,openActionMenu:null});
   }
  }
  buildSuggestGroups=()=>{
@@ -504,9 +504,16 @@ export class Topic3KajurMinat extends React.Component{
   const exportQuery={...q,q:this.state.qInput};
   const allFilteredRecs=t3.records||[];
   const kpiAllStudents=allFilteredRecs;
+  const kpiFilledStudents=allFilteredRecs.filter(r=>Boolean(r.minat||r.keyword_minat));
+  const kpiUnfilledStudents=allFilteredRecs.filter(r=>!Boolean(r.minat||r.keyword_minat));
   const kpiBibitStudents=allFilteredRecs.filter(r=>Boolean(r.is_bibit));
   const kpiTopInterestStudents=kpi.top_interest_label?allFilteredRecs.filter(r=>dedupeKeywordLabels(r).some(k=>k.label===kpi.top_interest_label)):[];
   const kpiKuliahStudents=allFilteredRecs.filter(r=>Boolean(r.has_kuliah_ver));
+  const onlyYearFilter=Boolean(q.year&&!q.q&&!q.tag&&!q.rec&&!q.status&&!q.mhs_status&&!q.prestasi&&!q.kategori&&!q.sumber);
+  const isBelumMode=q.status==='belum';
+  const kpiFillName=isBelumMode?'Belum Mengisi Minat':(onlyYearFilter?('Mengisi Minat '+q.year):(hasFilter?'Sudah Mengisi (Filter)':'Sudah Mengisi Minat'));
+  const kpiFillVal=isBelumMode?(kpi.mhs_count??kpiUnfilledStudents.length):(kpi.scope_filled??kpiFilledStudents.length);
+  const kpiFillSub=isBelumMode?'Belum ada isian minat · Klik untuk rincian':('dari '+(kpi.mhs_count??kpiAllStudents.length)+' mahasiswa aktif'+(kpiUnfilledStudents.length?` (${kpiUnfilledStudents.length} belum)`:'')+' · Klik untuk rincian');
   const kpiMod=this.state.kpiModal;
   return <>
    <div className="v71-cohort-bar" role="region" aria-label="Pilih angkatan ringkasan KPI">
@@ -515,7 +522,7 @@ export class Topic3KajurMinat extends React.Component{
     {kpiYears.map(y=><a key={y} className={'v71-chip-btn '+(String(q.year||'')===String(y)?'active':'')} href={url('/minat-bakat',{...q,year:String(q.year||'')===String(y)?'':String(y),p:1})}>{y}</a>)}
    </div>
    <div className="stats">
-    <Stat name={hasFilter?'Mahasiswa Sesuai Filter':(q.year?'Mahasiswa '+q.year:'Mahasiswa Aktif')} v={kpi.mhs_count??0} icon="users" sub={(kpi.scope_filled??0)+' mahasiswa sudah isi minat · Klik untuk rincian'} onClick={()=>this.openForm({kpiModal:{title:(hasFilter?'Mahasiswa Sesuai Filter':(q.year?'Mahasiswa Angkatan '+q.year:'Mahasiswa Aktif'))+` (${kpiAllStudents.length})`,sub:'Daftar mahasiswa aktif sesuai filter berjalan.',kind:'all',items:kpiAllStudents},kpiSearch:''})}/>
+    <Stat name={kpiFillName} v={kpiFillVal} icon="users" sub={kpiFillSub} onClick={()=>this.openForm({kpiModal:{title:'',sub:isBelumMode?'Daftar mahasiswa aktif yang belum mengisi minat sesuai filter.':'Daftar mahasiswa aktif yang sudah atau belum mengisi minat pada cakupan filter aktif.',kind:'fill'},kpiSearch:'',kpiTag:'',kpiFillTab:isBelumMode?'belum':'sudah'})}/>
     <Stat name="Prestasi Pra-Kuliah" v={kpi.prestasi_awal??0} icon="target" color={(kpi.prestasi_awal??0)?'gold':'green'} sub="Belum ada prestasi kuliah · Klik untuk rincian" onClick={()=>this.openForm({kpiModal:{title:`Prestasi Pra-Kuliah (${kpiBibitStudents.length} mahasiswa)`,sub:'Mahasiswa dengan prestasi sebelum kuliah yang belum tercatat berprestasi kuliah.',kind:'pra',items:kpiBibitStudents},kpiSearch:'',kpiTag:''})}/>
     <Stat name="Minat Terbanyak" v={kpi.top_interest_count??0} icon="chart" color="green" sub={(kpi.top_interest_label?`${kpi.top_interest_label} (${kpi.top_interest_count} mhs)`:'Belum ada data minat')+' · Klik untuk rincian'} onClick={()=>this.openForm({kpiModal:{title:`Minat Terbanyak: ${kpi.top_interest_label||'Belum ada'} (${kpiTopInterestStudents.length} mahasiswa)`,sub:'Pilih minat populer pada cakupan filter aktif atau cari mahasiswa secara langsung.',kind:'tag',tagTerm:kpi.top_interest_term,items:kpiTopInterestStudents},kpiSearch:'',kpiTag:kpi.top_interest_label||popTerms[0]?.label||''})}/>
     <Stat name="Berprestasi Kuliah" v={kpi.berprestasi_kuliah??0} icon="cap" sub={fmt(kpi.berprestasi_pct??0,1)+'% mahasiswa (terverifikasi) · Klik untuk rincian'} onClick={()=>this.openForm({kpiModal:{title:`Mahasiswa Berprestasi Kuliah (${kpiKuliahStudents.length} mahasiswa)`,sub:'Mahasiswa yang memiliki prestasi saat kuliah berstatus terverifikasi.',kind:'kuliah',items:kpiKuliahStudents},kpiSearch:''})}/>
@@ -693,10 +700,15 @@ export class Topic3KajurMinat extends React.Component{
      </div>
     </div>
    </div>;})()}
-   {kpiMod&&(()=>{const kq=String(this.state.kpiSearch||'').trim().toLowerCase();const isTagMode=kpiMod.kind==='tag';const activeTagLbl=isTagMode?(this.state.kpiTag||popTerms[0]?.label||''):'';const activeTagObj=isTagMode?(popTerms.find(t=>t.label===activeTagLbl)||popTerms[0]||null):null;const baseKpi=isTagMode&&activeTagLbl?allFilteredRecs.filter(r=>dedupeKeywordLabels(r).some(k=>k.label===activeTagLbl)):(kpiMod.items||[]);const shownKpi=!kq?baseKpi:baseKpi.filter(item=>{const pText=(item.prestasi_kuliah||[]).map(x=>`${x.nama_kegiatan} ${x.prestasi_diraih} ${x.jenis_prestasi} ${x.tingkat}`).join(' ');const rText=(item.recommendations||[]).map(x=>x.name).join(' ');return `${item.nim} ${item.nama} ${item.angkatan} ${item.minat||''} ${item.prestasi_sma||''} ${pText} ${rText}`.toLowerCase().includes(kq);});const modalTitle=isTagMode&&activeTagObj?`Sebaran Minat: ${activeTagObj.label} (${baseKpi.length} mahasiswa)`:kpiMod.title;const tagTermToApply=activeTagObj?.term||kpiMod.tagTerm;return <div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModals()}}>
+   {kpiMod&&(()=>{const kq=String(this.state.kpiSearch||'').trim().toLowerCase();const isTagMode=kpiMod.kind==='tag';const isFillMode=kpiMod.kind==='fill';const activeFillTab=isFillMode?(this.state.kpiFillTab||'sudah'):'sudah';const activeTagLbl=isTagMode?(this.state.kpiTag||popTerms[0]?.label||''):'';const activeTagObj=isTagMode?(popTerms.find(t=>t.label===activeTagLbl)||popTerms[0]||null):null;const baseKpi=isFillMode?(activeFillTab==='belum'?kpiUnfilledStudents:activeFillTab==='all'?kpiAllStudents:kpiFilledStudents):(isTagMode&&activeTagLbl?allFilteredRecs.filter(r=>dedupeKeywordLabels(r).some(k=>k.label===activeTagLbl)):(kpiMod.items||[]));const shownKpi=!kq?baseKpi:baseKpi.filter(item=>{const pText=(item.prestasi_kuliah||[]).map(x=>`${x.nama_kegiatan} ${x.prestasi_diraih} ${x.jenis_prestasi} ${x.tingkat}`).join(' ');const rText=(item.recommendations||[]).map(x=>x.name).join(' ');return `${item.nim} ${item.nama} ${item.angkatan} ${item.minat||''} ${item.prestasi_sma||''} ${pText} ${rText}`.toLowerCase().includes(kq);});const fillTitle=activeFillTab==='belum'?`Belum Mengisi Minat (${kpiUnfilledStudents.length} mahasiswa)`:activeFillTab==='all'?`Semua Mahasiswa Aktif (${kpiAllStudents.length} mahasiswa)`:`Sudah Mengisi Minat (${kpiFilledStudents.length} mahasiswa)`;const modalTitle=isFillMode?fillTitle:(isTagMode&&activeTagObj?`Sebaran Minat: ${activeTagObj.label} (${baseKpi.length} mahasiswa)`:kpiMod.title);const tagTermToApply=activeTagObj?.term||kpiMod.tagTerm;return <div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModals()}}>
     <div className="v71-modal">
      <div className="card-heading" style={{marginBottom:0}}><div><small>Rincian Kartu Ringkasan</small><h3>{modalTitle}</h3><p className="muted" style={{margin:'2px 0 0',fontSize:12}}>{kpiMod.sub}</p></div><button type="button" className="btn soft small" onClick={this.closeModals}>Tutup ✕</button></div>
      <KpiSearchInput value={this.state.kpiSearch} onChange={v=>this.setState({kpiSearch:v})} placeholder="Cari NIM, nama, angkatan, minat, atau prestasi..." Icon={Icon}/>
+     {isFillMode&&!isBelumMode&&<div className="v71-chip-list">
+      <button type="button" className={'v71-chip-btn '+(activeFillTab==='sudah'?'active':'')} onClick={()=>this.setState({kpiFillTab:'sudah'})}>Sudah Isi ({kpiFilledStudents.length})</button>
+      <button type="button" className={'v71-chip-btn '+(activeFillTab==='belum'?'active':'')} onClick={()=>this.setState({kpiFillTab:'belum'})}>Belum Isi ({kpiUnfilledStudents.length})</button>
+      <button type="button" className={'v71-chip-btn '+(activeFillTab==='all'?'active':'')} onClick={()=>this.setState({kpiFillTab:'all'})}>Semua Aktif ({kpiAllStudents.length})</button>
+     </div>}
      {isTagMode&&popTerms.length>0&&<div className="v71-chip-list">
       {popTerms.map(t=><button key={t.term} type="button" className={'v71-chip-btn '+(activeTagLbl===t.label?'active':'')} onClick={()=>this.setState({kpiTag:t.label})}>{t.label} ({t.count})</button>)}
      </div>}
@@ -706,7 +718,7 @@ export class Topic3KajurMinat extends React.Component{
         <b>{item.nama} <span className="muted" style={{fontWeight:500}}>({item.nim} · Angkatan {item.angkatan})</span></b>
         {kpiMod.kind==='pra'&&<small>Prestasi pra-kuliah: {item.prestasi_sma||'—'}</small>}
         {kpiMod.kind==='kuliah'&&<small>Prestasi kuliah terverifikasi: {(item.prestasi_kuliah||[]).filter(x=>String(x.status_verifikasi||'').startsWith('Terverifikasi')).map(x=>`${x.nama_kegiatan} (${x.prestasi_diraih})`).join('; ')}</small>}
-        {(kpiMod.kind==='all'||kpiMod.kind==='tag')&&<small>{item.minat||'Belum mengisi minat'}</small>}
+        {(kpiMod.kind==='fill'||kpiMod.kind==='all'||kpiMod.kind==='tag')&&<small>{item.minat||'Belum mengisi minat'}</small>}
        </div>
        <div className="inline-form" style={{flexShrink:0}}>
         {kpiMod.kind==='pra'||kpiMod.kind==='kuliah'
@@ -718,6 +730,7 @@ export class Topic3KajurMinat extends React.Component{
      </div>
      <div className="inline-form" style={{justifyContent:'space-between'}}>
       <div>
+       {kpiMod.kind==='fill'&&<a className="btn primary small" href={url('/minat-bakat',{...q,status:activeFillTab==='all'?'':activeFillTab,p:1})}>Terapkan ke Tabel →</a>}
        {kpiMod.kind==='pra'&&<a className="btn primary small" href={url('/minat-bakat',{...q,status:'bibit',p:1})}>Terapkan ke Tabel →</a>}
        {kpiMod.kind==='kuliah'&&<a className="btn primary small" href={url('/minat-bakat',{...q,prestasi:'kuliah',p:1})}>Terapkan ke Tabel →</a>}
        {kpiMod.kind==='tag'&&tagTermToApply&&<a className="btn primary small" href={url('/minat-bakat',{...q,tag:tagTermToApply,p:1})}>Terapkan ke Tabel →</a>}

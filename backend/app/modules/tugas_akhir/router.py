@@ -739,6 +739,48 @@ def create_topik1_router(user, csrf):
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 
+    @router.get("/monitoring/template")
+    def get_monitoring_template(req: Request, fmt: str = "xlsx"):
+        _, st = current(req, {"admin"})
+        data, media, dl_name = st.build_mahasiswa_ta_template(fmt=fmt)
+        return Response(
+            data,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{dl_name}"'},
+        )
+
+    @router.post("/monitoring/import")
+    async def post_monitoring_import(req: Request):
+        u, st = current(req, {"admin"})
+        f = await req.form(max_files=2, max_fields=10, max_part_size=6 * 1024 * 1024)
+        tok = req.headers.get("x-csrf-token", "") or str(f.get("csrf", ""))
+        if not secrets.compare_digest(tok, csrf(req)):
+            raise HTTPException(403, "Token tidak valid. Muat ulang halaman.")
+        file_obj = f.get("file")
+        if not isinstance(file_obj, UploadFile) or not file_obj.filename:
+            raise HTTPException(400, "Pilih berkas CSV atau Excel (.xlsx) terlebih dahulu.")
+        ext = Path(file_obj.filename).suffix.lower()
+        if ext not in (".csv", ".xlsx"):
+            raise HTTPException(400, "Format berkas hanya mendukung CSV (.csv) atau Excel (.xlsx).")
+        raw = await file_obj.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(400, "Ukuran berkas maksimal 5 MB dan tidak boleh kosong.")
+        if ext == ".xlsx":
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    if "[Content_Types].xml" not in set(z.namelist()):
+                        raise ValueError()
+                    if sum(info.file_size for info in z.infolist()) > 50 * 1024 * 1024:
+                        raise ValueError()
+            except Exception:
+                raise HTTPException(400, "Berkas harus berupa file Excel (.xlsx) yang valid.")
+        update_existing = str(f.get("update_existing") or "").strip().lower() in ("1", "true", "ya", "yes", "on")
+        try:
+            res = st.import_mahasiswa_ta_file(file_obj.filename, raw, monitoring_actor(u), update_existing=update_existing)
+            return monitoring_payload(st, u, res)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
     @router.post("/monitoring/{nim}/ubah")
     async def post_monitoring_ubah(req: Request, nim: str):
         u, st = current(req, {"admin"})

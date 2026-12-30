@@ -1,5 +1,6 @@
 """Layanan monitoring TA, kelulusan, dan beban bimbingan dosen secara real-time."""
 import csv
+import io
 import json
 import math
 import re
@@ -208,7 +209,88 @@ class MonitoringMixin:
             raise ValueError("Isi Pembimbing 1 terlebih dahulu sebelum Pembimbing 2.")
         if p1 and p1 == p2:
             raise ValueError("Pembimbing 1 dan Pembimbing 2 tidak boleh orang yang sama.")
-        return dict(nama=nama, hp=hp, pa=pa, angkatan=angkatan, tahap=tahap, tgl_mulai=tgl, p1_nama=p1, p2_nama=p2)
+
+        has_penguji_fields = any(
+            k in body for k in ("ketua_penguji", "anggota_penguji_1", "anggota_penguji_2")
+        )
+        ketua_u = self._dosen_canonical(body.get("ketua_penguji"), "Ketua Penguji", allow_names=allow_existing_dosen)
+        ang1_u = self._dosen_canonical(body.get("anggota_penguji_1"), "Anggota Penguji 1", allow_names=allow_existing_dosen)
+        ang2_u = self._dosen_canonical(body.get("anggota_penguji_2"), "Anggota Penguji 2", allow_names=allow_existing_dosen)
+        if (ang1_u or ang2_u) and not ketua_u:
+            raise ValueError("Isi Ketua Penguji terlebih dahulu sebelum Anggota Penguji.")
+        if ketua_u and self.dosen_key(ketua_u) in NON_KETUA_PENGUJI_KEYS:
+            raise ValueError(
+                f"{ketua_u} tidak dapat ditetapkan sebagai Ketua Penguji (hanya dapat menjadi Anggota Penguji)."
+            )
+        penguji_names = [x for x in (ketua_u, ang1_u, ang2_u) if x]
+        penguji_sigs = [self.dosen_key(x) or norm(x) for x in penguji_names]
+        if len(set(penguji_sigs)) != len(penguji_sigs):
+            raise ValueError("Ketua Penguji, Anggota Penguji 1, dan Anggota Penguji 2 tidak boleh orang yang sama.")
+        bimb_sigs = {self.dosen_key(x) or norm(x) for x in (p1, p2) if x}
+        if any(sig in bimb_sigs for sig in penguji_sigs):
+            raise ValueError("Dosen Pembimbing tidak boleh merangkap sebagai Dosen Penguji pada mahasiswa yang sama.")
+        penguji_str = " / ".join(penguji_names)
+        penguji_keys = [k for x in penguji_names for k in [self.dosen_key(x)] if k]
+
+        return dict(
+            nama=nama,
+            hp=hp,
+            pa=pa,
+            angkatan=angkatan,
+            tahap=tahap,
+            tgl_mulai=tgl,
+            p1_nama=p1,
+            p2_nama=p2,
+            has_penguji_fields=has_penguji_fields,
+            penguji_str=penguji_str,
+            penguji_keys=penguji_keys,
+        )
+
+    def _sync_penguji_override(self, c, nim_std, penguji_str, penguji_keys, actor, ts):
+        keys_json = json.dumps(penguji_keys)
+        c.execute(
+            """INSERT INTO topik1_penguji_override (nim, penguji, penguji_keys, updated_by, updated_at)
+            VALUES (?,?,?,?,?)
+            ON CONFLICT(nim) DO UPDATE SET
+                penguji=excluded.penguji,
+                penguji_keys=excluded.penguji_keys,
+                updated_by=excluded.updated_by,
+                updated_at=excluded.updated_at""",
+            (nim_std, penguji_str, keys_json, actor, ts),
+        )
+        sub_rows = c.execute(
+            "SELECT * FROM topik1_pengajuan WHERE UPPER(TRIM(nim))=? AND status!='Ditolak'",
+            (nim_std,),
+        ).fetchall()
+        for sr in sub_rows:
+            old_u = sr["penguji_nama"] or ""
+            if old_u != penguji_str:
+                c.execute(
+                    "UPDATE topik1_pengajuan SET penguji_keys=?, penguji_nama=?, updated_at=? WHERE id=?",
+                    (keys_json, penguji_str, ts, sr["id"]),
+                )
+                c.execute(
+                    """INSERT INTO topik1_riwayat
+                    (pengajuan_id, aksi, p1_lama, p2_lama, penguji_lama, p1_baru, p2_baru, penguji_baru, catatan, oleh, created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        sr["id"],
+                        "Diubah",
+                        sr["p1_nama"] or "",
+                        sr["p2_nama"] or "",
+                        old_u,
+                        sr["p1_nama"] or "",
+                        sr["p2_nama"] or "",
+                        penguji_str,
+                        "Tim Penguji diperbarui melalui Monitoring TA.",
+                        actor,
+                        ts,
+                    ),
+                )
+        c.execute(
+            "UPDATE topik1_jadwal SET penguji=?, penguji_keys=? WHERE UPPER(TRIM(nim))=?",
+            (penguji_str, keys_json, nim_std),
+        )
 
     def hidden_monitor_nims(self):
         with connect() as c:
@@ -246,7 +328,7 @@ class MonitoringMixin:
                 merged[key] = str(val)
         # Angkatan selalu diturunkan dari 2 digit setelah E1E1 (mis. E1E124... -> 2024)
         merged["angkatan"] = "20" + nim_std[4:6]
-        data = self._clean_mahasiswa_ta(merged)
+        data = self._clean_mahasiswa_ta(merged, allow_existing_dosen=self.pa_options())
         ts = now_iso()
         with connect() as c:
             ensure_pengajuan_table(c)
@@ -260,6 +342,8 @@ class MonitoringMixin:
             c.execute("DELETE FROM topik1_tahap_override WHERE nim=?", (nim_std,))
             c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
             c.execute("DELETE FROM topik1_monitor_hidden WHERE nim=?", (nim_std,))
+            if data["has_penguji_fields"] and data["penguji_str"]:
+                self._sync_penguji_override(c, nim_std, data["penguji_str"], data["penguji_keys"], actor, ts)
         return dict(nim=nim_std, nama=data["nama"])
 
     def update_mahasiswa_ta(self, nim, body, actor):
@@ -275,11 +359,30 @@ class MonitoringMixin:
             raise ValueError("Data mahasiswa pada Monitoring TA tidak ditemukan.")
 
         ref_row = existing_manual or existing_base or {}
+        with connect() as c:
+            ensure_pengajuan_table(c)
+            ov_u_row = c.execute(
+                "SELECT penguji FROM topik1_penguji_override WHERE nim=?", (nim_std,)
+            ).fetchone()
+        ov_u_str = (ov_u_row["penguji"] if ov_u_row else "") or ""
+        existing_u_parts = [
+            x.strip()
+            for raw_u in (
+                ov_u_str,
+                ref_row.get("penguji") or "",
+                (existing_base.get("penguji") if existing_base else "") or "",
+                (existing_sub.get("penguji_nama") if existing_sub else "") or "",
+            )
+            for x in str(raw_u).split("/")
+            if x.strip()
+        ]
         allow_existing = [
+            *self.pa_options(),
             ref_row.get("P1") or "",
             ref_row.get("P2") or "",
             (existing_sub.get("p1_nama") if existing_sub else "") or "",
             (existing_sub.get("p2_nama") if existing_sub else "") or "",
+            *existing_u_parts,
         ]
         merged = dict(body)
         m_nim = re.match(r"^E1E1(\d{2})", nim_std)
@@ -328,6 +431,8 @@ class MonitoringMixin:
             c.execute("DELETE FROM topik1_monitor_hidden WHERE nim=?", (nim_std,))
             if data["tahap"] != "Wisuda":
                 c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
+            if data["has_penguji_fields"]:
+                self._sync_penguji_override(c, nim_std, data["penguji_str"], data["penguji_keys"], actor, ts)
         return dict(nim=nim_std, nama=data["nama"])
 
     def delete_mahasiswa_ta(self, nim, actor="Administrator"):
@@ -355,6 +460,7 @@ class MonitoringMixin:
             )
             c.execute("DELETE FROM topik1_mahasiswa_ta WHERE nim=?", (nim_std,))
             c.execute("DELETE FROM topik1_tahap_override WHERE nim=?", (nim_std,))
+            c.execute("DELETE FROM topik1_penguji_override WHERE nim=?", (nim_std,))
             c.execute("DELETE FROM topik1_kelulusan WHERE nim=?", (nim_std,))
             for sr in sub_rows:
                 pid = sr["id"]
@@ -380,6 +486,330 @@ class MonitoringMixin:
         for fn in files_to_unlink:
             (up / fn).unlink(missing_ok=True)
         return dict(nim=nim_std, nama=nama)
+
+    # ------------------------------------------------ impor massal CSV / XLSX
+    def build_mahasiswa_ta_template(self, fmt="xlsx"):
+        """Buat file template siap isi (.xlsx atau .csv) untuk impor massal Monitoring TA."""
+        headers = [
+            "NIM",
+            "Nama",
+            "No HP",
+            "Dosen PA",
+            "Tahap",
+            "Tanggal Mulai",
+            "Pembimbing 1",
+            "Pembimbing 2",
+            "Ketua Penguji",
+            "Anggota Penguji 1",
+            "Anggota Penguji 2",
+        ]
+        sample_row = [
+            "E1E124001",
+            "Contoh Mahasiswa",
+            "081234567890",
+            "Isnawaty, S.Si., M.T.",
+            "Proposal",
+            date.today().isoformat(),
+            "Bambang Pramono, S.Si., M.T.",
+            "Sutardi, S.Kom., M.T.",
+            "Jumadil Nangi, S.Kom., M.Kom.",
+            "Asa Hari Wibowo, S.T., M.Eng.",
+            "Ilham Julian Efendi, S.T., M.T.",
+        ]
+        fmt_clean = str(fmt or "xlsx").strip().lower()
+        if fmt_clean == "csv":
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(headers)
+            w.writerow(sample_row)
+            return (
+                buf.getvalue().encode("utf-8-sig"),
+                "text/csv; charset=utf-8",
+                "Template Mahasiswa TA.csv",
+            )
+
+        import openpyxl
+        from openpyxl.styles import Alignment, Font, PatternFill
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Mahasiswa TA"
+        ws.append(headers)
+        ws.append(sample_row)
+
+        hdr_fill = PatternFill(start_color="1D4ED8", end_color="1D4ED8", fill_type="solid")
+        hdr_font = Font(bold=True, color="FFFFFF", size=11)
+        for col_idx, col_name in enumerate(headers, start=1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            width = max(len(col_name) + 4, len(str(sample_row[col_idx - 1])) + 4, 16)
+            ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = min(width, 36)
+        ws.freeze_panes = "A2"
+
+        ws_info = wb.create_sheet("Petunjuk")
+        notes = [
+            ("Kolom", "Keterangan"),
+            ("NIM", "Wajib. Format E1E1 diikuti 2 digit angkatan dan nomor urut (contoh: E1E124001)."),
+            ("Nama", "Wajib jika NIM belum terdaftar di portal. Jika sudah terdaftar, boleh dikosongkan (otomatis terisi)."),
+            ("No HP", "Opsional. Otomatis diambil dari data portal jika dikosongkan."),
+            ("Dosen PA", "Opsional. Otomatis diambil dari data portal jika dikosongkan."),
+            ("Tahap", "Opsional (default: Belum Proposal). Pilihan: Belum Proposal, Proposal, Sidang Komisi, Skripsi, Wisuda."),
+            ("Tanggal Mulai", "Opsional. Format YYYY-MM-DD (contoh: 2026-12-30)."),
+            ("Pembimbing 1 / Pembimbing 2", "Opsional. Nama dosen pembimbing (boleh tanpa gelar jika sesuai nama dosen TI)."),
+            ("Ketua Penguji", "Opsional. Tidak boleh pembimbing, dan tidak boleh Muhammad Irwan Syahib / Ryan Rinaldi Hadistio."),
+            ("Anggota Penguji 1 / Anggota Penguji 2", "Opsional. Isi Ketua Penguji terlebih dahulu. Tidak boleh sama dengan pembimbing atau sesama penguji."),
+        ]
+        for r_idx, pair in enumerate(notes, start=1):
+            ws_info.append(list(pair))
+            if r_idx == 1:
+                for c_idx in (1, 2):
+                    c_obj = ws_info.cell(row=1, column=c_idx)
+                    c_obj.fill = hdr_fill
+                    c_obj.font = hdr_font
+        ws_info.column_dimensions["A"].width = 34
+        ws_info.column_dimensions["B"].width = 96
+
+        out = io.BytesIO()
+        wb.save(out)
+        return (
+            out.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Template Mahasiswa TA.xlsx",
+        )
+
+    @staticmethod
+    def _normalize_import_date(val):
+        if val is None:
+            return ""
+        if isinstance(val, datetime):
+            return val.date().isoformat()
+        if isinstance(val, date):
+            return val.isoformat()
+        s = " ".join(str(val).split()).strip()
+        if not s or s in ("-", "—"):
+            return ""
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+            return s
+        for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%m/%d/%Y", "%b %d, %Y", "%d %b %Y", "%d %B %Y"):
+            try:
+                return datetime.strptime(s, fmt).date().isoformat()
+            except ValueError:
+                continue
+        return s
+
+    @staticmethod
+    def _normalize_import_tahap(val):
+        s = " ".join(str(val or "").split()).strip()
+        if not s or s in ("-", "—"):
+            return ""
+        low = s.casefold()
+        mapping = {
+            "belum proposal": "Belum Proposal",
+            "belum_proposal": "Belum Proposal",
+            "penetapan pembimbing": "Belum Proposal",
+            "proposal": "Proposal",
+            "ujian proposal": "Proposal",
+            "pengajuan proposal": "Proposal",
+            "sidang komisi": "Sidang Komisi",
+            "komisi": "Sidang Komisi",
+            "skripsi": "Skripsi",
+            "ujian skripsi": "Skripsi",
+            "ujian akhir": "Skripsi",
+            "tugas akhir": "Skripsi",
+            "wisuda": "Wisuda",
+            "lulus": "Wisuda",
+        }
+        return mapping.get(low, s)
+
+    @staticmethod
+    def _parse_tabular_rows(filename, raw_bytes):
+        """Baca baris dictionary dari berkas CSV atau XLSX."""
+        ext = Path(str(filename or "")).suffix.lower()
+        if ext == ".csv":
+            text = None
+            for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+                try:
+                    text = raw_bytes.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if text is None:
+                raise ValueError("Berkas CSV tidak dapat dibaca. Pastikan encoding UTF-8.")
+            lines = [ln for ln in text.splitlines() if ln.strip()]
+            if len(lines) < 2:
+                raise ValueError("Berkas CSV kosong atau hanya berisi baris judul kolom.")
+            sample = "\n".join(lines[:10])
+            delim = ","
+            try:
+                dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+                delim = dialect.delimiter
+            except Exception:
+                delim = ";" if lines[0].count(";") > lines[0].count(",") else ","
+            reader = csv.reader(io.StringIO(text), delimiter=delim)
+            raw_rows = list(reader)
+        elif ext == ".xlsx":
+            import openpyxl
+
+            try:
+                wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True, read_only=True)
+            except Exception:
+                raise ValueError("Berkas XLSX rusak atau bukan format Excel (.xlsx) yang valid.")
+            try:
+                ws = wb.active
+                raw_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+            finally:
+                wb.close()
+        else:
+            raise ValueError("Format berkas hanya mendukung CSV (.csv) atau Excel (.xlsx).")
+
+        # Cari baris header (baris pertama yang memuat kolom NIM)
+        hdr_idx = None
+        for idx, row in enumerate(raw_rows[:15]):
+            cells = [re.sub(r"[^a-z0-9]+", "_", str(c or "").strip().casefold()).strip("_") for c in row]
+            if any(c in ("nim", "no_nim", "nomor_induk") for c in cells):
+                hdr_idx = idx
+                break
+        if hdr_idx is None:
+            raise ValueError("Kolom 'NIM' tidak ditemukan pada baris judul berkas. Gunakan template yang tersedia.")
+
+        headers = [
+            re.sub(r"[^a-z0-9]+", "_", str(c or "").strip().casefold()).strip("_")
+            for c in raw_rows[hdr_idx]
+        ]
+        parsed = []
+        for offset, row in enumerate(raw_rows[hdr_idx + 1 :], start=hdr_idx + 2):
+            if not any(v is not None and str(v).strip() != "" for v in row):
+                continue
+            item = {}
+            for c_idx, key in enumerate(headers):
+                if not key or c_idx >= len(row):
+                    continue
+                val = row[c_idx]
+                if isinstance(val, float) and val.is_integer():
+                    val = str(int(val))
+                item[key] = val
+            parsed.append((offset, item))
+        if not parsed:
+            raise ValueError("Tidak ada baris data mahasiswa yang ditemukan pada berkas.")
+        return parsed
+
+    def import_mahasiswa_ta_file(self, filename, raw_bytes, actor, update_existing=False):
+        """Impor massal mahasiswa TA dari berkas CSV atau XLSX."""
+        parsed_rows = self._parse_tabular_rows(filename, raw_bytes)
+
+        def pick(row_dict, *aliases):
+            for a in aliases:
+                v = row_dict.get(a)
+                if v is not None and str(v).strip() != "":
+                    return v
+            return ""
+
+        def clean_str(val):
+            if val is None:
+                return ""
+            if isinstance(val, (date, datetime)):
+                return self._normalize_import_date(val)
+            s = " ".join(str(val).split()).strip()
+            return "" if s in ("-", "—") else s
+
+        current_rows = {norm_nim(r["nim"]): r for r in self.scoped_monitor("admin", "")}
+        added_nims = []
+        updated_nims = []
+        skipped = 0
+        errors = []
+        seen_in_file = set()
+
+        for line_no, raw_item in parsed_rows:
+            raw_nim = clean_str(pick(raw_item, "nim", "no_nim", "nomor_induk"))
+            nim_std = norm_nim(raw_nim)
+            nama_val = clean_str(pick(raw_item, "nama", "nama_mahasiswa", "mahasiswa", "nama_lengkap"))
+            if not nim_std:
+                skipped += 1
+                continue
+            if nim_std in seen_in_file:
+                errors.append(
+                    dict(baris=line_no, nim=nim_std, nama=nama_val, pesan="NIM duplikat di dalam berkas (dilewati).")
+                )
+                continue
+            seen_in_file.add(nim_std)
+
+            hp_val = clean_str(pick(raw_item, "no_hp", "hp", "whatsapp", "no_wa", "telepon", "telp"))
+            pa_val = clean_str(pick(raw_item, "dosen_pa", "pa", "pembimbing_akademik"))
+            tahap_raw = clean_str(pick(raw_item, "tahap", "tahap_ta", "tahapan"))
+            tahap_val = self._normalize_import_tahap(tahap_raw)
+            tgl_val = self._normalize_import_date(
+                pick(raw_item, "tanggal_mulai", "tgl_mulai", "tanggal_ujian", "tgl_ujian", "tanggal", "tgl_proposal")
+            )
+            p1_val = clean_str(pick(raw_item, "pembimbing_1", "p1", "pembimbing_utama", "pembimbing1"))
+            p2_val = clean_str(pick(raw_item, "pembimbing_2", "p2", "pembimbing_pendamping", "pembimbing2"))
+            ketua_val = clean_str(pick(raw_item, "ketua_penguji", "ketua", "penguji_1", "penguji1"))
+            ang1_val = clean_str(pick(raw_item, "anggota_penguji_1", "anggota_1", "penguji_2", "penguji2"))
+            ang2_val = clean_str(pick(raw_item, "anggota_penguji_2", "anggota_2", "penguji_3", "penguji3"))
+
+            # Dukung juga 1 kolom gabungan 'penguji' dipisah '/' atau ';'
+            if not (ketua_val or ang1_val or ang2_val):
+                comb_u = clean_str(pick(raw_item, "penguji", "tim_penguji", "dosen_penguji"))
+                if comb_u:
+                    parts_u = [x.strip() for x in re.split(r"[/;|]", comb_u) if x.strip()]
+                    ketua_val = parts_u[0] if len(parts_u) >= 1 else ""
+                    ang1_val = parts_u[1] if len(parts_u) >= 2 else ""
+                    ang2_val = parts_u[2] if len(parts_u) >= 3 else ""
+
+            existing = current_rows.get(nim_std)
+            if existing and not update_existing:
+                skipped += 1
+                continue
+
+            try:
+                if existing and update_existing:
+                    ex_u = [x.strip() for x in str(existing.get("penguji") or "").split("/") if x.strip()]
+                    body = dict(
+                        nama=nama_val or existing.get("nama") or nim_std,
+                        hp=hp_val or existing.get("hp") or "",
+                        pa=pa_val or existing.get("pa") or "",
+                        angkatan=existing.get("angkatan") or "",
+                        tahap=tahap_val or existing.get("tahap") or "Belum Proposal",
+                        tgl_mulai=tgl_val or existing.get("tgl_mulai") or existing.get("tgl_ujian") or "",
+                        p1=p1_val or existing.get("P1") or "",
+                        p2=p2_val or existing.get("P2") or "",
+                    )
+                    if ketua_val or ang1_val or ang2_val:
+                        body["ketua_penguji"] = ketua_val or (ex_u[0] if len(ex_u) >= 1 else "")
+                        body["anggota_penguji_1"] = ang1_val or (ex_u[1] if len(ex_u) >= 2 else "")
+                        body["anggota_penguji_2"] = ang2_val or (ex_u[2] if len(ex_u) >= 3 else "")
+                    self.update_mahasiswa_ta(nim_std, body, actor)
+                    updated_nims.append(nim_std)
+                else:
+                    body = dict(
+                        nim=nim_std,
+                        nama=nama_val,
+                        hp=hp_val,
+                        pa=pa_val,
+                        tahap=tahap_val or "Belum Proposal",
+                        tgl_mulai=tgl_val,
+                        p1=p1_val,
+                        p2=p2_val,
+                        ketua_penguji=ketua_val,
+                        anggota_penguji_1=ang1_val,
+                        anggota_penguji_2=ang2_val,
+                    )
+                    self.add_mahasiswa_ta(body, actor)
+                    added_nims.append(nim_std)
+            except ValueError as exc:
+                errors.append(dict(baris=line_no, nim=nim_std, nama=nama_val, pesan=str(exc)))
+
+        return dict(
+            total_rows=len(parsed_rows),
+            added=len(added_nims),
+            updated=len(updated_nims),
+            skipped=skipped,
+            failed=len(errors),
+            errors=errors[:30],
+            added_nims=added_nims[:20],
+            updated_nims=updated_nims[:20],
+        )
 
     def graduated_map(self):
         with connect() as c:
@@ -1142,9 +1572,8 @@ class MonitoringMixin:
                 for r in c.execute("SELECT nim,tahap,updated_at FROM topik1_tahap_override").fetchall()
             }
             penguji_overrides = {
-                norm_nim(r["nim"]): r["penguji"]
+                norm_nim(r["nim"]): str(r["penguji"] or "").strip()
                 for r in c.execute("SELECT nim,penguji FROM topik1_penguji_override").fetchall()
-                if str(r["penguji"] or "").strip()
             }
             hidden = {norm_nim(r["nim"]) for r in c.execute("SELECT nim FROM topik1_monitor_hidden").fetchall()}
             fallback_phones, _ = student_phone_map(c, include_monitor_json=False)

@@ -1397,7 +1397,24 @@ function HasilRekomendasi({r, ui, selectedKeys = [], onSelect}) {
   );
 }
 
-const EMPTY_MHS_FORM = {nim: '', nama: '', hp: '', pa: '', angkatan: '', tahap: 'Belum Proposal', tgl_mulai: '', p1: '', p2: ''};
+const EMPTY_MHS_FORM = {
+  nim: '',
+  nama: '',
+  hp: '',
+  pa: '',
+  angkatan: '',
+  tahap: 'Belum Proposal',
+  tgl_mulai: '',
+  p1: '',
+  p2: '',
+  ketua_penguji: '',
+  anggota_penguji_1: '',
+  anggota_penguji_2: '',
+};
+const isBlockedKetuaPenguji = name => {
+  const n = normDosenMatch(name);
+  return n.includes('muhammad irwan syahib') || n.includes('ryan rinaldi hadistio');
+};
 const MHS_TAHAP = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'];
 const MHS_TAHAP_EDIT = ['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi', 'Wisuda'];
 const MHS_TAHAP_DOTS = {
@@ -1498,10 +1515,18 @@ export function Monitoring({app, d, ui, role}) {
   const [lulusMsg, setLulusMsg] = React.useState('');
   const [lulusErr, setLulusErr] = React.useState('');
   const [formOpen, setFormOpen] = React.useState(false);
+  const [formMode, setFormMode] = React.useState('single');
   const [editNim, setEditNim] = React.useState('');
   const [form, setForm] = React.useState(EMPTY_MHS_FORM);
   const [formBusy, setFormBusy] = React.useState(false);
   const [formErr, setFormErr] = React.useState('');
+  const [uploadFile, setUploadFile] = React.useState(null);
+  const [uploadUpdateExisting, setUploadUpdateExisting] = React.useState(false);
+  const [uploadBusy, setUploadBusy] = React.useState(false);
+  const [uploadErr, setUploadErr] = React.useState('');
+  const [uploadResult, setUploadResult] = React.useState(null);
+  const [dragOver, setDragOver] = React.useState(false);
+  const fileInputRef = React.useRef(null);
   const [delNim, setDelNim] = React.useState('');
   const [liveAngkatan, setLiveAngkatan] = React.useState(null);
 
@@ -1580,8 +1605,10 @@ export function Monitoring({app, d, ui, role}) {
     setPage(1);
   };
 
-  function openForm(row) {
+  function openForm(row, initialMode = 'single') {
     setFormErr('');
+    setUploadErr('');
+    setUploadResult(null);
     setLulusMsg('');
     setLulusErr('');
     setDelNim('');
@@ -1594,7 +1621,9 @@ export function Monitoring({app, d, ui, role}) {
         const dBase = new Date(Date.now() - Number(row.hari_n) * 86400000);
         if (!Number.isNaN(dBase.getTime())) tglInit = dBase.toISOString().slice(0, 10);
       }
+      const uParts = splitPengujiList(row.penguji);
       setEditNim(row.nim);
+      setFormMode('single');
       setForm({
         nim: row.nim,
         nama: row.nama || '',
@@ -1605,10 +1634,16 @@ export function Monitoring({app, d, ui, role}) {
         tgl_mulai: tglInit,
         p1: row.P1 || '',
         p2: row.P2 || '',
+        ketua_penguji: uParts[0] || '',
+        anggota_penguji_1: uParts[1] || '',
+        anggota_penguji_2: uParts[2] || '',
       });
     } else {
       setEditNim('');
+      setFormMode(initialMode === 'upload' ? 'upload' : 'single');
       setForm(EMPTY_MHS_FORM);
+      setUploadFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
     setFormOpen(true);
     setTimeout(() => document.getElementById('t1-mhs-form')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 60);
@@ -1617,6 +1652,80 @@ export function Monitoring({app, d, ui, role}) {
   function closeForm() {
     setFormOpen(false);
     setFormErr('');
+    setUploadErr('');
+    setUploadFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  function pickUploadFile(file) {
+    setUploadErr('');
+    setUploadResult(null);
+    if (!file) {
+      setUploadFile(null);
+      return;
+    }
+    const lower = String(file.name || '').toLowerCase();
+    if (!lower.endsWith('.csv') && !lower.endsWith('.xlsx')) {
+      setUploadErr('Format berkas hanya mendukung CSV (.csv) atau Excel (.xlsx).');
+      setUploadFile(null);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadErr('Ukuran berkas maksimal 5 MB.');
+      setUploadFile(null);
+      return;
+    }
+    setUploadFile(file);
+  }
+
+  async function submitUpload(e) {
+    e.preventDefault();
+    if (!uploadFile) {
+      setUploadErr('Pilih berkas CSV atau Excel (.xlsx) terlebih dahulu.');
+      return;
+    }
+    setUploadBusy(true);
+    setUploadErr('');
+    setUploadResult(null);
+    setLulusMsg('');
+    setLulusErr('');
+    try {
+      const fd = new FormData();
+      fd.append('file', uploadFile);
+      fd.append('update_existing', uploadUpdateExisting ? '1' : '0');
+      fd.append('csrf', d?.csrf || '');
+      const r = await fetch('/api/topik1/monitoring/import', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {Accept: 'application/json', 'X-CSRF-Token': d?.csrf || ''},
+        body: fd,
+      });
+      const out = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(out.detail || out.error || 'Impor berkas gagal diproses.');
+      if (out.rows) setLiveRows(out.rows);
+      if (out.stats) setLiveStats(out.stats);
+      if (out.angkatan) setLiveAngkatan(out.angkatan);
+      if (out.ringkasan_dosen) setLiveSummary(out.ringkasan_dosen);
+      if (out.q75 !== undefined) setLiveQ75(out.q75);
+      const res = out.result || {};
+      setUploadResult(res);
+      setUploadFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      const parts = [];
+      if (res.added) parts.push(res.added + ' ditambahkan');
+      if (res.updated) parts.push(res.updated + ' diperbarui');
+      if (res.skipped) parts.push(res.skipped + ' dilewati');
+      if (res.failed) parts.push(res.failed + ' gagal');
+      const summaryTxt = parts.length ? parts.join(' · ') : 'Tidak ada perubahan data.';
+      setLulusMsg('Impor file selesai: ' + summaryTxt + '.');
+      if (res.added || res.updated) {
+        notifySuccess('Impor Mahasiswa TA Selesai', summaryTxt);
+      }
+    } catch (err) {
+      setUploadErr(err.message);
+    } finally {
+      setUploadBusy(false);
+    }
   }
 
   const setField = (k, v) => {
@@ -1625,10 +1734,25 @@ export function Monitoring({app, d, ui, role}) {
         const clean = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
         return {...x, nim: clean, angkatan: angkatanFromNim(clean)};
       }
-      if (k === 'p1') {
-        return {...x, p1: v, p2: x.p2 === v ? '' : x.p2};
+      const next = {...x, [k]: v};
+      if (k === 'p1' && v) {
+        if (next.p2 === v) next.p2 = '';
+        if (next.ketua_penguji === v) next.ketua_penguji = '';
+        if (next.anggota_penguji_1 === v) next.anggota_penguji_1 = '';
+        if (next.anggota_penguji_2 === v) next.anggota_penguji_2 = '';
+      } else if (k === 'p2' && v) {
+        if (next.ketua_penguji === v) next.ketua_penguji = '';
+        if (next.anggota_penguji_1 === v) next.anggota_penguji_1 = '';
+        if (next.anggota_penguji_2 === v) next.anggota_penguji_2 = '';
+      } else if (k === 'ketua_penguji' && v) {
+        if (next.anggota_penguji_1 === v) next.anggota_penguji_1 = '';
+        if (next.anggota_penguji_2 === v) next.anggota_penguji_2 = '';
+      } else if (k === 'anggota_penguji_1' && v) {
+        if (next.anggota_penguji_2 === v) next.anggota_penguji_2 = '';
+      } else if (k === 'anggota_penguji_2' && v) {
+        if (next.anggota_penguji_1 === v) next.anggota_penguji_1 = '';
       }
-      return {...x, [k]: v};
+      return next;
     });
     setFormErr('');
   };
@@ -2082,9 +2206,14 @@ export function Monitoring({app, d, ui, role}) {
               action={
                 <div className="t1-row-actions">
                   {role === 'admin' && (
-                    <button className="btn primary small" type="button" onClick={() => openForm(null)}>
-                      <ui.Icon name="users" /> Tambah Mahasiswa TA
-                    </button>
+                    <>
+                      <button className="btn primary small" type="button" onClick={() => openForm(null, 'single')}>
+                        <ui.Icon name="users" /> Tambah Mahasiswa TA
+                      </button>
+                      <button className="btn soft small" type="button" onClick={() => openForm(null, 'upload')}>
+                        <ui.Icon name="file" /> Upload CSV / Excel
+                      </button>
+                    </>
                   )}
                   <button className="btn soft small" type="button" onClick={() => downloadCsv(exportRows, 'monitoring_ta')}>
                     <ui.Icon name="download" /> Unduh CSV
@@ -2095,15 +2224,151 @@ export function Monitoring({app, d, ui, role}) {
               {lulusErr && <div className="error t1-mb" role="alert">{lulusErr}</div>}
               {lulusMsg && <div className="flash t1-mb" role="status">{lulusMsg}</div>}
               {formOpen && role === 'admin' && (
-                <form id="t1-mhs-form" className="t1-add-panel t1-form-stack" onSubmit={submitForm} noValidate>
-                  <div className="t1-add-head">
-                    <b>{editNim ? 'Ubah Data Mahasiswa TA' : 'Tambah Mahasiswa TA'}</b>
-                    <small>
-                      {editNim
-                        ? 'NIM tidak dapat diubah. Perubahan Pembimbing langsung memperbarui beban bimbingan dosen.'
-                        : 'Isi NIM dan nama mahasiswa yang akan mengerjakan TA. Jika NIM sudah terdaftar di portal, nama, No. HP, Dosen PA, dan angkatan terisi otomatis.'}
-                    </small>
+                <div id="t1-mhs-form" className="t1-add-panel t1-form-stack">
+                  <div className="t1-add-head-row">
+                    <div className="t1-add-head">
+                      <b>
+                        {editNim
+                          ? 'Ubah Data Mahasiswa TA'
+                          : formMode === 'upload'
+                            ? 'Upload File Mahasiswa TA (CSV / XLSX)'
+                            : 'Tambah Mahasiswa TA'}
+                      </b>
+                      <small>
+                        {editNim
+                          ? 'NIM tidak dapat diubah. Perubahan Pembimbing dan Penguji langsung memperbarui beban dosen.'
+                          : formMode === 'upload'
+                            ? 'Unggah berkas CSV atau Excel (.xlsx) untuk menambahkan banyak mahasiswa TA sekaligus. Kolom wajib hanya NIM (nama, HP, dan PA terisi otomatis jika NIM sudah terdaftar di portal).'
+                            : 'Isi NIM dan nama mahasiswa yang akan mengerjakan TA. Jika NIM sudah terdaftar di portal, nama, No. HP, Dosen PA, dan angkatan terisi otomatis.'}
+                      </small>
+                    </div>
+                    {!editNim && (
+                      <div className="t1-add-mode-tabs" role="tablist" aria-label="Mode tambah mahasiswa TA">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={formMode === 'single'}
+                          className={'t1-mode-pill' + (formMode === 'single' ? ' active' : '')}
+                          onClick={() => {
+                            setFormMode('single');
+                            setUploadErr('');
+                          }}
+                        >
+                          Input Satu
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={formMode === 'upload'}
+                          className={'t1-mode-pill' + (formMode === 'upload' ? ' active' : '')}
+                          onClick={() => {
+                            setFormMode('upload');
+                            setFormErr('');
+                          }}
+                        >
+                          Upload CSV / XLSX
+                        </button>
+                      </div>
+                    )}
                   </div>
+
+                  {!editNim && formMode === 'upload' ? (
+                    <form className="t1-form-stack" onSubmit={submitUpload} noValidate>
+                      {uploadErr && <div className="error" role="alert">{uploadErr}</div>}
+                      <div className="t1-template-bar">
+                        <span>Belum punya format filenya? Unduh template siap isi:</span>
+                        <div className="t1-row-actions">
+                          <a className="btn soft small" href="/api/topik1/monitoring/template?fmt=xlsx" download>
+                            <ui.Icon name="download" /> Template Excel (.xlsx)
+                          </a>
+                          <a className="btn soft small" href="/api/topik1/monitoring/template?fmt=csv" download>
+                            <ui.Icon name="download" /> Template CSV (.csv)
+                          </a>
+                        </div>
+                      </div>
+                      <label
+                        className={'t1-dropzone' + (dragOver ? ' is-dragover' : '') + (uploadFile ? ' has-file' : '')}
+                        onDragOver={e => {
+                          e.preventDefault();
+                          setDragOver(true);
+                        }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={e => {
+                          e.preventDefault();
+                          setDragOver(false);
+                          const f0 = e.dataTransfer?.files?.[0];
+                          if (f0) pickUploadFile(f0);
+                        }}
+                      >
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                          onChange={e => pickUploadFile(e.target.files?.[0] || null)}
+                        />
+                        <div className="t1-dropzone-icon">
+                          <ui.Icon name="file" />
+                        </div>
+                        {uploadFile ? (
+                          <div className="t1-dropzone-body">
+                            <b>{uploadFile.name}</b>
+                            <small>{Math.max(1, Math.round(uploadFile.size / 1024))} KB · Klik untuk mengganti file</small>
+                          </div>
+                        ) : (
+                          <div className="t1-dropzone-body">
+                            <b>Klik untuk memilih file atau tarik &amp; lepas di sini</b>
+                            <small>Mendukung format .xlsx (Excel) dan .csv · Maksimal 5 MB</small>
+                          </div>
+                        )}
+                      </label>
+                      <label className="t1-upload-check">
+                        <input
+                          type="checkbox"
+                          checked={uploadUpdateExisting}
+                          onChange={e => setUploadUpdateExisting(e.target.checked)}
+                        />
+                        <span>Perbarui data jika NIM sudah ada di tabel Monitoring TA (jika tidak dicentang, NIM yang sudah ada akan dilewati)</span>
+                      </label>
+                      <small className="muted">
+                        Kolom didukung: <b>NIM</b> (wajib), <b>Nama</b>, <b>No HP</b>, <b>Dosen PA</b>, <b>Tahap</b>, <b>Tanggal Mulai</b>, <b>Pembimbing 1</b>, <b>Pembimbing 2</b>, <b>Ketua Penguji</b>, <b>Anggota Penguji 1</b>, <b>Anggota Penguji 2</b>.
+                      </small>
+                      <div className="t1-actions">
+                        <button type="submit" className="btn primary" disabled={uploadBusy || !uploadFile}>
+                          <ui.Icon name="check" /> {uploadBusy ? 'Mengimpor…' : 'Impor Data Mahasiswa'}
+                        </button>
+                        <button type="button" className="btn soft" onClick={closeForm} disabled={uploadBusy}>
+                          Tutup
+                        </button>
+                      </div>
+                      {uploadResult && (
+                        <div className="t1-import-summary">
+                          <div className="t1-import-badges">
+                            <span className="t1-imp-pill is-ok">Ditambahkan: <b>{num(uploadResult.added)}</b></span>
+                            {uploadResult.updated > 0 && (
+                              <span className="t1-imp-pill is-info">Diperbarui: <b>{num(uploadResult.updated)}</b></span>
+                            )}
+                            <span className="t1-imp-pill is-muted">Dilewati: <b>{num(uploadResult.skipped)}</b></span>
+                            {uploadResult.failed > 0 && (
+                              <span className="t1-imp-pill is-err">Gagal: <b>{num(uploadResult.failed)}</b></span>
+                            )}
+                          </div>
+                          {Array.isArray(uploadResult.errors) && uploadResult.errors.length > 0 && (
+                            <div className="t1-import-errors">
+                              <b>Rincian baris yang gagal ({num(uploadResult.failed)}):</b>
+                              <ul>
+                                {uploadResult.errors.map((er, idx) => (
+                                  <li key={idx}>
+                                    <b>Baris {er.baris}</b> ({er.nim || '—'}{er.nama ? ' · ' + er.nama : ''}): {er.pesan}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </form>
+                  ) : (
+                  <form className="t1-form-stack" onSubmit={submitForm} noValidate>
                   {formErr && <div className="error" role="alert">{formErr}</div>}
                   <div className="t1-mhs-grid">
                     <label className="t1-field">
@@ -2244,6 +2509,85 @@ export function Monitoring({app, d, ui, role}) {
                         onChange={v => setField('p2', v)}
                       />
                     </div>
+                    {(() => {
+                      const allPengujiPool = Array.from(
+                        new Set([
+                          ...(data.dosen_options || []),
+                          ...(form.ketua_penguji ? [form.ketua_penguji] : []),
+                          ...(form.anggota_penguji_1 ? [form.anggota_penguji_1] : []),
+                          ...(form.anggota_penguji_2 ? [form.anggota_penguji_2] : []),
+                        ])
+                      ).sort((a, b) => a.localeCompare(b, 'id'));
+                      const blockedBimb = new Set([form.p1, form.p2].filter(Boolean));
+                      const ketuaOpts = allPengujiPool.filter(
+                        x =>
+                          !blockedBimb.has(x) &&
+                          x !== form.anggota_penguji_1 &&
+                          x !== form.anggota_penguji_2 &&
+                          !isBlockedKetuaPenguji(x)
+                      );
+                      const ang1Opts = allPengujiPool.filter(
+                        x => !blockedBimb.has(x) && x !== form.ketua_penguji && x !== form.anggota_penguji_2
+                      );
+                      const ang2Opts = allPengujiPool.filter(
+                        x => !blockedBimb.has(x) && x !== form.ketua_penguji && x !== form.anggota_penguji_1
+                      );
+                      return (
+                        <>
+                          <div className="t1-field">
+                            <span className="t1-field-label">Ketua Penguji</span>
+                            <StyledSelect
+                              variant="form"
+                              searchable
+                              wide
+                              ariaLabel="Ketua Penguji"
+                              menuTitle="Pilih Ketua Penguji"
+                              searchPlaceholder="Cari nama ketua penguji…"
+                              value={form.ketua_penguji}
+                              options={[
+                                {value: '', label: 'Belum ditentukan'},
+                                ...ketuaOpts.map(x => ({value: x, label: x})),
+                              ]}
+                              onChange={v => setField('ketua_penguji', v)}
+                            />
+                          </div>
+                          <div className="t1-field">
+                            <span className="t1-field-label">Anggota Penguji 1</span>
+                            <StyledSelect
+                              variant="form"
+                              searchable
+                              wide
+                              ariaLabel="Anggota Penguji 1"
+                              menuTitle="Pilih Anggota Penguji 1"
+                              searchPlaceholder="Cari nama anggota penguji 1…"
+                              value={form.anggota_penguji_1}
+                              options={[
+                                {value: '', label: 'Belum ditentukan'},
+                                ...ang1Opts.map(x => ({value: x, label: x})),
+                              ]}
+                              onChange={v => setField('anggota_penguji_1', v)}
+                            />
+                          </div>
+                          <div className="t1-field">
+                            <span className="t1-field-label">Anggota Penguji 2</span>
+                            <StyledSelect
+                              variant="form"
+                              searchable
+                              wide
+                              ariaLabel="Anggota Penguji 2"
+                              menuTitle="Pilih Anggota Penguji 2"
+                              searchPlaceholder="Cari nama anggota penguji 2…"
+                              value={form.anggota_penguji_2}
+                              options={[
+                                {value: '', label: 'Belum ditentukan'},
+                                ...ang2Opts.map(x => ({value: x, label: x})),
+                              ]}
+                              onChange={v => setField('anggota_penguji_2', v)}
+                            />
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                   <div className="t1-actions">
                     <button type="submit" className="btn primary" disabled={formBusy}>
@@ -2253,7 +2597,9 @@ export function Monitoring({app, d, ui, role}) {
                       Batal
                     </button>
                   </div>
-                </form>
+                  </form>
+                  )}
+                </div>
               )}
               <div className="filterbar v71-filters">
                 <label className="v71-search-field">

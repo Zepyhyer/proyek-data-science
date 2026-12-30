@@ -3729,3 +3729,129 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
   color:var(--ink);
   width:110px;
 }
+/* Impor massal CSV / XLSX pada panel Tambah Mahasiswa TA */
+.t1-add-head-row{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.t1-add-mode-tabs{
+  display:inline-flex;
+  padding:3px;
+  border-radius:10px;
+  background:#e9f0fb;
+  border:1px solid #d5e2f5;
+  gap:3px;
+  flex-shrink:0;
+}
+.t1-mode-pill{
+  border:0;
+  background:transparent;
+  color:#415674;
+  font-size:12px;
+  font-weight:650;
+  padding:6px 12px;
+  border-radius:8px;
+  cursor:pointer;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.t1-mode-pill:hover{color:var(--blue)}
+.t1-mode-pill.active{
+  background:#fff;
+  color:var(--blue);
+  box-shadow:0 2px 6px #17396e14;
+}
+.t1-template-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+  padding:9px 12px;
+  border-radius:10px;
+  background:#f2f7ff;
+  border:1px solid #d6e4fa;
+  font-size:12.5px;
+  color:#2b4776;
+}
+.t1-dropzone{
+  position:relative;
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:18px 16px;
+  border-radius:12px;
+  border:1.5px dashed #adc6ee;
+  background:#fff;
+  cursor:pointer;
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.t1-dropzone:hover,.t1-dropzone.is-dragover{
+  border-color:var(--blue);
+  background:#f5f9ff;
+  box-shadow:0 0 0 3px #2563eb14;
+}
+.t1-dropzone.has-file{
+  border-style:solid;
+  border-color:#78a7f5;
+  background:#f6faff;
+}
+.t1-dropzone input[type="file"]{
+  position:absolute;
+  inset:0;
+  opacity:0;
+  cursor:pointer;
+}
+.t1-dropzone-icon{
+  width:42px;
+  height:42px;
+  border-radius:11px;
+  display:grid;
+  place-items:center;
+  background:#e8f1ff;
+  color:var(--blue);
+  flex-shrink:0;
+}
+.t1-dropzone-body{display:grid;gap:2px;min-width:0}
+.t1-dropzone-body b{font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+.t1-dropzone-body small{font-size:12px;color:var(--muted)}
+.t1-upload-check{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:12.5px;
+  color:var(--ink);
+  cursor:pointer;
+}
+.t1-upload-check input[type="checkbox"]{
+  width:16px;
+  height:16px;
+  accent-color:var(--blue);
+  flex-shrink:0;
+}
+.t1-import-summary{
+  display:grid;
+  gap:8px;
+  padding:12px 14px;
+  border-radius:11px;
+  background:#f8fbff;
+  border:1px solid #d9e5f7;
+}
+.t1-import-badges{display:flex;flex-wrap:wrap;gap:8px}
+.t1-imp-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12px;
+  border:1px solid transparent;
+}
+.t1-imp-pill.is-ok{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+.t1-imp-pill.is-info{background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8}
+.t1-imp-pill.is-muted{background:#f1f5f9;border-color:#cbd5e1;color:#475569}
+.t1-imp-pill.is-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
+.t1-import-errors{font-size:12px;color:#991b1b}
+.t1-import-errors ul{margin:6px 0 0 18px;padding:0;display:grid;gap:3px}

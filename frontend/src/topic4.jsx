@@ -104,6 +104,7 @@ function T4TrenPage({ app }) {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeCard, setActiveCard] = useState(null);
+  const [tahunMode, setTahunMode] = useState('ujian');
 
   useEffect(() => {
     setLoading(true);
@@ -118,11 +119,8 @@ function T4TrenPage({ app }) {
   const kpi = data?.kpi || {};
   const meta = data?.meta || {};
   const trends = data?.trend_series || [];
-  const topics = [...(data?.topics || [])].sort((a, b) => {
-    const na = Number(String(a.kode_topik || '').replace(/\D+/g, '')) || 9999;
-    const nb = Number(String(b.kode_topik || '').replace(/\D+/g, '')) || 9999;
-    return na - nb;
-  });
+  const angkatanSeries = data?.angkatan_series || [];
+  const topics = data?.topics || [];
   const kkOpts = meta.kk_options || [{ kode: 'ALL', nama: 'Semua KK' }];
   const taBelumLulus = data?.ta_belum_lulus_list || [];
   const topikJenuhList = data?.topik_jenuh_list || [];
@@ -235,9 +233,24 @@ function T4TrenPage({ app }) {
 
       <T4Card
         title="Filter &amp; Distribusi TA per Tahun"
-        sub="Pilih Kelompok Keahlian untuk menyaring ringkasan tren tahunan."
+        sub="Pilih Kelompok Keahlian dan jenis tahun untuk menyaring ringkasan distribusi TA."
         action={
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn small ${tahunMode === 'ujian' ? 'primary' : 'soft'}`}
+              onClick={() => setTahunMode('ujian')}
+            >
+              Tahun Ujian/Lulus
+            </button>
+            <button
+              type="button"
+              className={`btn small ${tahunMode === 'angkatan' ? 'primary' : 'soft'}`}
+              onClick={() => setTahunMode('angkatan')}
+            >
+              Tahun Angkatan
+            </button>
+            <span style={{ opacity: 0.35 }}>|</span>
             {kkOpts.map((o) => (
               <button
                 key={o.kode}
@@ -251,10 +264,17 @@ function T4TrenPage({ app }) {
           </div>
         }
       >
-        <T4Table
-          head={['Tahun Ujian/Lulus', 'Total TA']}
-          rows={trends.map((t) => [t.tahun, <b>{t.total}</b>])}
-        />
+        {tahunMode === 'angkatan' ? (
+          <T4Table
+            head={['Tahun Angkatan', 'Total TA']}
+            rows={angkatanSeries.map((t) => [t.angkatan, <b>{t.jumlah}</b>])}
+          />
+        ) : (
+          <T4Table
+            head={['Tahun Ujian/Lulus/Proposal', 'Total TA']}
+            rows={trends.map((t) => [t.tahun, <b>{t.total}</b>])}
+          />
+        )}
       </T4Card>
 
       <T4Card
@@ -457,6 +477,7 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '', stu
 function T4KemiripanPage({ user, displayName, studentNim }) {
   const [judul, setJudul] = useState('');
   const [abstrak, setAbstrak] = useState('');
+  const [peminatan, setPeminatan] = useState('AUTO');
   const [topK, setTopK] = useState(5);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -486,7 +507,12 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
       const r = await fetch(`${API_BASE}/kemiripan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judul: judul.trim(), abstrak: abstrak.trim(), top_k: topK }),
+        body: JSON.stringify({
+          judul: judul.trim(),
+          abstrak: abstrak.trim(),
+          peminatan,
+          top_k: topK,
+        }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setRes(await r.json());
@@ -498,8 +524,9 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
   };
 
   const rek = res?.rekomendasi || {};
-
   const arsipCount = res?.total_arsip_ta ?? totalArsip;
+  const isAman = String(res?.status_keseluruhan || '').toLowerCase() === 'aman';
+  const canDownloadPdf = Boolean(res?.hasil?.length) && (!isMahasiswa || isAman);
 
   return (
     <>
@@ -524,6 +551,15 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
               style={{ resize: 'vertical' }}
               required
             />
+          </label>
+          <label>
+            Peminatan / Kelompok Keahlian
+            <select value={peminatan} onChange={(e) => setPeminatan(e.target.value)} aria-label="Pilih Peminatan">
+              <option value="AUTO">Otomatis (Deteksi dari Judul)</option>
+              <option value="KBJ">KBJ — Komputasi Berbasis Jaringan</option>
+              <option value="KCV">KCV — Komputasi Cerdas dan Visualisasi</option>
+              <option value="RPL">RPL — Rekayasa Perangkat Lunak</option>
+            </select>
           </label>
           <label>
             Abstrak / Ringkasan Singkat (Opsional)
@@ -553,7 +589,9 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
             title={`${res.hasil?.length || 0} Daftar yang Mirip`}
             sub={
               isMahasiswa
-                ? 'Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul untuk dosen pembimbing.'
+                ? isAman
+                  ? 'Status judul Aman. Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul.'
+                  : `Status judul saat ini "${res.status_keseluruhan}". Mahasiswa hanya dapat mengunduh PDF pengajuan jika status keseluruhan Aman.`
                 : 'Unduhan PDF berisi daftar judul TA yang mirip lengkap beserta nama mahasiswa, NIM, angkatan, catatan status, dan kesesuaian roadmap.'
             }
             action={
@@ -561,7 +599,12 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
                 type="button"
                 className="btn primary small"
                 onClick={() => downloadSimilarityPdf(res, { isMahasiswa, displayName, studentNim })}
-                disabled={!res.hasil?.length}
+                disabled={!canDownloadPdf}
+                title={
+                  isMahasiswa && !isAman
+                    ? 'Unduhan PDF hanya tersedia jika status kemiripan judul Aman'
+                    : undefined
+                }
               >
                 {isMahasiswa ? 'Download Daftar TA & Pernyataan (PDF)' : 'Download Daftar TA (PDF)'}
               </button>
@@ -585,7 +628,7 @@ function T4KemiripanPage({ user, displayName, studentNim }) {
 
           <T4Card
             title="Rekomendasi Pengembangan Judul"
-            sub="Saran bagian judul yang belum ada, alternatif metode, dan tema roadmap yang masih terbuka."
+            sub={`Peminatan: ${rek.peminatan_terdeteksi || 'Umum'} · Saran bagian judul yang bisa ditambahkan, alternatif metode sesuai peminatan, dan tema roadmap terbuka.`}
           >
             <div className="two-col">
               <div>
@@ -693,7 +736,20 @@ function T4RoadmapPage() {
             t.jumlah_ta,
             t.jumlah_publikasi,
             <span className={`pill ${t.jumlah_ta === 0 ? 'pending' : 'success'}`}>{t.status_peluang}</span>,
-            <small>{(t.dosen_selaras || []).slice(0, 3).map((d) => `${d.nama_dosen} (${d.jumlah_publikasi})`).join('; ') || '—'}</small>,
+            <small>
+              {(t.dosen_selaras || [])
+                .slice(0, 3)
+                .map((d) => {
+                  const info = [
+                    d.jumlah_publikasi > 0 ? `${d.jumlah_publikasi} pub` : null,
+                    d.jumlah_ta_terkait > 0 ? `${d.jumlah_ta_terkait} TA` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  return `${d.nama_dosen} (${info || '0'})`;
+                })
+                .join('; ') || '—'}
+            </small>,
           ])}
         />
       </T4Card>
@@ -713,18 +769,19 @@ const T4_FILTERS = [
 function T4DosenPage() {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('all');
+  const [sortBy, setSortBy] = useState('menguji');
   const [data, setData] = useState({ summary: {}, items: [] });
   const [err, setErr] = useState('');
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fetch(`${API_BASE}/dosen?search=${encodeURIComponent(search)}&filter_mode=${encodeURIComponent(filterMode)}`)
+      fetch(`${API_BASE}/dosen?search=${encodeURIComponent(search)}&filter_mode=${encodeURIComponent(filterMode)}&sort_by=${encodeURIComponent(sortBy)}`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(setData)
         .catch((e) => setErr(`Gagal memuat data dosen: ${e.message}`));
     }, 180);
     return () => clearTimeout(t);
-  }, [search, filterMode]);
+  }, [search, filterMode, sortBy]);
 
   const s = data.summary || {};
 
@@ -745,13 +802,20 @@ function T4DosenPage() {
       <T4Card
         title={`Daftar Dosen & Penguji (${data.items?.length || 0})`}
         action={
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama dosen, NIP, bidang…"
-            style={{ maxWidth: '240px' }}
-          />
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan daftar dosen">
+              <option value="menguji">Urutkan: Menguji Terbanyak</option>
+              <option value="publikasi">Urutkan: Publikasi Terbanyak</option>
+              <option value="sinta_3yr">Urutkan: Skor SINTA 3 Tahun Tertinggi</option>
+            </select>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama dosen, NIP, bidang…"
+              style={{ maxWidth: '220px' }}
+            />
+          </div>
         }
       >
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
@@ -767,7 +831,7 @@ function T4DosenPage() {
           ))}
         </div>
         <T4Table
-          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'SINTA 3Yr', 'Verifikasi']}
+          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'Skor SINTA 3 Tahun', 'Verifikasi']}
           rows={(data.items || []).map((d) => [
             <small>{d.nip || 'Belum terdata'}</small>,
             <div><b>{d.nama_dosen}</b><br /><small>{d.asal_prodi}</small></div>,
@@ -798,23 +862,24 @@ function T4DosenPage() {
 function T4ArsipPage() {
   const [dataset, setDataset] = useState('ta');
   const [q, setQ] = useState('');
+  const [sortBy, setSortBy] = useState('default');
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ total: 0, items: [] });
   const [err, setErr] = useState('');
 
   useEffect(() => {
     setPage(1);
-  }, [dataset, q]);
+  }, [dataset, q, sortBy]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fetch(`${API_BASE}/explore?dataset=${encodeURIComponent(dataset)}&q=${encodeURIComponent(q)}&page=${page}&page_size=25`)
+      fetch(`${API_BASE}/explore?dataset=${encodeURIComponent(dataset)}&q=${encodeURIComponent(q)}&sort_by=${encodeURIComponent(sortBy)}&page=${page}&page_size=25`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(setData)
         .catch((e) => setErr(`Gagal memuat arsip: ${e.message}`));
     }, 180);
     return () => clearTimeout(t);
-  }, [dataset, q, page]);
+  }, [dataset, q, sortBy, page]);
 
   const totalPages = Math.max(1, Math.ceil((data.total || 0) / 25));
 
@@ -834,6 +899,17 @@ function T4ArsipPage() {
                 {l}
               </button>
             ))}
+            {dataset === 'ta' && (
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan riwayat TA">
+                <option value="default">Urutan Awal</option>
+                <option value="tahun_ujian_desc">Tahun Ujian (Terbaru)</option>
+                <option value="tahun_ujian_asc">Tahun Ujian (Terlama)</option>
+                <option value="roadmap_asc">Roadmap (#1 → #19)</option>
+                <option value="roadmap_desc">Roadmap (#19 → #1)</option>
+                <option value="angkatan_desc">Tahun Angkatan (Terbaru)</option>
+                <option value="angkatan_asc">Tahun Angkatan (Terlama)</option>
+              </select>
+            )}
             <input
               type="text"
               value={q}

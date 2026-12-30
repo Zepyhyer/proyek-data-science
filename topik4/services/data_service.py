@@ -1,5 +1,6 @@
 import difflib
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -376,6 +377,7 @@ class DataRepository:
                 y_lulus = extract_year(r.get(thn_lulus_c)) if thn_lulus_c else None
                 y_skrip = extract_year(tgl_skrip)
                 y_uji = extract_year(tgl_uji)
+                y_prop = extract_year(tgl_prop)
 
                 sumber_thn = "Belum tercatat"
                 tahun_final = None
@@ -385,6 +387,8 @@ class DataRepository:
                     tahun_final, sumber_thn = y_uji, "Tahun Ujian"
                 elif y_skrip:
                     tahun_final, sumber_thn = y_skrip, "Tahun Skripsi"
+                elif y_prop:
+                    tahun_final, sumber_thn = y_prop, "Tahun Proposal"
 
                 pems = []
                 for c in pem_cols:
@@ -546,6 +550,7 @@ class DataRepository:
                 id_list = self.roadmap_df["id_tema"].tolist()
                 no_list = self.roadmap_df["nomor_urut"].tolist()
                 kk_list = self.roadmap_df["kode_kk"].tolist()
+                tema_list = self.roadmap_df["tema_prioritas"].tolist()
 
                 for i in range(len(self.ta_df)):
                     bi = int(best_idx[i])
@@ -555,8 +560,9 @@ class DataRepository:
                     self.ta_df.at[i, "nomor_roadmap"] = int(no_list[bi])
                     self.ta_df.at[i, "skor_roadmap"] = round(sc, 4)
                     self.ta_df.at[i, "is_selaras_roadmap"] = sc >= DEFAULT_AMBANG_ROADMAP
-                    if not self.ta_df.at[i, "kode_kk"]:
-                        self.ta_df.at[i, "kode_kk"] = kk_list[bi]
+                    self.ta_df.at[i, "kode_kk"] = kk_list[bi]
+                    self.ta_df.at[i, "kode_topik"] = id_list[bi]
+                    self.ta_df.at[i, "nama_topik"] = f"{id_list[bi]}: {tema_list[bi]}"
 
             if not self.pub_df.empty:
                 pub_texts = [
@@ -665,29 +671,50 @@ class DataRepository:
             dosen_name_map = {}
             if not self.dosen_df.empty:
                 for _, d in self.dosen_df.iterrows():
-                    dosen_nip_map[d["nama_key"]] = d["nip"]
-                    dosen_name_map[d["nama_key"]] = d["nama_dosen"]
+                    if d.get("is_internal"):
+                        dosen_nip_map[d["nama_key"]] = d["nip"]
+                        dosen_name_map[d["nama_key"]] = d["nama_dosen"]
+            internal_keys_list = list(dosen_name_map.keys())
 
             for _, rm in self.roadmap_df.iterrows():
                 id_tema = rm["id_tema"]
                 if not self.ta_df.empty:
-                    ta_match = self.ta_df[
-                        (self.ta_df["id_tema_roadmap"] == id_tema) & (self.ta_df["is_selaras_roadmap"] == True)
-                    ]
+                    ta_all_tema = self.ta_df[self.ta_df["id_tema_roadmap"] == id_tema]
+                    ta_match = ta_all_tema[ta_all_tema["is_selaras_roadmap"] == True]
                 else:
+                    ta_all_tema = pd.DataFrame()
                     ta_match = pd.DataFrame()
                 pub_match = self.pub_df[self.pub_df["id_tema_roadmap"] == id_tema] if not self.pub_df.empty else pd.DataFrame()
 
-                dosen_counts = Counter(pub_match["nama_key"]) if not pub_match.empty else Counter()
+                pub_counts = Counter(pub_match["nama_key"]) if not pub_match.empty else Counter()
+                ta_dosen_counts = Counter()
+                if not ta_all_tema.empty and internal_keys_list:
+                    for _, tr_row in ta_all_tema.iterrows():
+                        seen_in_ta = set()
+                        for col in ["pembimbing_1", "pembimbing_2", "penguji_1", "penguji_2", "penguji_3"]:
+                            p_val = tr_row.get(col)
+                            if p_val:
+                                rk = _resolve_fuzzy_key(normalize_lecturer_key(p_val), internal_keys_list)
+                                if rk in dosen_name_map and rk not in seen_in_ta:
+                                    seen_in_ta.add(rk)
+                                    ta_dosen_counts[rk] += 1
+
+                all_dk = set(k for k in pub_counts if k in dosen_name_map) | set(ta_dosen_counts.keys())
+                ranked_dk = sorted(
+                    all_dk,
+                    key=lambda dk: (pub_counts[dk] * 2 + ta_dosen_counts[dk], pub_counts[dk], ta_dosen_counts[dk]),
+                    reverse=True,
+                )[:6]
+
                 dosen_selaras = [
                     {
                         "nama_key": dk,
                         "nip": _clean_str(dosen_nip_map.get(dk)),
                         "nama_dosen": dosen_name_map.get(dk, dk.title()),
-                        "jumlah_publikasi": int(cnt),
+                        "jumlah_publikasi": int(pub_counts.get(dk, 0)),
+                        "jumlah_ta_terkait": int(ta_dosen_counts.get(dk, 0)),
                     }
-                    for dk, cnt in dosen_counts.most_common(6)
-                    if dk in dosen_name_map
+                    for dk in ranked_dk
                 ]
 
                 n_ta = len(ta_match)
@@ -739,34 +766,86 @@ class DataRepository:
         topics = []
         topik_naik = 0
         topik_jenuh = 0
-        if not self.tren_df.empty:
-            for idx, r in self.tren_df.iterrows():
-                st = str(r.get("status_tren") or r.get("status") or "Stabil")
+        if not self.roadmap_df.empty:
+            rm_sub = self.roadmap_df
+            if kk_norm != "ALL":
+                rm_sub = rm_sub[rm_sub["kode_kk"] == kk_norm]
+
+            kode_counts = Counter()
+            lama_counts = Counter()
+            baru_counts = Counter()
+            kw_by_tema = defaultdict(Counter)
+            total_lama = 0
+            total_baru = 0
+            stop_kw = {
+                "sistem", "informasi", "aplikasi", "berbasis", "menggunakan", "metode",
+                "algoritma", "analisis", "perancangan", "penerapan", "implementasi",
+                "pengembangan", "rancang", "bangun", "untuk", "pada", "dalam", "dengan",
+                "dan", "yang", "dari", "kota", "kendari", "sulawesi", "tenggara", "studi",
+                "kasus", "web", "website", "mobile", "android", "deteksi", "prediksi",
+                "klasifikasi", "monitoring", "pengolahan", "data",
+            }
+            if not ta_sub.empty:
+                for _, tr_row in ta_sub.iterrows():
+                    kd_ta = str(tr_row.get("id_tema_roadmap") or "").strip().upper()
+                    if not kd_ta:
+                        continue
+                    kode_counts[kd_ta] += 1
+                    for tok in clean_text(tr_row.get("judul_asli") or "").split():
+                        if len(tok) >= 3 and not tok.isdigit() and tok not in stop_kw:
+                            kw_by_tema[kd_ta][tok] += 1
+                    thn = tr_row.get("tahun_lulus")
+                    angk = tr_row.get("tahun_angkatan")
+                    is_baru = None
+                    if pd.notna(thn):
+                        is_baru = int(thn) >= 2025
+                    elif pd.notna(angk):
+                        is_baru = int(angk) >= 2021
+                    if is_baru is True:
+                        baru_counts[kd_ta] += 1
+                        total_baru += 1
+                    elif is_baru is False:
+                        lama_counts[kd_ta] += 1
+                        total_lama += 1
+
+            for _, r in rm_sub.iterrows():
+                kode = str(r.get("id_tema") or "").strip().upper()
+                tema_nm = _clean_str(r.get("tema_prioritas")) or kode
+                cnt = int(kode_counts.get(kode, 0))
+                p_lama = round((lama_counts[kode] / total_lama) * 100, 1) if total_lama > 0 else 0.0
+                p_baru = round((baru_counts[kode] / total_baru) * 100, 1) if total_baru > 0 else 0.0
+                selisih = round(p_baru - p_lama, 1)
+                pval = None
+                if total_lama > 0 and total_baru > 0 and (lama_counts[kode] + baru_counts[kode]) > 0:
+                    p_pool = (lama_counts[kode] + baru_counts[kode]) / (total_lama + total_baru)
+                    se = math.sqrt(max(1e-12, p_pool * (1.0 - p_pool) * (1.0 / total_lama + 1.0 / total_baru)))
+                    z = ((baru_counts[kode] / total_baru) - (lama_counts[kode] / total_lama)) / se
+                    pval = round(math.erfc(abs(z) / math.sqrt(2.0)), 3)
+                if pval is not None and pval < 0.05:
+                    st = "Naik" if selisih > 0 else ("Turun" if selisih < 0 else "Stabil")
+                else:
+                    st = "Stabil"
+
                 if any(w in st.lower() for w in ["naik", "tumbuh", "baru", "berkembang"]):
                     topik_naik += 1
                 elif any(w in st.lower() for w in ["jenuh", "turun"]):
                     topik_jenuh += 1
-                raw_topik = _clean_str(r.get("nama_topik") or r.get("topik")) or f"T{idx+1}: Topik {idx+1}"
-                kode = _clean_str(r.get("kode_topik"))
-                if not kode and ":" in raw_topik:
-                    kode = raw_topik.split(":")[0].strip()
-                kode = kode or f"T{idx+1}"
-                p_lama = r.get("proporsi_lama_%") if r.get("proporsi_lama_%") is not None else r.get("proporsi_lama")
-                p_baru = r.get("proporsi_baru_%") if r.get("proporsi_baru_%") is not None else r.get("proporsi_baru")
-                selisih = r.get("selisih_poin")
-                pval = r.get("p_value")
+
+                top_kws = [w for w, _ in kw_by_tema[kode].most_common(6)]
+                kw_str = ", ".join(top_kws) if top_kws else (_clean_str(r.get("kata_kunci")) or "-")
+
                 topics.append({
-                    "cluster_id": int(r["cluster_id"]) if pd.notna(r.get("cluster_id")) else idx,
+                    "cluster_id": int(r["nomor_urut"]) if pd.notna(r.get("nomor_urut")) else len(topics) + 1,
                     "kode_topik": kode,
-                    "nama_topik": raw_topik,
-                    "kata_kunci": _clean_str(r.get("kata_kunci")) or (raw_topik.split(":", 1)[1].strip() if ":" in raw_topik else "-"),
-                    "jumlah_ta": int(r.get("total") or r.get("jumlah_ta") or r.get("total_ta") or 0),
-                    "proporsi_lama": float(p_lama) if p_lama is not None and pd.notna(p_lama) else 0.0,
-                    "proporsi_baru": float(p_baru) if p_baru is not None and pd.notna(p_baru) else 0.0,
-                    "selisih_poin": float(selisih) if selisih is not None and pd.notna(selisih) else 0.0,
-                    "p_value": float(pval) if pval is not None and pd.notna(pval) else None,
+                    "nama_topik": tema_nm,
+                    "kata_kunci": kw_str,
+                    "jumlah_ta": cnt,
+                    "proporsi_lama": p_lama,
+                    "proporsi_baru": p_baru,
+                    "selisih_poin": selisih,
+                    "p_value": pval,
                     "status_tren": st,
-                    "catatan": _clean_str(r.get("catatan")) or "",
+                    "catatan": _clean_str(r.get("kelompok_keahlian")) or "",
                 })
         elif not ta_sub.empty and "nama_topik" in ta_sub.columns:
             grp = ta_sub.groupby(ta_sub["nama_topik"].fillna("Lainnya")).size().sort_values(ascending=False)
@@ -786,11 +865,8 @@ class DataRepository:
                 })
             topik_naik = max(1, len(topics) // 3)
 
-        # Urutkan klaster topik secara numerik dari T1, T2, ..., T14
-        def _kode_sort_key(item: Dict[str, Any]):
-            m = re.search(r"(\d+)", str(item.get("kode_topik") or ""))
-            return (0, int(m.group(1))) if m else (1, str(item.get("kode_topik") or ""))
-        topics.sort(key=_kode_sort_key)
+        # Urutkan topik sesuai nomor urut roadmap (cluster_id)
+        topics.sort(key=lambda item: int(item.get("cluster_id") or 999))
 
         peluang_list = self.peluang_df.to_dict(orient="records") if not self.peluang_df.empty else []
         peluang_kosong_list = [
@@ -841,6 +917,9 @@ class DataRepository:
                 for code in sorted(self.roadmap_df["kode_kk"].unique()):
                     item[code] = int((sub_y["kode_kk"] == code).sum())
             trend_series.append(item)
+        n_kosong_thn = max(0, len(ta_sub) - sum(tahun_dist.values())) if not ta_sub.empty else 0
+        if n_kosong_thn > 0:
+            trend_series.append({"tahun": "Belum Tercatat / Proses", "total": int(n_kosong_thn)})
 
         angkatan_series = [{"angkatan": str(yr), "jumlah": int(cnt)} for yr, cnt in sorted(angkatan_dist.items())]
 
@@ -962,7 +1041,7 @@ class DataRepository:
             "unclaimed_themes": unclaimed,
         }
 
-    def get_lecturers(self, search: str = "", filter_mode: str = "all") -> Dict[str, Any]:
+    def get_lecturers(self, search: str = "", filter_mode: str = "all", sort_by: str = "menguji") -> Dict[str, Any]:
         if self.dosen_df.empty:
             return {"summary": {}, "items": []}
 
@@ -987,10 +1066,24 @@ class DataRepository:
                 | df["bidang_keilmuan"].fillna("").astype(str).str.lower().str.contains(q, regex=False, na=False)
             ]
 
-        df = df.sort_values(
-            by=["frekuensi_menguji", "jumlah_publikasi", "is_internal", "nama_dosen"],
-            ascending=[False, False, False, True],
-        )
+        sb = (sort_by or "menguji").lower()
+        if sb == "publikasi":
+            df = df.sort_values(
+                by=["jumlah_publikasi", "frekuensi_menguji", "is_internal", "nama_dosen"],
+                ascending=[False, False, False, True],
+            )
+        elif sb == "sinta_3yr":
+            df["_s3yr_num"] = pd.to_numeric(df.get("sinta_score_3yr"), errors="coerce")
+            df = df.sort_values(
+                by=["_s3yr_num", "frekuensi_menguji", "jumlah_publikasi", "nama_dosen"],
+                ascending=[False, False, False, True],
+                na_position="last",
+            ).drop(columns=["_s3yr_num"])
+        else:
+            df = df.sort_values(
+                by=["frekuensi_menguji", "jumlah_publikasi", "is_internal", "nama_dosen"],
+                ascending=[False, False, False, True],
+            )
 
         items = []
         for _, r in df.iterrows():
@@ -1098,7 +1191,7 @@ class DataRepository:
             "riwayat_mengajar": _sanitize(teaches),
         }
 
-    def explore(self, dataset: str = "ta", q: str = "", kk: str = "ALL", tahun: str = "ALL", angkatan: str = "ALL", page: int = 1, page_size: int = 25) -> Dict[str, Any]:
+    def explore(self, dataset: str = "ta", q: str = "", kk: str = "ALL", tahun: str = "ALL", angkatan: str = "ALL", sort_by: str = "default", page: int = 1, page_size: int = 25) -> Dict[str, Any]:
         ds = (dataset or "ta").lower()
         q_low = (q or "").strip().lower()
 
@@ -1149,6 +1242,21 @@ class DataRepository:
                 | df["penguji_raw"].fillna("").astype(str).str.lower().str.contains(q_low, regex=False, na=False)
                 | df["id_tema_roadmap"].fillna("").astype(str).str.lower().str.contains(q_low, regex=False, na=False)
             ]
+
+        sb = (sort_by or "default").lower()
+        if not df.empty and sb != "default":
+            if sb == "tahun_ujian_desc":
+                df = df.sort_values(by=["tahun_lulus", "id_ta"], ascending=[False, True], na_position="last")
+            elif sb == "tahun_ujian_asc":
+                df = df.sort_values(by=["tahun_lulus", "id_ta"], ascending=[True, True], na_position="last")
+            elif sb == "roadmap_asc":
+                df = df.sort_values(by=["nomor_roadmap", "id_tema_roadmap", "id_ta"], ascending=[True, True, True], na_position="last")
+            elif sb == "roadmap_desc":
+                df = df.sort_values(by=["nomor_roadmap", "id_tema_roadmap", "id_ta"], ascending=[False, False, True], na_position="last")
+            elif sb == "angkatan_desc":
+                df = df.sort_values(by=["tahun_angkatan", "nim", "id_ta"], ascending=[False, True, True], na_position="last")
+            elif sb == "angkatan_asc":
+                df = df.sort_values(by=["tahun_angkatan", "nim", "id_ta"], ascending=[True, True, True], na_position="last")
 
         total = len(df)
         start = (page - 1) * page_size

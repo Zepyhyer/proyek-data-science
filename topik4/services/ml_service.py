@@ -170,30 +170,91 @@ class SimilarityService:
             "top_matches": top_matches,
         }
 
+    def _detect_kk(self, judul: str, abstrak: str, peminatan: str, roadmap_status: Dict[str, Any]) -> str:
+        p = (peminatan or "AUTO").strip().upper()
+        if p in {"KBJ", "KCV", "RPL"}:
+            return p
+        blob = clean_text(f"{judul} {abstrak}")
+        kbj_kw = [
+            "jaringan", "intrusi", "ids", "ips", "snort", "suricata", "firewall", "iot",
+            "internet of things", "mqtt", "lorawan", "sensor", "mikrokontroler", "esp32",
+            "arduino", "router", "mikrotik", "bandwidth", "load balancing", "cloud",
+            "forensik", "keamanan siber", "enkripsi", "server", "vpn", "sdn", "telegram",
+        ]
+        rpl_kw = [
+            "sistem informasi", "e government", "e-government", "e commerce", "ecommerce",
+            "marketplace", "booking", "reservasi", "usability", "ui ux", "ui/ux", "scrum",
+            "agile", "waterfall", "crud", "manajemen", "inventaris", "akademik", "kasir",
+            "perpustakaan", "desa", "pelayanan", "portal", "cms", "laravel", "react",
+        ]
+        kcv_kw = [
+            "cnn", "yolo", "lstm", "svm", "random forest", "xgboost", "decision tree",
+            "naive bayes", "knn", "kmeans", "fuzzy", "citra", "gambar", "visi komputer",
+            "nlp", "sentimen", "klasifikasi", "prediksi", "deteksi penyakit", "deep learning",
+            "machine learning", "transformer", "bert", "neural", "clustering", "rag",
+        ]
+        sc_kbj = sum(1 for k in kbj_kw if k in blob)
+        sc_rpl = sum(1 for k in rpl_kw if k in blob)
+        sc_kcv = sum(1 for k in kcv_kw if k in blob)
+        if sc_kbj > sc_rpl and sc_kbj >= sc_kcv and sc_kbj > 0:
+            return "KBJ"
+        if sc_rpl > sc_kbj and sc_rpl >= sc_kcv and sc_rpl > 0:
+            return "RPL"
+        if sc_kcv > 0:
+            return "KCV"
+        rm_kk = str(roadmap_status.get("kode_kk") or "").upper()
+        if rm_kk in {"KBJ", "KCV", "RPL"}:
+            return rm_kk
+        return "RPL"
+
     def _build_recommendations(
         self,
         judul: str,
+        abstrak: str,
+        peminatan: str,
         komp: Dict[str, str],
         results: List[Dict[str, Any]],
         roadmap_status: Dict[str, Any],
     ) -> Dict[str, Any]:
+        active_kk = self._detect_kk(judul, abstrak, peminatan, roadmap_status)
         combined_text = clean_text(
-            judul + " " + " ".join(str(r.get("judul_ta") or "") for r in results[:5])
+            judul + " " + (abstrak or "") + " " + " ".join(str(r.get("judul_ta") or "") for r in results[:5])
         )
 
-        # Daftar metode/pendekatan alternatif populer yang belum dipakai di judul input maupun top 5 arsip
-        kandidat_metode = [
-            ("IndoBERT / Transformer", ["indobert", "transformer", "bert"]),
-            ("Retrieval-Augmented Generation (RAG)", ["retrieval augmented", "rag"]),
-            ("XGBoost / LightGBM", ["xgboost", "lightgbm"]),
-            ("Explainable AI (SHAP / LIME)", ["shap", "lime", "explainable", "xai"]),
-            ("Ensemble Learning / Stacking", ["ensemble", "stacking"]),
-            ("LSTM / BiLSTM", ["lstm", "bilstm"]),
-            ("YOLO (Deteksi Objek Real-time)", ["yolo"]),
-            ("Random Forest", ["random forest", "randomforest"]),
-            ("Support Vector Machine (SVM)", ["support vector", "svm"]),
-            ("Hybrid Filtering / Graph Neural Network", ["hybrid", "gnn", "graph neural"]),
-        ]
+        # Daftar kandidat metode/teknologi spesifik per Peminatan (KBJ, KCV, RPL)
+        kandidat_per_kk = {
+            "KBJ": [
+                ("Suricata / Zeek (IDS/IPS)", ["suricata", "zeek"]),
+                ("eBPF / XDP Packet Filtering", ["ebpf", "xdp"]),
+                ("MQTT / CoAP TLS Security", ["coap", "tls", "dtls"]),
+                ("Software-Defined Networking (SDN / OpenFlow)", ["sdn", "openflow", "software defined"]),
+                ("Load Balancing (ECMP / HAProxy)", ["ecmp", "haproxy", "load balancing"]),
+                ("Zero Trust / WireGuard VPN", ["zero trust", "wireguard"]),
+                ("LoRaWAN / Edge Computing Gateway", ["lorawan", "edge computing"]),
+                ("Prometheus & Grafana Monitoring", ["prometheus", "grafana"]),
+            ],
+            "KCV": [
+                ("IndoBERT / Transformer", ["indobert", "transformer", "bert"]),
+                ("Retrieval-Augmented Generation (RAG)", ["retrieval augmented", "rag"]),
+                ("XGBoost / LightGBM", ["xgboost", "lightgbm"]),
+                ("Explainable AI (SHAP / LIME)", ["shap", "lime", "explainable", "xai"]),
+                ("YOLO (Deteksi Objek Real-time)", ["yolo"]),
+                ("LSTM / BiLSTM", ["lstm", "bilstm"]),
+                ("Ensemble Learning / Stacking", ["ensemble", "stacking"]),
+                ("Support Vector Machine (SVM)", ["support vector", "svm"]),
+            ],
+            "RPL": [
+                ("Microservices / GraphQL API", ["microservice", "graphql"]),
+                ("Clean Architecture / Domain-Driven Design", ["clean architecture", "domain driven", "ddd"]),
+                ("Progressive Web App (PWA)", ["pwa", "progressive web"]),
+                ("Automated E2E & Unit Testing (Cypress / Jest)", ["cypress", "jest", "automated testing", "unit test"]),
+                ("Evaluasi System Usability Scale (SUS) / Heuristic", ["usability", "sus", "heuristic"]),
+                ("CI/CD Pipeline & Containerization (Docker)", ["docker", "ci cd", "cicd", "kubernetes"]),
+                ("Role-Based Access Control (RBAC) & Audit Log", ["rbac", "role based", "audit"]),
+                ("Design Thinking / Agile Scrum", ["design thinking", "scrum", "agile"]),
+            ],
+        }
+        kandidat_metode = kandidat_per_kk.get(active_kk, kandidat_per_kk["RPL"])
         metode_belum_dipakai = []
         for label, keys in kandidat_metode:
             if not any(k in combined_text for k in keys):
@@ -202,37 +263,34 @@ class SimilarityService:
                 break
 
         bagian_belum_ada = []
-        if not komp.get("metode"):
+        obj_txt = komp.get("objek") or "-"
+        met_txt = komp.get("metode") or ""
+        plat_txt = komp.get("platform") or ""
+        top_hit = results[0] if results else None
+
+        if not met_txt:
             bagian_belum_ada.append(
-                "Judul belum menyebutkan metode atau algoritma secara spesifik — tambahkan metode utama agar kontribusi teknis lebih jelas."
+                f"Judul pada peminatan {active_kk} belum mencantumkan metode/teknologi inti secara eksplisit — pilih salah satu pendekatan spesifik di samping."
             )
-        if not komp.get("platform"):
+        if not plat_txt:
             bagian_belum_ada.append(
-                "Platform implementasi belum disebutkan (misalnya Web, Android, API, atau Desktop) — bisa ditambahkan jika menjadi pembeda."
+                "Platform/media keluaran belum disebutkan (misalnya Web Service, Android, Dashboard Monitoring, atau REST API)."
             )
-        if not komp.get("objek"):
+        if top_hit and top_hit.get("skor_utama", 0) >= self.ambang_domain * 100:
             bagian_belum_ada.append(
-                "Objek/fokus masalah belum terdeteksi jelas — perjelas subjek, domain, atau permasalahan spesifik yang diteliti."
+                f"Judul paling dekat adalah \"{top_hit['judul_ta'][:85]}...\" ({top_hit['skor_utama']}%). Bedakan pada skenario uji, metrik evaluasi, atau kombinasi teknologi ({active_kk})."
             )
-        if results and results[0].get("skor_utama", 0) >= self.ambang_domain * 100:
+        else:
             bagian_belum_ada.append(
-                "Perkuat kebaruan dengan membedakan objek/dataset penelitian, menambahkan metrik evaluasi komparatif, atau menggabungkan dua pendekatan (hybrid)."
-            )
-        if not bagian_belum_ada:
-            bagian_belum_ada.append(
-                "Komponen judul sudah cukup lengkap; pertimbangkan menambahkan evaluasi performa atau perbandingan minimal 2 metode sebagai nilai tambah."
+                f"Fokus \"{obj_txt}\" pada peminatan {active_kk} relatif unik (skor tertinggi {top_hit['skor_utama'] if top_hit else 0}%). Tambahkan parameter pengujian/evaluasi terukur agar kontribusi makin kuat."
             )
 
         tema_belum_terambil = []
         if not self.repo.peluang_df.empty:
-            kode_kk = roadmap_status.get("kode_kk")
             unclaimed = self.repo.peluang_df[self.repo.peluang_df["jumlah_ta"] == 0]
-            if kode_kk:
-                same_kk = unclaimed[unclaimed["kode_kk"] == kode_kk]
-                other_kk = unclaimed[unclaimed["kode_kk"] != kode_kk]
-                cand_df = pd.concat([same_kk, other_kk], ignore_index=True)
-            else:
-                cand_df = unclaimed
+            same_kk = unclaimed[unclaimed["kode_kk"] == active_kk]
+            other_kk = unclaimed[unclaimed["kode_kk"] != active_kk]
+            cand_df = pd.concat([same_kk, other_kk], ignore_index=True)
             for _, row in cand_df.head(3).iterrows():
                 tema_belum_terambil.append({
                     "id_tema": str(row.get("id_tema") or ""),
@@ -241,12 +299,13 @@ class SimilarityService:
                 })
 
         return {
+            "peminatan_terdeteksi": active_kk,
             "bagian_belum_ada": bagian_belum_ada,
             "metode_belum_dipakai": metode_belum_dipakai,
             "tema_roadmap_belum_terambil": tema_belum_terambil,
         }
 
-    def check_similarity(self, judul: str, abstrak: str = "", top_k: int = 5) -> Dict[str, Any]:
+    def check_similarity(self, judul: str, abstrak: str = "", top_k: int = 5, peminatan: str = "AUTO") -> Dict[str, Any]:
         komp = pecah_judul(judul)
         q_clean = bersih_judul_kemiripan(judul) or clean_text(judul)
         full_query_for_roadmap = f"{judul} {abstrak or ''} {komp['objek']} {komp['metode']}".strip()
@@ -322,7 +381,7 @@ class SimilarityService:
             overall = "Aman"
             summary = f"Skor kemiripan tertinggi {top_score:.1f}% (< {self.ambang_domain*100:.1f}%). Rencana judul relatif berbeda dari arsip TA yang tersimpan."
 
-        rekomendasi = self._build_recommendations(judul, komp, results, roadmap_res["status"])
+        rekomendasi = self._build_recommendations(judul, abstrak, peminatan, komp, results, roadmap_res["status"])
 
         return {
             "judul_input": judul,

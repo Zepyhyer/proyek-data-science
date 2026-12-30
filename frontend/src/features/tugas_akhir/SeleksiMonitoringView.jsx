@@ -1508,6 +1508,9 @@ export function Monitoring({app, d, ui, role}) {
   const querySig = JSON.stringify(d?.query || {});
   React.useEffect(() => {
     const next = readInitialMonQuery(d);
+    if (next.kategori === 'Lulus') next.kategori = '';
+    if (next.tahap === 'Wisuda') next.tahap = '';
+    if (next.tahun_lulus) next.tahun_lulus = '';
     setF(next);
     setPage(1);
   }, [querySig]);
@@ -1829,10 +1832,11 @@ export function Monitoring({app, d, ui, role}) {
     <Loader state={state}>
       {data => {
         const allRows = liveRows ?? data.rows ?? [];
+        const tableBaseRows = allRows.filter(r => r.tahap !== 'Wisuda' && r.kategori !== 'Lulus');
         const taDosenOptions = Array.from(
           new Set([
             ...(data.dosen_options || []),
-            ...allRows.flatMap(r => [r.P1, r.P2, ...splitPengujiList(r.penguji)]).filter(Boolean),
+            ...tableBaseRows.flatMap(r => [r.P1, r.P2, ...splitPengujiList(r.penguji)]).filter(Boolean),
           ])
         ).sort((a, b) => a.localeCompare(b, 'id'));
 
@@ -1883,12 +1887,11 @@ export function Monitoring({app, d, ui, role}) {
           );
         };
 
-        const filteredRows = allRows.filter(r => {
+        const filteredRows = tableBaseRows.filter(r => {
           if (f.fokus === 'aktif' && !['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'].includes(r.tahap)) return false;
-          if (f.kategori && r.kategori !== f.kategori) return false;
-          if (f.tahap && r.tahap !== f.tahap) return false;
+          if (f.kategori && f.kategori !== 'Lulus' && r.kategori !== f.kategori) return false;
+          if (f.tahap && f.tahap !== 'Wisuda' && r.tahap !== f.tahap) return false;
           if (f.angkatan && r.angkatan !== f.angkatan) return false;
-          if (f.tahun_lulus && String(r.tahun_lulus || '') !== String(f.tahun_lulus)) return false;
           if (f.p1 && r.P1 !== f.p1) return false;
           if (f.p2 && r.P2 !== f.p2) return false;
           const uParts = splitPengujiList(r.penguji);
@@ -1905,9 +1908,9 @@ export function Monitoring({app, d, ui, role}) {
           }
           return matchesQuery(r);
         });
-        const hasScopeFilter = !!(f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji);
+        const hasScopeFilter = !!(f.kategori || f.tahap || f.angkatan || f.fokus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji);
         const unscopedMatches =
-          filteredRows.length === 0 && f.q.trim() && hasScopeFilter ? allRows.filter(matchesQuery).length : 0;
+          filteredRows.length === 0 && f.q.trim() && hasScopeFilter ? tableBaseRows.filter(matchesQuery).length : 0;
         const rows = sortMonitorRows(filteredRows, sortBy, sortDir);
         const aktifBreakdown =
           f.fokus === 'aktif'
@@ -1927,24 +1930,24 @@ export function Monitoring({app, d, ui, role}) {
         const tahunLulusList = Object.keys(lulusPerTahun).sort((a, b) => b.localeCompare(a));
         const pages = Math.max(1, Math.ceil(rows.length / PAGE));
         const p = Math.min(page, pages);
-        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.tahun_lulus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji || sortBy);
-        const tahapColOptions = unique(allRows, 'tahap')
+        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji || sortBy);
+        const tahapColOptions = unique(tableBaseRows, 'tahap')
           .sort((a, b) => (TAHAP_ORDER[a] || 99) - (TAHAP_ORDER[b] || 99))
-          .map(x => [x, x, allRows.filter(r => r.tahap === x).length]);
-        const kategoriColOptions = unique(allRows, 'kategori').map(x => [x, x, allRows.filter(r => r.kategori === x).length]);
-        const p1ColOptions = unique(allRows, 'P1')
+          .map(x => [x, x, tableBaseRows.filter(r => r.tahap === x).length]);
+        const kategoriColOptions = unique(tableBaseRows, 'kategori').map(x => [x, x, tableBaseRows.filter(r => r.kategori === x).length]);
+        const p1ColOptions = unique(tableBaseRows, 'P1')
           .filter(x => x && x !== '-' && x !== '—')
           .sort((a, b) => a.localeCompare(b, 'id'))
-          .map(x => [x, x, allRows.filter(r => r.P1 === x).length]);
-        const p2ColOptions = unique(allRows, 'P2')
+          .map(x => [x, x, tableBaseRows.filter(r => r.P1 === x).length]);
+        const p2ColOptions = unique(tableBaseRows, 'P2')
           .filter(x => x && x !== '-' && x !== '—')
           .sort((a, b) => a.localeCompare(b, 'id'))
-          .map(x => [x, x, allRows.filter(r => r.P2 === x).length]);
+          .map(x => [x, x, tableBaseRows.filter(r => r.P2 === x).length]);
         const pengujiColOptions = Array.from(
-          new Set(allRows.flatMap(r => splitPengujiList(r.penguji)))
+          new Set(tableBaseRows.flatMap(r => splitPengujiList(r.penguji)))
         )
           .sort((a, b) => a.localeCompare(b, 'id'))
-          .map(x => [x, x, allRows.filter(r => splitPengujiList(r.penguji).includes(x)).length]);
+          .map(x => [x, x, tableBaseRows.filter(r => splitPengujiList(r.penguji).includes(x)).length]);
         const allSummary = liveSummary ?? data.ringkasan_dosen ?? [];
         const q75Val = liveQ75 ?? data.q75;
         const summaryRows = allSummary.filter(r => sumFilter === 'Semua' || r.Status === sumFilter);
@@ -1954,17 +1957,15 @@ export function Monitoring({app, d, ui, role}) {
             ? 'aktif'
             : f.kategori === 'Melewati Batas'
               ? 'lewat'
-              : f.kategori === 'Lulus' || f.tahun_lulus
-                ? 'lulus'
-                : !f.kategori && !f.tahap && !f.fokus && !f.tahun_lulus
-                  ? 'total'
-                  : '';
+              : !f.kategori && !f.tahap && !f.fokus
+                ? 'aktif'
+                : '';
 
-        if (!allRows.length) {
+        if (!tableBaseRows.length) {
           return (
             <ui.Card title={<><ui.Icon name="chart" /> Monitoring TA</>}>
-              <Empty ui={ui} icon="users" title="Belum ada mahasiswa tercatat">
-                Belum ada mahasiswa tugas akhir yang terkait dengan akun Anda sebagai PA, Pembimbing 1, maupun Pembimbing 2.
+              <Empty ui={ui} icon="users" title="Belum ada mahasiswa aktif TA tercatat">
+                Belum ada mahasiswa tugas akhir yang sedang berjalan pada cakupan akun Anda. Mahasiswa yang sudah selesai/lulus tidak ditampilkan di tabel ini.
               </Empty>
             </ui.Card>
           );
@@ -2055,20 +2056,15 @@ export function Monitoring({app, d, ui, role}) {
                   }
                 />
               </button>
-              <button
-                type="button"
-                className={'t1-stat-trigger' + (activeCard === 'lulus' ? ' is-active-card' : '')}
-                aria-label={'Tampilkan mahasiswa lulus tahun ' + currentYear}
-                onClick={() => applyCardFilter({fokus: '', kategori: 'Lulus', tahap: '', tahun_lulus: currentYear})}
-              >
+              <div className="t1-stat-trigger" aria-label={'Ringkasan mahasiswa lulus tahun ' + currentYear}>
                 <ui.Stat
                   name={'Total Mahasiswa Lulus Tahun ' + currentYear}
                   v={num(lulusTahunIni)}
                   icon="cap"
                   color="green"
-                  sub={'Total semua tahun: ' + num(st.lulus) + ' mahasiswa'}
+                  sub={'Total semua tahun: ' + num(st.lulus) + ' mahasiswa (tidak ditampilkan di tabel)'}
                 />
-              </button>
+              </div>
             </div>
 
             <div id="t1-monitoring-card">
@@ -2078,13 +2074,10 @@ export function Monitoring({app, d, ui, role}) {
                 'Menampilkan ' +
                 num(rows.length) +
                 ' dari ' +
-                num(allRows.length) +
-                ' mahasiswa' +
-                (f.fokus === 'aktif'
-                  ? ' · Filter aktif: Sedang mengerjakan TA' + (aktifBreakdown ? ' (' + aktifBreakdown + ')' : '')
-                  : '') +
-                (f.tahun_lulus ? ' · Lulus tahun ' + f.tahun_lulus : '') +
-                (role === 'admin' ? ' · Klik ikon wisuda untuk menandai lulus dan mengurangi beban pembimbing.' : '')
+                num(tableBaseRows.length) +
+                ' mahasiswa aktif TA' +
+                (f.fokus === 'aktif' && aktifBreakdown ? ' (' + aktifBreakdown + ')' : '') +
+                ' · Mahasiswa yang sudah selesai/lulus tidak ditampilkan di tabel.'
               }
               action={
                 <div className="t1-row-actions">

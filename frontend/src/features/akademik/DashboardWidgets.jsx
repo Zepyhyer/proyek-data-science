@@ -113,10 +113,34 @@ export function Stats({ d }) {
   const s = d.stats || {};
   return (
     <div className="stats">
-      <Stat name={d.u.role === 'dosen' ? 'Mahasiswa bimbingan' : 'Total mahasiswa'} v={s.total} icon="users" />
-      <Stat name="Prioritas PA" v={s.risk} icon="alert" color="red" sub="Perlu pendampingan" />
-      <Stat name="Tepat waktu" v={s.safe} icon="check" color="green" />
-      <Stat name="Belum diprediksi" v={s.pending} icon="clock" color="gold" />
+      <Stat
+        name={d.u.role === 'dosen' ? 'Mahasiswa bimbingan' : 'Total mahasiswa'}
+        v={s.total}
+        icon="users"
+        href="/mahasiswa"
+      />
+      <Stat
+        name="Prioritas PA"
+        v={s.risk}
+        icon="alert"
+        color="red"
+        sub="Perlu pendampingan"
+        href={url('/mahasiswa', { status: 'Telat Lulus' })}
+      />
+      <Stat
+        name="Tepat waktu"
+        v={s.safe}
+        icon="check"
+        color="green"
+        href={url('/mahasiswa', { status: 'Tepat Waktu' })}
+      />
+      <Stat
+        name="Belum diprediksi"
+        v={s.pending}
+        icon="clock"
+        color="gold"
+        href={url('/mahasiswa', { status: 'Belum Diprediksi' })}
+      />
     </div>
   );
 }

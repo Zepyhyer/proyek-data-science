@@ -129,10 +129,8 @@ export function BerandaTA({app, ui, rawRole}) {
                   <button
                     type="button"
                     className="t1-stat-trigger"
-                    aria-label={'Buka monitoring mahasiswa lulus tahun ' + currentYear}
-                    onClick={() =>
-                      goTo('/ta-monitoring?kategori=Lulus&tahun_lulus=' + encodeURIComponent(currentYear))
-                    }
+                    aria-label={'Buka rekap lulusan per dosen tahun ' + currentYear}
+                    onClick={() => goTo('/ta-beban')}
                   >
                     <ui.Stat
                       name={'Total Mahasiswa Lulus Tahun ' + currentYear}

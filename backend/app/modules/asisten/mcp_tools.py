@@ -32,7 +32,7 @@ Aplikasi web terpadu (FastAPI + React/Vite + SQLite/PostgreSQL) untuk Jurusan Te
 1. **Topik 1 — Tugas Akhir (TA)**:
    - Rekomendasi otomatis Pembimbing 1 (P1), Pembimbing 2 (P2), serta Tim Penguji (1 Ketua Penguji + 2 Anggota Penguji) berbasis model relevansi TF-IDF/BM25/profil KBK (75%) + pemerataan beban kuota (25%) untuk 18 dosen kandidat TI.
    - Penentuan Ketua Penguji memprioritaskan kombinasi skor rekomendasi tertinggi (60%) dan beban menguji aktif paling rendah (40%), dengan pengecualian dosen yang hanya berperan sebagai Anggota Penguji (Muhammad Irwan Syahib dan Ryan Rinaldi Hadistio). Kajur/Admin dapat mengubah urutan Ketua & Anggota Penguji langsung di pop-up (drag-and-drop atau tombol panah atas/bawah) sambil melihat skor rekomendasi (%) dari model.
-   - Kuota seragam setiap dosen TI: maksimal 8 mahasiswa gabungan Pembimbing (P1 + P2) dan maksimal 8 mahasiswa sebagai Penguji. Melebihi 8 ditandai OVER.
+   - Kuota seragam setiap dosen TI per semester: Pembimbing 1 maks. 8, Pembimbing 2 maks. 8, Ketua Penguji maks. 8, dan Anggota Penguji (gabungan Anggota Penguji 1 + Anggota Penguji 2) maks. 8 mahasiswa. Melebihi 8 ditandai OVER.
    - Alur 5 tahap TA: (1) Pengajuan Judul / Belum Proposal (setelah penetapan pembimbing namun belum proposal, batas durasi 90 hari dengan peringatan oranye) -> (2) Pengajuan Proposal (12 berkas SOP) -> (3) Sidang Komisi (6 berkas SOP, tanpa ajukan jadwal ujian) -> (4) Ujian Skripsi (14 berkas SOP; batas total Proposal menuju Skripsi 180 hari dengan peringatan merah jika lewat) -> (5) Yudisium / Wisuda (5 berkas Yudisium).
    - Aturan jadwal & transisi tahap: Jadwal ujian hari Jumat (Pagi 08:00–10:00, Siang 13:00–15:00, Sore 15:30–17:30) dioptimasi dengan MILP agar bebas bentrok jadwal mengajar dosen. Rentang minimal antar tahap 30 hari; tombol lanjut tahap baru terbuka setelah tanggal jadwal ujian tahap sebelumnya terlewati; tombol Tandai Lulus aktif setelah 5/5 berkas Yudisium lengkap.
    - Halaman Monitoring TA mendukung pencarian (hanya TA, tanpa mencampur Dosen PA), filter Dosen TA & Peran TA (Pembimbing/P1/P2/Penguji/Ketua/Anggota), sorting animasi per kolom, status durasi (`Dalam batas` / `Melewati Batas` / `Lulus`), dan rekap kelulusan per tahun & semester di Kuota & Beban Dosen.
@@ -543,13 +543,25 @@ class PortalMCPContext:
                 {
                     "dosen": p.get("Dosen"),
                     "kbk": p.get("KBK"),
-                    "p1": p.get("P1", 0),
-                    "p2": p.get("P2", 0),
-                    "total_pembimbing": f"{p.get('Total_Pembimbing', (p.get('P1', 0) + p.get('P2', 0)))}/{p.get('Kapasitas_Pembimbing', 8)}",
-                    "penguji": f"{p.get('Penguji', 0)}/{p.get('Kapasitas_Penguji', 8)}",
+                    "pembimbing_1": f"{p.get('P1', 0)}/{p.get('Kapasitas_P1', 8)}",
+                    "pembimbing_2": f"{p.get('P2', 0)}/{p.get('Kapasitas_P2', 8)}",
+                    "ketua_penguji": f"{p.get('Ketua_Penguji', 0)}/{p.get('Kapasitas_Ketua_Penguji', 8)}",
+                    "anggota_penguji_1": p.get("Anggota_Penguji_1", 0),
+                    "anggota_penguji_2": p.get("Anggota_Penguji_2", 0),
+                    "anggota_penguji_total": f"{p.get('Anggota_Penguji', 0)}/{p.get('Kapasitas_Anggota_Penguji', 8)}",
                     "is_over": bool(p.get("is_over")),
+                    "lulus_pembimbing_1": p.get("Lulus_P1", 0),
+                    "lulus_pembimbing_2": p.get("Lulus_P2", 0),
                     "total_lulus": p.get("Lulus", 0),
-                    **({"lulus_per_semester": p.get("lulus_per_semester") or {}} if focus == "lulusan" else {}),
+                    **(
+                        {
+                            "lulus_p1_per_semester": p.get("lulus_p1_per_semester") or {},
+                            "lulus_p2_per_semester": p.get("lulus_p2_per_semester") or {},
+                            "lulus_per_semester": p.get("lulus_per_semester") or {},
+                        }
+                        if focus == "lulusan"
+                        else {}
+                    ),
                 }
                 for p in target_profiles
             ]

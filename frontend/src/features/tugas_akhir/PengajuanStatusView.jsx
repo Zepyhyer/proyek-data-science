@@ -1842,13 +1842,29 @@ export function TugasAkhirDosen({d, ui}) {
         const pages = Math.max(1, Math.ceil(shown.length / PAGE));
         const p = Math.min(page, pages);
 
-        const totalBimb = s.total_pembimbing_aktif ?? ((s.p1_aktif || 0) + (s.p2_aktif || 0));
-        const capBimb = s.kapasitas_pembimbing ?? s.kapasitas_p1 ?? 8;
-        const sisaBimb = s.sisa_pembimbing ?? Math.max(0, capBimb - totalBimb);
-        const overBimb = s.over_pembimbing ?? Math.max(0, totalBimb - capBimb);
+        const capP1 = s.kapasitas_p1 ?? 8;
+        const capP2 = s.kapasitas_p2 ?? 8;
+        const capKetua = s.kapasitas_ketua_penguji ?? 8;
+        const capAng = s.kapasitas_anggota_penguji ?? 8;
+        const p1Used = s.p1_aktif || 0;
+        const p2Used = s.p2_aktif || 0;
+        const ketuaUsed = s.ketua_penguji_aktif || 0;
+        const ang1Used = s.anggota_penguji_1_aktif || 0;
+        const ang2Used = s.anggota_penguji_2_aktif || 0;
+        const angUsed = s.anggota_penguji_aktif ?? (ang1Used + ang2Used);
+        const sisaP1 = s.sisa_p1 ?? Math.max(0, capP1 - p1Used);
+        const overP1 = s.over_p1 ?? Math.max(0, p1Used - capP1);
+        const sisaP2 = s.sisa_p2 ?? Math.max(0, capP2 - p2Used);
+        const overP2 = s.over_p2 ?? Math.max(0, p2Used - capP2);
+        const sisaKetua = s.sisa_ketua_penguji ?? Math.max(0, capKetua - ketuaUsed);
+        const overKetua = s.over_ketua_penguji ?? Math.max(0, ketuaUsed - capKetua);
+        const sisaAng = s.sisa_anggota_penguji ?? Math.max(0, capAng - angUsed);
+        const overAng = s.over_anggota_penguji ?? Math.max(0, angUsed - capAng);
         const barItems = [
-          ['Total Pembimbing (P1 + P2)', totalBimb, capBimb, `P1: ${num(s.p1_aktif)} · P2: ${num(s.p2_aktif)}`],
-          ['Dosen Penguji', s.penguji_aktif, s.kapasitas_penguji, ''],
+          ['Pembimbing 1 (Utama)', p1Used, capP1, ''],
+          ['Pembimbing 2 (Pendamping)', p2Used, capP2, ''],
+          ['Ketua Penguji', ketuaUsed, capKetua, data.profile?.bisa_ketua_penguji === false ? 'Hanya Anggota Penguji' : ''],
+          ['Anggota Penguji (Anggota 1 + Anggota 2)', angUsed, capAng, `Anggota 1: ${num(ang1Used)} · Anggota 2: ${num(ang2Used)}`],
         ];
 
         const exportRows = shown.map(r => ({
@@ -1888,54 +1904,56 @@ export function TugasAkhirDosen({d, ui}) {
             <div className="stats">
               <ui.Stat
                 name="Pembimbing 1 (Utama)"
-                v={num(s.p1_aktif)}
+                v={num(p1Used)}
                 icon="users"
-                color={overBimb > 0 ? 'red' : sisaBimb === 0 ? 'gold' : 'blue'}
+                color={overP1 > 0 ? 'red' : sisaP1 === 0 ? 'gold' : 'blue'}
                 sub={
-                  'dari kuota bersama ' +
-                  num(capBimb) +
-                  (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb) +
+                  'dari kuota ' +
+                  num(capP1) +
+                  (overP1 > 0 ? ' · OVER +' + overP1 : ' · sisa ' + sisaP1) +
                   (s.pengajuan_p1 > 0 ? ' · +' + s.pengajuan_p1 + ' baru' : '')
                 }
               />
               <ui.Stat
                 name="Pembimbing 2 (Pendamping)"
-                v={num(s.p2_aktif)}
+                v={num(p2Used)}
                 icon="users"
-                color={overBimb > 0 ? 'red' : 'gold'}
+                color={overP2 > 0 ? 'red' : sisaP2 === 0 ? 'gold' : 'blue'}
                 sub={
-                  'dari kuota bersama ' +
-                  num(capBimb) +
-                  (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb) +
+                  'dari kuota ' +
+                  num(capP2) +
+                  (overP2 > 0 ? ' · OVER +' + overP2 : ' · sisa ' + sisaP2) +
                   (s.pengajuan_p2 > 0 ? ' · +' + s.pengajuan_p2 + ' baru' : '')
                 }
               />
               <ui.Stat
-                name="Dosen Penguji"
-                v={num(s.penguji_aktif)}
+                name="Ketua Penguji"
+                v={num(ketuaUsed)}
                 icon="file"
-                color={s.penguji_aktif > s.kapasitas_penguji ? 'red' : s.penguji_aktif === s.kapasitas_penguji ? 'gold' : 'blue'}
+                color={overKetua > 0 ? 'red' : sisaKetua === 0 ? 'gold' : 'blue'}
                 sub={
-                  'dari kuota ' +
-                  num(s.kapasitas_penguji) +
-                  (s.over_penguji > 0
-                    ? ' · OVER +' + s.over_penguji
-                    : ' · sisa ' + Math.max(0, s.kapasitas_penguji - s.penguji_aktif)) +
-                  (s.pengajuan_penguji > 0 ? ' · +' + s.pengajuan_penguji + ' baru' : '')
+                  data.profile?.bisa_ketua_penguji === false
+                    ? 'Hanya Anggota Penguji'
+                    : 'dari kuota ' +
+                      num(capKetua) +
+                      (overKetua > 0 ? ' · OVER +' + overKetua : ' · sisa ' + sisaKetua)
                 }
               />
               <ui.Stat
-                name="Total Mahasiswa TA"
-                v={num(s.total_mahasiswa)}
+                name="Anggota Penguji (1 + 2)"
+                v={num(angUsed)}
                 icon="cap"
-                color="green"
-                sub={num(s.lulus) + ' bimbingan sudah lulus'}
+                color={overAng > 0 ? 'red' : sisaAng === 0 ? 'gold' : 'green'}
+                sub={
+                  `A1: ${num(ang1Used)} · A2: ${num(ang2Used)} · kuota ${num(capAng)}` +
+                  (overAng > 0 ? ' · OVER +' + overAng : ' · sisa ' + sisaAng)
+                }
               />
             </div>
 
             <ui.Card
               title={<><ui.Icon name="bars" /> Ringkasan Beban Tugas Akhir · {data.dosen}</>}
-              sub="Jumlah tugas akhir aktif dibanding kuota semester (maks. 8 bimbingan gabungan P1 + P2 dan 8 Penguji). Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
+              sub="Kuota per semester: Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + Anggota 2) = 8 mahasiswa. Jika melebihi kuota diberi tanda OVER dan otomatis berkurang saat mahasiswa lulus."
             >
               <ul className="t1-load-bars">
                 {barItems.map(([lbl, used, cap, detail]) => {

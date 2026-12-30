@@ -250,8 +250,14 @@ def semester_sort_key(label):
     return (0, 0, 0, s)
 
 # Kuota seragam per semester untuk seluruh dosen (TI maupun Nonbase); soft limit (boleh lebih dengan tanda OVER).
-# Pembimbing 1 & Pembimbing 2 berbagi kuota gabungan maks. 8 mahasiswa; Penguji terpisah maks. 8 mahasiswa.
-UNIFORM_CAPACITY = {"Pembimbing": 8, "P1": 8, "P2": 8, "Penguji": 8}
+# Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + Anggota 2) = 8.
+UNIFORM_CAPACITY = {
+    "P1": 8,
+    "P2": 8,
+    "Ketua_Penguji": 8,
+    "Anggota_Penguji": 8,
+    "Penguji": 8,
+}
 
 # Batas keras penjadwalan ujian: khusus hari Jumat, 3 sesi resmi, maks. 2 mahasiswa/jam per dosen.
 MAX_SESI_PER_JAM = 2
@@ -274,7 +280,7 @@ CATATAN = [
     ),
     "Jadwal ujian ditetapkan oleh Admin Prodi khusus pada hari Jumat dengan 3 sesi resmi: Pagi (08:00 - 10:00), Siang (13:00 - 15:00), dan Sore (15:30 - 17:30).",
     "Jadwal ujian hari Jumat disusun saat mahasiswa menekan tombol Ajukan Jadwal pada tahap Pengajuan Proposal maupun Ujian Skripsi dengan aturan bebas bentrok jadwal mengajar Jumat, jeda minimal 30 hari, dan maksimal 2 mahasiswa/jam per dosen, serta dapat diubah dan dikonfirmasi (Fix) oleh Ketua Jurusan.",
-    "Kuota bimbingan diseragamkan untuk seluruh dosen (TI maupun Nonbase): maks. 8 bimbingan gabungan (Pembimbing 1 + Pembimbing 2) dan 8 Penguji per semester. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
+    "Kuota per semester diseragamkan untuk seluruh dosen (TI maupun Nonbase): Pembimbing 1 maks. 8, Pembimbing 2 maks. 8, Ketua Penguji maks. 8, dan Anggota Penguji (gabungan Anggota Penguji 1 + Anggota Penguji 2) maks. 8 mahasiswa. Sistem memakai batas lunak (soft limit): beban aktif otomatis berkurang saat mahasiswa ditandai Lulus, bertambah saat ada pengajuan baru, dan jika melebihi kuota tetap bisa ditetapkan dengan tanda OVER.",
 ]
 
 LIMITS = dict(title=300, abstract=5000, role=10, p1=150, p2=150, kbk=20)

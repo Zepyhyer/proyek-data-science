@@ -176,6 +176,7 @@ def init():
                 if os.environ.get('MONITOR_TEST_FIXTURES')!='1':seed_demo_mentoring(c,(2022,2023,2024))
                 c.execute("INSERT INTO app_migrations(name) VALUES('v77')")
             sync_ukt_20261_accounts(c)
+            sync_dosen_nip_uniform(c)
             return
         for source in json.loads(MANIFEST.read_text(encoding='utf-8'))['sumber_dataset']:
             name=source['nama'];file=ROOT/'data/akademik'/name
@@ -199,6 +200,7 @@ def init():
             bootstrap_production_accounts(c)
             seed_demo_mentoring(c)
             sync_ukt_20261_accounts(c)
+            sync_dosen_nip_uniform(c)
             return
         # Choose a currently predictable student with a known PA so the entire demo is usable.
         eligible=[s for s in student_rows(c) if s['pembimbing_akademik'] and s['prediction']['lama_studi_perkiraan_bulan'] is not None and (s['jumlah_prestasi'] or 0)<3]
@@ -458,6 +460,73 @@ def sync_ukt_20261_accounts(c):
         {'total': len(entries), 'akun_baru': created_users, 'akun_diperbarui': updated_users, 'mahasiswa_baru': created_students},
         'Impor daftar Sudah Bayar UKT 20261 (username & sandi = NIM, wajib lengkapi data diri saat login)',
     )
+
+
+def sync_dosen_nip_uniform(c):
+    """Seragamkan 7 akun Dosen PA bawaan V6 agar Username = NIP dan Password = NIP (lokal & deploy).
+
+    Idempoten via app_migrations ('dosen_nip_uniform_v1'): berjalan sekali per database sehingga
+    perubahan sandi mandiri oleh dosen setelahnya tidak akan ditimpa ulang saat restart.
+    Kode singkat lama (ADHA, ASA, FID, IHSAN, ISNA, RIZAL, STATIS) tetap disimpan di login_aliases.
+    """
+    if os.environ.get('MONITOR_TEST_FIXTURES') == '1':
+        return
+    if c.execute("SELECT 1 FROM app_migrations WHERE name='dosen_nip_uniform_v1'").fetchone():
+        return
+    legacy_dosen_nips = (
+        ('ADHA', '199106232018031001'),
+        ('ASA', '199408172022031014'),
+        ('IHSAN', '196502091989021001'),
+        ('ISNA', '197611172008122001'),
+        ('FID', '198407222015041002'),
+        ('RIZAL', '199104062019031021'),
+        ('STATIS', '198111072008122003'),
+    )
+    updated = []
+    for old_code, nip in legacy_dosen_nips:
+        row = c.execute(
+            "SELECT id, login, ref FROM users WHERE role='dosen' AND (lower(login)=lower(?) OR lower(login)=lower(?))",
+            (old_code, nip),
+        ).fetchone()
+        if not row:
+            alias_row = c.execute(
+                "SELECT u.id, u.login, u.ref FROM login_aliases a JOIN users u ON u.id=a.user_id "
+                "WHERE a.role='dosen' AND u.role='dosen' AND lower(a.alias)=lower(?)",
+                (nip,),
+            ).fetchone()
+            row = alias_row
+        if not row:
+            continue
+        uid = row['id']
+        # Remove NIP alias before promoting NIP to primary login, and keep old short code as alias
+        c.execute("DELETE FROM login_aliases WHERE role='dosen' AND lower(alias)=lower(?)", (nip,))
+        c.execute(
+            "UPDATE users SET login=?, password=?, local_initial=0, auth_version=auth_version+1 WHERE id=?",
+            (nip, hash_password(nip), uid),
+        )
+        if old_code.lower() != nip.lower():
+            c.execute("DELETE FROM login_aliases WHERE role='dosen' AND lower(alias)=lower(?)", (old_code,))
+            c.execute(
+                "INSERT INTO login_aliases(role, alias, user_id) VALUES('dosen', ?, ?)",
+                (old_code, uid),
+            )
+        updated.append({'old_login': row['login'], 'nip': nip, 'ref': row['ref']})
+
+    # Ensure all numeric NIP lecturer accounts are also enabled for production/deploy login
+    for r in c.execute("SELECT id, login FROM users WHERE role='dosen' AND local_initial=1").fetchall():
+        if str(r['login'] or '').strip().isdigit():
+            c.execute("UPDATE users SET local_initial=0 WHERE id=?", (r['id'],))
+    c.execute("INSERT INTO app_migrations(name) VALUES('dosen_nip_uniform_v1')")
+    if updated:
+        audit(
+            c,
+            {'login': 'sistem', 'role': 'sistem'},
+            'Seragamkan akun dosen ke NIP',
+            f'{len(updated)} dosen PA',
+            None,
+            {'akun_diseragamkan': updated},
+            'Penyeragaman username & kata sandi awal akun dosen bawaan V6 ke NIP agar dapat login di lokal dan deploy',
+        )
 
 
 def migrate_dosen_csv_accounts(c):

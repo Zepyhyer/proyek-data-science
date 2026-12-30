@@ -90,25 +90,27 @@ export function Profile({ s, d }) {
 export function Profile360({ d }) {
   const m360 = d.detail_360;
   if (!m360) return null;
-  const { minat, prestasi_berkas: p3 = [], ta_monitor: taMon, ta_pengajuan: taSub } = m360;
+  const { minat, prestasi_berkas: p3 = [], prestasi_pra_berkas: p3Pra = [], ta_monitor: taMon, ta_pengajuan: taSub } = m360;
   const verified3 = p3.filter(x => String(x.status_verifikasi || '').startsWith('Terverifikasi')).length;
+  const praNote = String(minat?.prestasi_sma || '').trim();
+  const hasPraNote = Boolean(praNote && praNote !== '-' && praNote !== '—');
   return (
-    <Card title="Ringkasan Akademik Terpadu (360°)" sub="Keterhubungan minat bakat, prestasi terverifikasi, dan tahapan tugas akhir mahasiswa.">
+    <Card title="Ringkasan Akademik Terpadu" sub="Keterhubungan minat bakat, prestasi saat kuliah, prestasi sebelum kuliah, dan tahapan tugas akhir mahasiswa.">
       <div className="v8-profile360-grid">
         <div className="v8-p360-box">
           <small>Pemetaan Minat &amp; Bakat</small>
           <b>{minat?.kategori_utama || 'Belum mengisi minat'}</b>
           <p>{minat?.keyword_minat || 'Mahasiswa belum mengisi profil minat.'}</p>
-          {minat?.top_keywords?.length > 0 && (
-            <div className="v71-chip-list">
-              {minat.top_keywords.slice(0, 4).map(k => <span className="v71-chip" key={k}>#{k}</span>)}
-            </div>
-          )}
         </div>
         <div className="v8-p360-box">
-          <small>Prestasi Berkas Resmi</small>
+          <small>Prestasi Saat Kuliah</small>
           <b>{p3.length} laporan ({verified3} terverifikasi)</b>
-          <p>{p3[0] ? `${p3[0].nama_kegiatan} · ${p3[0].prestasi_diraih} (${p3[0].status_verifikasi})` : 'Belum ada unggahan bukti prestasi resmi.'}</p>
+          <p>{p3[0] ? `${p3[0].nama_kegiatan} · ${p3[0].prestasi_diraih} (${p3[0].status_verifikasi})` : 'Belum ada laporan prestasi saat kuliah.'}</p>
+          {(hasPraNote || p3Pra.length > 0) && (
+            <small style={{ display: 'block', marginTop: 4 }}>
+              Prestasi sebelum kuliah: {hasPraNote ? praNote : p3Pra.map(x => x.nama_kegiatan).join('; ')}
+            </small>
+          )}
           {d.u.role === 'mahasiswa' ? (
             <a className="btn soft small" href="/prestasi-saya">Kelola Prestasi →</a>
           ) : ['admin', 'kajur'].includes(d.u.role) ? (

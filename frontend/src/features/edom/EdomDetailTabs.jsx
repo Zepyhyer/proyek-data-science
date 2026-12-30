@@ -811,7 +811,7 @@ export function DosenActivityView({ edom }) {
         sub={
           edom.dosen_aspek_available
             ? `Sumber: data/${edom.dosen_aspek_filename} · Profil skor Q1–Q15 dosen dibandingkan rata-rata prodi`
-            : 'Pilih dosen untuk melihat ringkasan indikator terendah dan benchmark Q1–Q15 prodi'
+            : 'Pilih dosen untuk melihat ringkasan skor dan rata-rata aspek penilaian Q1–Q15'
         }
         action={
           <select
@@ -891,42 +891,27 @@ export function DosenActivityView({ edom }) {
             })}
           </div>
         ) : (
-          <div className="t5-q-empty-grid">
-            <div className="t5-q-format-box">
-              <h4>Rincian Q1–Q15 per Dosen Belum Diunggah</h4>
-              <p>
-                Dataset saat ini hanya memuat rata-rata keseluruhan per dosen (<code>hasil_per_dosen.csv</code>) serta
-                skor Q1–Q15 gabungan seluruh prodi (<code>hasil_per_aspek.csv</code>).
-              </p>
-              <p>
-                Untuk menampilkan grafik skor Q1–Q15 khusus masing-masing dosen, unggah file{' '}
-                <code>hasil_per_dosen_aspek.csv</code> melalui tombol <b>+ Upload Data Semester</b> di atas dengan salah
-                satu format berikut:
-              </p>
-              <pre className="t5-q-code">{`# Format Wide (1 baris per dosen)\ndosen,Q1,Q2,Q3,...,Q15\n"Rizal Adi Saputra, S.T., M.Kom.",4.80,4.75,4.70,...,4.85\n\n# Atau Format Long\ndosen,pertanyaan,rata_rata\n"Rizal Adi Saputra, S.T., M.Kom.",Q1,4.80`}</pre>
-            </div>
-            <div className="t5-q-bench-box">
-              <h4>
-                <span>Benchmark Prodi (Q1–Q15)</span>
-                <span className="t5-badge info">{aspekAll.length} Aspek</span>
-              </h4>
-              <div className="t5-q-bench-list">
-                {aspekAll.map((a) => {
-                  const qCode = String(a.pertanyaan || '').toUpperCase();
-                  const isLow =
-                    activeDosenQ?.aspek_terendah &&
-                    String(activeDosenQ.aspek_terendah).toUpperCase().startsWith(qCode + '.');
-                  return (
-                    <div className={'t5-q-bench-row' + (isLow ? ' is-low' : '')} key={qCode}>
-                      <span className="t5-badge info" style={{ flex: 'none' }}>
-                        {qCode}
-                      </span>
-                      <span>{a.teks_pertanyaan}</span>
-                      <b>{fNum(a.rata_rata, 2)}</b>
-                    </div>
-                  );
-                })}
-              </div>
+          <div className="t5-q-bench-box">
+            <h4>
+              <span>Rata-rata Aspek Penilaian (Q1–Q15)</span>
+              <span className="t5-badge info">{aspekAll.length} Aspek</span>
+            </h4>
+            <div className="t5-q-bench-list">
+              {aspekAll.map((a) => {
+                const qCode = String(a.pertanyaan || '').toUpperCase();
+                const isLow =
+                  activeDosenQ?.aspek_terendah &&
+                  String(activeDosenQ.aspek_terendah).toUpperCase().startsWith(qCode + '.');
+                return (
+                  <div className={'t5-q-bench-row' + (isLow ? ' is-low' : '')} key={qCode}>
+                    <span className="t5-badge info" style={{ flex: 'none' }}>
+                      {qCode}
+                    </span>
+                    <span>{a.teks_pertanyaan}</span>
+                    <b>{fNum(a.rata_rata, 2)}</b>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

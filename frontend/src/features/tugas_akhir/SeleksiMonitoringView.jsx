@@ -417,9 +417,22 @@ export function Rekomendasi({d, ui}) {
         };
 
         const dosenOptLabel = (p, roleKey) => {
-          const isBimb = roleKey === 'P1' || roleKey === 'P2';
-          const cap = isBimb ? (p.Kapasitas_Pembimbing ?? p.Kapasitas_P1) : p.Kapasitas_Penguji;
-          const used = isBimb ? (p.Total_Pembimbing ?? ((p.P1 || 0) + (p.P2 || 0))) : p.Penguji;
+          const cap =
+            roleKey === 'P1'
+              ? (p.Kapasitas_P1 ?? 8)
+              : roleKey === 'P2'
+                ? (p.Kapasitas_P2 ?? 8)
+                : roleKey === 'Ketua_Penguji'
+                  ? (p.Kapasitas_Ketua_Penguji ?? 8)
+                  : (p.Kapasitas_Anggota_Penguji ?? p.Kapasitas_Penguji ?? 8);
+          const used =
+            roleKey === 'P1'
+              ? (p.P1 || 0)
+              : roleKey === 'P2'
+                ? (p.P2 || 0)
+                : roleKey === 'Ketua_Penguji'
+                  ? (p.Ketua_Penguji || 0)
+                  : (p.Anggota_Penguji ?? ((p.Anggota_Penguji_1 || 0) + (p.Anggota_Penguji_2 || 0)));
           const over = Math.max(0, used - cap);
           const sisa = Math.max(0, cap - used);
           const suffix =
@@ -438,9 +451,22 @@ export function Rekomendasi({d, ui}) {
             if (!key) return;
             const prof = profiles.find(p => p.key === key);
             if (!prof) return;
-            const isBimb = roleKey === 'P1' || roleKey === 'P2';
-            const cap = isBimb ? (prof.Kapasitas_Pembimbing ?? prof.Kapasitas_P1) : prof.Kapasitas_Penguji;
-            const used = isBimb ? (prof.Total_Pembimbing ?? ((prof.P1 || 0) + (prof.P2 || 0))) : prof.Penguji;
+            const cap =
+              roleKey === 'P1'
+                ? (prof.Kapasitas_P1 ?? 8)
+                : roleKey === 'P2'
+                  ? (prof.Kapasitas_P2 ?? 8)
+                  : roleKey === 'Ketua_Penguji'
+                    ? (prof.Kapasitas_Ketua_Penguji ?? 8)
+                    : (prof.Kapasitas_Anggota_Penguji ?? prof.Kapasitas_Penguji ?? 8);
+            const used =
+              roleKey === 'P1'
+                ? (prof.P1 || 0)
+                : roleKey === 'P2'
+                  ? (prof.P2 || 0)
+                  : roleKey === 'Ketua_Penguji'
+                    ? (prof.Ketua_Penguji || 0)
+                    : (prof.Anggota_Penguji ?? ((prof.Anggota_Penguji_1 || 0) + (prof.Anggota_Penguji_2 || 0)));
             const nextUsed = prevAssigned && editing.status !== 'Ditolak' ? used : used + 1;
             if (nextUsed > cap) {
               warns.push(label + ': ' + prof.Dosen + ' (' + nextUsed + '/' + cap + ' · OVER +' + (nextUsed - cap) + ')');
@@ -448,9 +474,15 @@ export function Rekomendasi({d, ui}) {
           };
           check(editForm.p1, 'P1', 'Pembimbing 1', editForm.p1 === editing.p1_key);
           check(editForm.p2, 'P2', 'Pembimbing 2', editForm.p2 === editing.p2_key);
+          const prevList = editing.penguji_keys_list || [];
           editForm.penguji
             .filter(k => k && k !== editForm.p1 && k !== editForm.p2)
-            .forEach((k, i) => check(k, 'Penguji', 'Penguji ' + (i + 1), (editing.penguji_keys_list || []).includes(k)));
+            .forEach((k, i) => {
+              const rKey = i === 0 ? 'Ketua_Penguji' : 'Anggota_Penguji';
+              const rLbl = i === 0 ? 'Ketua Penguji' : 'Anggota Penguji ' + i;
+              const prevSame = i === 0 ? prevList[0] === k : prevList.slice(1).includes(k);
+              check(k, rKey, rLbl, prevSame);
+            });
           return warns;
         })();
 
@@ -630,7 +662,7 @@ export function Rekomendasi({d, ui}) {
                                     {value: '', label: '(Kosongkan)'},
                                     ...profiles
                                       .filter(p => !taken.has(p.key) && (idx !== 0 || (p.bisa_ketua_penguji !== false && !isRestrictedKetuaPenguji(p.key || p.Dosen))))
-                                      .map(p => ({value: p.key, label: dosenOptLabel(p, 'Penguji')})),
+                                      .map(p => ({value: p.key, label: dosenOptLabel(p, idx === 0 ? 'Ketua_Penguji' : 'Anggota_Penguji')})),
                                   ]}
                                   onChange={v => setEditPengujiSlot(idx, v)}
                                 />

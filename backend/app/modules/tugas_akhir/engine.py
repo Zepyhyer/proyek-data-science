@@ -166,6 +166,8 @@ class Engine:
         features = self.features(text)
         scores = self.rank(features, group)
         cap_default = (caps_override or self.m["capacity"]).get(role, self.m["capacity"][role])
+        cap_ketua = int((caps_override or self.m["capacity"]).get("Ketua_Penguji", cap_default))
+        cap_anggota = int((caps_override or self.m["capacity"]).get("Anggota_Penguji", cap_default))
         caps = self.m.get("capacities") or {}
         hb_map = self.m.get("homebase") or {}
         loads_src = loads_override if loads_override is not None else self.m["loads"]
@@ -173,14 +175,33 @@ class Engine:
         rows = []
         for i, relevance in scores.items():
             key = self.keys[i]
-            used = int(loads_src.get(key, {}).get(role, 0))
-            if caps_override is not None:
-                cap_i = int(caps_override.get(role, cap_default))
-            else:
-                cap_i = int(caps.get(key, self.m["capacity"]).get(role, cap_default))
+            ld = loads_src.get(key, {})
             is_hb = bool(hb_map.get(key, True))
-            if key in exclude or (filter_quota and used >= cap_i):
+            if key in exclude:
                 continue
+            if role == "Penguji":
+                used_ketua = int(ld.get("Ketua_Penguji", ld.get("Penguji", 0)))
+                used_anggota = int(ld.get("Anggota_Penguji", ld.get("Penguji", 0)))
+                can_be_ketua = (key not in NON_KETUA_PENGUJI_KEYS) and (not filter_quota or used_ketua < cap_ketua)
+                can_be_anggota = (not filter_quota) or (used_anggota < cap_anggota)
+                if filter_quota and not (can_be_ketua or can_be_anggota):
+                    continue
+                used = used_ketua if can_be_ketua else used_anggota
+                cap_i = cap_ketua if can_be_ketua else cap_anggota
+                penuh_flag = (used_ketua >= cap_ketua if key not in NON_KETUA_PENGUJI_KEYS else True) and (used_anggota >= cap_anggota)
+            else:
+                used = int(ld.get(role, 0))
+                if caps_override is not None:
+                    cap_i = int(caps_override.get(role, cap_default))
+                else:
+                    cap_i = int(caps.get(key, self.m["capacity"]).get(role, cap_default))
+                if filter_quota and used >= cap_i:
+                    continue
+                used_ketua = 0
+                used_anggota = 0
+                can_be_ketua = False
+                can_be_anggota = False
+                penuh_flag = used >= cap_i
             left = max(0, cap_i - used)
             over = max(0, used - cap_i)
             score = (1 - balance) * relevance + balance * (left / cap_i if cap_i else 0)
@@ -194,42 +215,71 @@ class Engine:
                 Terpakai=used,
                 Sisa=left,
                 Over=over,
-                Penuh=used >= cap_i,
-                Status_Kuota="Over" if over > 0 else ("Penuh" if used >= cap_i else "Tersedia"),
+                Penuh=penuh_flag,
+                Status_Kuota="Over" if over > 0 else ("Penuh" if penuh_flag else "Tersedia"),
                 Relevansi=round(relevance, 6),
                 Skor=round(score, 6),
                 Irisan=", ".join(sorted(tokens & self.overlap[i])[:6]),
+                **({
+                    "Beban_Ketua": used_ketua,
+                    "Kapasitas_Ketua": cap_ketua,
+                    "Beban_Anggota": used_anggota,
+                    "Kapasitas_Anggota": cap_anggota,
+                    "Bisa_Ketua": key not in NON_KETUA_PENGUJI_KEYS,
+                    "Kuota_Ketua_Tersedia": can_be_ketua,
+                    "Kuota_Anggota_Tersedia": can_be_anggota,
+                } if role == "Penguji" else {}),
             ))
         if role == "Penguji":
             max_score = max((float(r["Skor"]) for r in rows), default=0.0) or 1.0
-            max_used = max((int(r["Terpakai"]) for r in rows), default=0)
-            load_denom = float(max(cap_default, max_used, 8))
+            max_used = max((int(r["Beban_Ketua"]) for r in rows), default=0)
+            load_denom = float(max(cap_ketua, max_used, 8))
 
             def _ketua_composite(r):
                 s_norm = float(r["Skor"]) / max_score if max_score > 0 else 0.0
-                l_fac = max(0.0, 1.0 - (int(r["Terpakai"]) / load_denom))
+                l_fac = max(0.0, 1.0 - (int(r["Beban_Ketua"]) / load_denom))
                 return round(0.60 * s_norm + 0.40 * l_fac, 6)
 
             for r in rows:
                 r["Skor_Ketua"] = _ketua_composite(r)
-                r["Bisa_Ketua"] = r["key"] not in NON_KETUA_PENGUJI_KEYS
 
             rows.sort(key=lambda r: (
-                r["Penuh"],
+                not r["Kuota_Ketua_Tersedia"],
                 r["KBK"] != predicted,
                 (not r["Homebase_TI"]) if prioritize_homebase else False,
                 -r["Skor_Ketua"],
-                r["Terpakai"],
+                r["Beban_Ketua"],
                 -r["Skor"],
                 r["key"],
             ))
-            ketua_pick = next((r for r in rows if r["Bisa_Ketua"]), None)
-            if ketua_pick is not None:
-                top_rows = [ketua_pick] + [r for r in rows if r["key"] != ketua_pick["key"]][: max(0, top_k - 1)]
-            else:
-                top_rows = rows[:top_k]
+            ketua_pick = next((r for r in rows if r["Bisa_Ketua"] and (not filter_quota or r["Kuota_Ketua_Tersedia"])), None)
+            anggota_pool = [
+                r for r in rows
+                if (ketua_pick is None or r["key"] != ketua_pick["key"])
+                and (not filter_quota or r["Kuota_Anggota_Tersedia"])
+            ]
+            anggota_pool.sort(key=lambda r: (
+                r["Beban_Anggota"] >= cap_anggota,
+                r["KBK"] != predicted,
+                (not r["Homebase_TI"]) if prioritize_homebase else False,
+                -r["Skor"],
+                r["Beban_Anggota"],
+                r["key"],
+            ))
+            top_rows = ([ketua_pick] if ketua_pick is not None else []) + anggota_pool[: max(0, top_k - (1 if ketua_pick is not None else 0))]
             for idx, r in enumerate(top_rows):
-                r["Peran_Penguji"] = "Ketua Penguji" if (idx == 0 and r["Bisa_Ketua"]) else "Anggota Penguji"
+                if idx == 0 and r["Bisa_Ketua"] and (not filter_quota or r["Kuota_Ketua_Tersedia"]):
+                    r["Peran_Penguji"] = "Ketua Penguji"
+                    r["Terpakai"] = r["Beban_Ketua"]
+                    r["Kapasitas"] = cap_ketua
+                else:
+                    r["Peran_Penguji"] = "Anggota Penguji"
+                    r["Terpakai"] = r["Beban_Anggota"]
+                    r["Kapasitas"] = cap_anggota
+                r["Sisa"] = max(0, r["Kapasitas"] - r["Terpakai"])
+                r["Over"] = max(0, r["Terpakai"] - r["Kapasitas"])
+                r["Penuh"] = r["Terpakai"] >= r["Kapasitas"]
+                r["Status_Kuota"] = "Over" if r["Over"] > 0 else ("Penuh" if r["Penuh"] else "Tersedia")
             return dict(predicted=predicted, group=group, role=role, capacity=cap_default,
                         rows=top_rows, available=len(rows),
                         weak=not any(max(col)>0 for col in features[:3]))

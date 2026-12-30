@@ -53,8 +53,8 @@ export const SUB_BY_ROLE = {
         : 'Tentukan jadwal ujian resmi khusus hari Jumat pada 3 sesi (Pagi 08:00–10:00 · Siang 13:00–15:00 · Sore 15:30–17:30). Setiap dosen maksimal 2 mahasiswa di jam yang sama.',
   'ta-beban': role =>
     role === 'dosen'
-      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (maks. 8 bimbingan gabungan P1 + P2 dan 8 Penguji · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
-      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): maks. 8 bimbingan gabungan (P1 + P2) dan 8 Penguji / semester (lebih dari batas tetap diizinkan dengan tanda OVER).',
+      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, Anggota Penguji 1 + 2 = 8 · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
+      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + 2) = 8 / semester (lebih dari batas ditandai OVER).',
 };
 
 export const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -578,6 +578,43 @@ export function Meter({used, cap}) {
           <b className={over > 0 ? 'red-text' : ''}>{used}</b> / {cap}
         </span>
         {over > 0 && <span className="t1-over-pill">OVER +{over}</span>}
+      </span>
+      <div className="t1-track">
+        <i style={{width: pct + '%'}} className={pct >= 100 ? 'full' : pct >= 75 ? 'high' : ''} />
+      </div>
+    </div>
+  );
+}
+
+export function AnggotaMeter({own, total, cap = 8}) {
+  const pct = cap ? Math.min(100, Math.round((total / cap) * 100)) : 0;
+  const over = Math.max(0, Number(total || 0) - Number(cap || 0));
+  const full = total >= cap && over === 0;
+  return (
+    <div
+      className="t1-meter"
+      title={
+        'Beban slot ini: ' +
+        own +
+        ' · Gabungan Anggota 1 + Anggota 2: ' +
+        total +
+        ' / ' +
+        cap +
+        (over > 0 ? ' (OVER +' + over + ')' : full ? ' (MAX)' : '')
+      }
+    >
+      <span className="t1-meter-head">
+        <span>
+          <b className={over > 0 ? 'red-text' : ''}>{own}</b>
+          <small className="muted" style={{display: 'inline', marginLeft: 4}}>
+            ({total}/{cap})
+          </small>
+        </span>
+        {over > 0 ? (
+          <span className="t1-over-pill">OVER +{over}</span>
+        ) : full ? (
+          <span className="t1-max-pill">MAX</span>
+        ) : null}
       </span>
       <div className="t1-track">
         <i style={{width: pct + '%'}} className={pct >= 100 ? 'full' : pct >= 75 ? 'high' : ''} />

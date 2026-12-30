@@ -691,18 +691,30 @@ class MonitoringMixin:
         return len(seen)
 
     def live_profiles(self, rows=None):
-        """Hitung beban P1, P2, Penguji, Lulus, TA, MK, dan status OVER secara real-time dari Monitoring TA.
+        """Hitung beban P1, P2, Ketua Penguji, Anggota Penguji 1 & 2, Lulus, TA, MK, dan status OVER secara real-time.
 
         - Sumber kebenaran tunggal: seluruh baris Monitoring TA live (data awal - terhapus + manual CRUD + pengajuan Ditetapkan).
-        - Kuota seragam per semester untuk semua dosen (TI & Nonbase): P1=8, P2=8, Penguji=8.
-        - Mahasiswa yang ditandai Lulus / Wisuda otomatis mengurangi beban aktif P1, P2, dan Penguji (-1) serta menambah Lulus (+1).
+        - Kuota seragam per semester untuk semua dosen (TI & Nonbase):
+          * Pembimbing 1 (P1) = maks. 8
+          * Pembimbing 2 (P2) = maks. 8
+          * Ketua Penguji = maks. 8
+          * Anggota Penguji (gabungan Anggota Penguji 1 + Anggota Penguji 2) = maks. 8
+        - Mahasiswa yang ditandai Lulus / Wisuda otomatis mengurangi beban aktif (-1) serta menambah Lulus (+1).
         """
         mon_rows = rows if rows is not None else self.scoped_monitor("admin", "")
         act_p1 = Counter()
         act_p2 = Counter()
+        act_ketua_u = Counter()
+        act_ang1_u = Counter()
+        act_ang2_u = Counter()
+        act_ang_u = Counter()
         act_u = Counter()
         lulus_cnt = Counter()
+        lulus_p1_cnt = Counter()
+        lulus_p2_cnt = Counter()
         lulus_by_sem = defaultdict(Counter)
+        lulus_p1_by_sem = defaultdict(Counter)
+        lulus_p2_by_sem = defaultdict(Counter)
         ta_cnt = Counter()
 
         for r in mon_rows:
@@ -721,18 +733,36 @@ class MonitoringMixin:
                     lulus_cnt[pk] += 1
                     if sem_lbl:
                         lulus_by_sem[pk][sem_lbl] += 1
+                if p1k and p1k in self.profile_by_key:
+                    lulus_p1_cnt[p1k] += 1
+                    if sem_lbl:
+                        lulus_p1_by_sem[p1k][sem_lbl] += 1
+                if p2k and p2k in self.profile_by_key:
+                    lulus_p2_cnt[p2k] += 1
+                    if sem_lbl:
+                        lulus_p2_by_sem[p2k][sem_lbl] += 1
             else:
                 if p1k in self.profile_by_key:
                     act_p1[p1k] += 1
                 if p2k in self.profile_by_key:
                     act_p2[p2k] += 1
-                for uk in u_keys:
-                    if uk in self.profile_by_key:
-                        act_u[uk] += 1
+                for idx_u, uk in enumerate(u_keys):
+                    if uk not in self.profile_by_key:
+                        continue
+                    act_u[uk] += 1
+                    if idx_u == 0:
+                        act_ketua_u[uk] += 1
+                    elif idx_u == 1:
+                        act_ang1_u[uk] += 1
+                        act_ang_u[uk] += 1
+                    else:
+                        act_ang2_u[uk] += 1
+                        act_ang_u[uk] += 1
 
-        cap_bimb = UNIFORM_CAPACITY.get("Pembimbing", UNIFORM_CAPACITY["P1"])
-        cap_p1 = cap_bimb
-        cap_p2 = cap_bimb
+        cap_p1 = UNIFORM_CAPACITY["P1"]
+        cap_p2 = UNIFORM_CAPACITY["P2"]
+        cap_ketua = UNIFORM_CAPACITY["Ketua_Penguji"]
+        cap_ang = UNIFORM_CAPACITY["Anggota_Penguji"]
         cap_u = UNIFORM_CAPACITY["Penguji"]
 
         out = []
@@ -741,11 +771,23 @@ class MonitoringMixin:
             row = dict(p)
             p1 = int(act_p1[k])
             p2 = int(act_p2[k])
+            ketua_u = int(act_ketua_u[k])
+            ang1_u = int(act_ang1_u[k])
+            ang2_u = int(act_ang2_u[k])
+            ang_u = int(act_ang_u[k])
             pu = int(act_u[k])
             total_bimb = p1 + p2
-            sisa_bimb = max(0, cap_bimb - total_bimb)
-            over_bimb = max(0, total_bimb - cap_bimb)
+            sisa_p1 = max(0, cap_p1 - p1)
+            sisa_p2 = max(0, cap_p2 - p2)
+            over_p1 = max(0, p1 - cap_p1)
+            over_p2 = max(0, p2 - cap_p2)
+            sisa_ketua = max(0, cap_ketua - ketua_u)
+            over_ketua = max(0, ketua_u - cap_ketua)
+            sisa_ang = max(0, cap_ang - ang_u)
+            over_ang = max(0, ang_u - cap_ang)
             lulus = int(lulus_cnt[k])
+            lulus_p1 = int(lulus_p1_cnt[k])
+            lulus_p2 = int(lulus_p2_cnt[k])
             ta_total = int(ta_cnt[k])
             mk_live = self._distinct_mk_count(k)
             base_p1 = int(p.get("P1") or 0)
@@ -758,22 +800,36 @@ class MonitoringMixin:
                 P1=p1,
                 P2=p2,
                 Total_Pembimbing=total_bimb,
+                Ketua_Penguji=ketua_u,
+                Anggota_Penguji_1=ang1_u,
+                Anggota_Penguji_2=ang2_u,
+                Anggota_Penguji=ang_u,
                 Penguji=pu,
                 Lulus=lulus,
+                Lulus_P1=lulus_p1,
+                Lulus_P2=lulus_p2,
                 lulus_per_semester=dict(lulus_by_sem[k]),
-                Kapasitas_Pembimbing=cap_bimb,
+                lulus_p1_per_semester=dict(lulus_p1_by_sem[k]),
+                lulus_p2_per_semester=dict(lulus_p2_by_sem[k]),
+                Kapasitas_Pembimbing=cap_p1 + cap_p2,
                 Kapasitas_P1=cap_p1,
                 Kapasitas_P2=cap_p2,
+                Kapasitas_Ketua_Penguji=cap_ketua,
+                Kapasitas_Anggota_Penguji=cap_ang,
                 Kapasitas_Penguji=cap_u,
-                sisa_pembimbing=sisa_bimb,
-                sisa_p1=sisa_bimb,
-                sisa_p2=sisa_bimb,
-                sisa_penguji=max(0, cap_u - pu),
-                over_pembimbing=over_bimb,
-                over_p1=over_bimb,
-                over_p2=over_bimb,
-                over_penguji=max(0, pu - cap_u),
-                is_over=(total_bimb > cap_bimb) or (pu > cap_u),
+                sisa_pembimbing=sisa_p1 + sisa_p2,
+                sisa_p1=sisa_p1,
+                sisa_p2=sisa_p2,
+                sisa_ketua_penguji=sisa_ketua,
+                sisa_anggota_penguji=sisa_ang,
+                sisa_penguji=sisa_ketua + sisa_ang,
+                over_pembimbing=over_p1 + over_p2,
+                over_p1=over_p1,
+                over_p2=over_p2,
+                over_ketua_penguji=over_ketua,
+                over_anggota_penguji=over_ang,
+                over_penguji=over_ketua + over_ang,
+                is_over=(p1 > cap_p1) or (p2 > cap_p2) or (ketua_u > cap_ketua) or (ang_u > cap_ang),
                 bisa_ketua_penguji=(k not in NON_KETUA_PENGUJI_KEYS),
                 baru_p1=max(0, p1 - base_p1),
                 baru_p2=max(0, p2 - base_p2),
@@ -873,9 +929,10 @@ class MonitoringMixin:
     def live_loads(self):
         return {
             p["key"]: {
-                "P1": p["Total_Pembimbing"],
-                "P2": p["Total_Pembimbing"],
-                "Pembimbing": p["Total_Pembimbing"],
+                "P1": p["P1"],
+                "P2": p["P2"],
+                "Ketua_Penguji": p["Ketua_Penguji"],
+                "Anggota_Penguji": p["Anggota_Penguji"],
                 "Penguji": p["Penguji"],
             }
             for p in self.live_profiles()
@@ -1466,14 +1523,25 @@ class MonitoringMixin:
 
         p1_aktif = profile["P1"] if profile else sum(1 for x in p1_list if x["tahap"] != "Wisuda")
         p2_aktif = profile["P2"] if profile else sum(1 for x in p2_list if x["tahap"] != "Wisuda")
+        ketua_aktif = profile["Ketua_Penguji"] if profile else sum(1 for x in items if x["tahap"] != "Wisuda" and "Ketua Penguji" in x["peran"])
+        ang1_aktif = profile["Anggota_Penguji_1"] if profile else 0
+        ang2_aktif = profile["Anggota_Penguji_2"] if profile else 0
+        ang_aktif = profile["Anggota_Penguji"] if profile else sum(1 for x in items if x["tahap"] != "Wisuda" and "Anggota Penguji" in x["peran"])
         u_aktif = profile["Penguji"] if profile else sum(1 for x in penguji_list if x["tahap"] != "Wisuda")
-        cap_bimb = UNIFORM_CAPACITY.get("Pembimbing", UNIFORM_CAPACITY["P1"])
-        cap_p1 = cap_bimb
-        cap_p2 = cap_bimb
+        cap_p1 = UNIFORM_CAPACITY["P1"]
+        cap_p2 = UNIFORM_CAPACITY["P2"]
+        cap_ketua = UNIFORM_CAPACITY["Ketua_Penguji"]
+        cap_ang = UNIFORM_CAPACITY["Anggota_Penguji"]
         cap_u = UNIFORM_CAPACITY["Penguji"]
         total_bimb = p1_aktif + p2_aktif
-        sisa_bimb = max(0, cap_bimb - total_bimb)
-        over_bimb = max(0, total_bimb - cap_bimb)
+        sisa_p1 = max(0, cap_p1 - p1_aktif)
+        sisa_p2 = max(0, cap_p2 - p2_aktif)
+        over_p1 = max(0, p1_aktif - cap_p1)
+        over_p2 = max(0, p2_aktif - cap_p2)
+        sisa_ketua = max(0, cap_ketua - ketua_aktif)
+        over_ketua = max(0, ketua_aktif - cap_ketua)
+        sisa_ang = max(0, cap_ang - ang_aktif)
+        over_ang = max(0, ang_aktif - cap_ang)
 
         return dict(
             dosen=profile["Dosen"] if profile else ref,
@@ -1482,17 +1550,31 @@ class MonitoringMixin:
                 p1_aktif=p1_aktif,
                 p2_aktif=p2_aktif,
                 total_pembimbing_aktif=total_bimb,
+                ketua_penguji_aktif=ketua_aktif,
+                anggota_penguji_1_aktif=ang1_aktif,
+                anggota_penguji_2_aktif=ang2_aktif,
+                anggota_penguji_aktif=ang_aktif,
                 penguji_aktif=u_aktif,
-                kapasitas_pembimbing=cap_bimb,
+                kapasitas_pembimbing=cap_p1 + cap_p2,
                 kapasitas_p1=cap_p1,
                 kapasitas_p2=cap_p2,
+                kapasitas_ketua_penguji=cap_ketua,
+                kapasitas_anggota_penguji=cap_ang,
                 kapasitas_penguji=cap_u,
-                sisa_pembimbing=sisa_bimb,
-                over_pembimbing=over_bimb,
-                over_p1=over_bimb,
-                over_p2=over_bimb,
-                over_penguji=max(0, u_aktif - cap_u),
+                sisa_pembimbing=sisa_p1 + sisa_p2,
+                sisa_p1=sisa_p1,
+                sisa_p2=sisa_p2,
+                sisa_ketua_penguji=sisa_ketua,
+                sisa_anggota_penguji=sisa_ang,
+                over_pembimbing=over_p1 + over_p2,
+                over_p1=over_p1,
+                over_p2=over_p2,
+                over_ketua_penguji=over_ketua,
+                over_anggota_penguji=over_ang,
+                over_penguji=over_ketua + over_ang,
                 lulus=profile["Lulus"] if profile else sum(1 for x in items if x["tahap"] == "Wisuda" and ("Pembimbing 1" in x["peran"] or "Pembimbing 2" in x["peran"])),
+                lulus_p1=profile["Lulus_P1"] if profile else sum(1 for x in items if x["tahap"] == "Wisuda" and "Pembimbing 1" in x["peran"]),
+                lulus_p2=profile["Lulus_P2"] if profile else sum(1 for x in items if x["tahap"] == "Wisuda" and "Pembimbing 2" in x["peran"]),
                 total_mahasiswa=len(items),
                 total_aktif=len(aktif_items),
                 total_p1_tercatat=len(p1_list),

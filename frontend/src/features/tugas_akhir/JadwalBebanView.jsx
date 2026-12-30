@@ -9,6 +9,7 @@ import {
   KbkBadge,
   Loader,
   Meter,
+  AnggotaMeter,
   NoteStrip,
   NotesCard,
   OverTag,
@@ -1527,9 +1528,14 @@ export function Beban({ui, role, rawRole}) {
         const semOpts = data.semester_options || [];
         const defaultSem = data.default_semester || (semOpts[0]?.value || '');
         const activeSem = semesterF === null ? defaultSem : semesterF;
-        const lulusColTitle = activeSem ? 'Lulusan Semester ' + activeSem : 'Lulusan Semua Semester';
-        const getLulusCount = p =>
-          activeSem ? Number((p.lulus_per_semester || {})[activeSem] || 0) : Number(p.Lulus || 0);
+        const semSuffix = activeSem ? 'Semester ' + activeSem : 'Semua Semester';
+        const lulusColTitle = 'Lulusan ' + semSuffix;
+        const lulusP1Title = 'Lulusan Pembimbing 1 ' + semSuffix;
+        const lulusP2Title = 'Lulusan Pembimbing 2 ' + semSuffix;
+        const getLulusP1 = p =>
+          activeSem ? Number((p.lulus_p1_per_semester || {})[activeSem] || 0) : Number(p.Lulus_P1 || 0);
+        const getLulusP2 = p =>
+          activeSem ? Number((p.lulus_p2_per_semester || {})[activeSem] || 0) : Number(p.Lulus_P2 || 0);
 
         const overCount = data.profiles.filter(p => p.is_over).length;
         const filtered = data.profiles.filter(p => {
@@ -1553,20 +1559,43 @@ export function Beban({ui, role, rawRole}) {
               </ui.Card>
             );
           }
-          const totalBimb = mine.Total_Pembimbing ?? ((mine.P1 || 0) + (mine.P2 || 0));
-          const capBimb = mine.Kapasitas_Pembimbing ?? mine.Kapasitas_P1 ?? 8;
-          const sisaBimb = mine.sisa_pembimbing ?? Math.max(0, capBimb - totalBimb);
-          const overBimb = mine.over_pembimbing ?? Math.max(0, totalBimb - capBimb);
+          const capP1 = mine.Kapasitas_P1 ?? 8;
+          const capP2 = mine.Kapasitas_P2 ?? 8;
+          const capKetua = mine.Kapasitas_Ketua_Penguji ?? 8;
+          const capAng = mine.Kapasitas_Anggota_Penguji ?? 8;
+          const p1Used = mine.P1 || 0;
+          const p2Used = mine.P2 || 0;
+          const ketuaUsed = mine.Ketua_Penguji || 0;
+          const ang1Used = mine.Anggota_Penguji_1 || 0;
+          const ang2Used = mine.Anggota_Penguji_2 || 0;
+          const angUsed = mine.Anggota_Penguji ?? (ang1Used + ang2Used);
+          const sisaP1 = mine.sisa_p1 ?? Math.max(0, capP1 - p1Used);
+          const overP1 = mine.over_p1 ?? Math.max(0, p1Used - capP1);
+          const sisaP2 = mine.sisa_p2 ?? Math.max(0, capP2 - p2Used);
+          const overP2 = mine.over_p2 ?? Math.max(0, p2Used - capP2);
+          const sisaKetua = mine.sisa_ketua_penguji ?? Math.max(0, capKetua - ketuaUsed);
+          const overKetua = mine.over_ketua_penguji ?? Math.max(0, ketuaUsed - capKetua);
+          const sisaAng = mine.sisa_anggota_penguji ?? Math.max(0, capAng - angUsed);
+          const overAng = mine.over_anggota_penguji ?? Math.max(0, angUsed - capAng);
           const bebanRows = [
+            ['Pembimbing 1 (Utama)', p1Used, capP1, sisaP1, overP1, ''],
+            ['Pembimbing 2 (Pendamping)', p2Used, capP2, sisaP2, overP2, ''],
             [
-              'Total Pembimbing (P1 + P2)',
-              totalBimb,
-              capBimb,
-              sisaBimb,
-              overBimb,
-              `P1: ${num(mine.P1)} · P2: ${num(mine.P2)}`,
+              'Ketua Penguji',
+              ketuaUsed,
+              capKetua,
+              sisaKetua,
+              overKetua,
+              mine.bisa_ketua_penguji === false ? 'Hanya Anggota Penguji' : '',
             ],
-            ['Dosen Penguji', mine.Penguji, mine.Kapasitas_Penguji, mine.sisa_penguji, mine.over_penguji || 0, ''],
+            [
+              'Anggota Penguji (Anggota 1 + Anggota 2)',
+              angUsed,
+              capAng,
+              sisaAng,
+              overAng,
+              `Anggota 1: ${num(ang1Used)} · Anggota 2: ${num(ang2Used)}`,
+            ],
           ];
           const monStudents = mine.monitoring_students || [];
           return (
@@ -1580,7 +1609,9 @@ export function Beban({ui, role, rawRole}) {
                     <p>{mine.Status}</p>
                     <div className="t1-cand-meta">
                       <KbkBadge value={mine.KBK} />
-                      <Pill kind="success">Kuota Semester: Maks 8 Pembimbing (P1 + P2) · 8 Penguji</Pill>
+                      <Pill kind="success">Kuota Semester: P1 = 8 · P2 = 8 · Ketua Penguji = 8 · Anggota Penguji (1+2) = 8</Pill>
+                      <Pill kind="success">Lulus Pembimbing 1: {num(mine.Lulus_P1 || 0)} mhs</Pill>
+                      <Pill kind="success">Lulus Pembimbing 2: {num(mine.Lulus_P2 || 0)} mhs</Pill>
                       {mine.is_over && <span className="t1-over-pill">OVER KUOTA</span>}
                     </div>
                   </div>
@@ -1590,49 +1621,54 @@ export function Beban({ui, role, rawRole}) {
               <div className="stats">
                 <ui.Stat
                   name="Bobot Pembimbing 1"
-                  v={num(mine.P1)}
+                  v={num(p1Used)}
                   icon="users"
-                  color={overBimb > 0 ? 'red' : sisaBimb === 0 ? 'gold' : 'blue'}
+                  color={overP1 > 0 ? 'red' : sisaP1 === 0 ? 'gold' : 'blue'}
                   sub={
-                    'dari kuota bersama ' +
-                    num(capBimb) +
-                    (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb)
+                    'dari kuota ' +
+                    num(capP1) +
+                    (overP1 > 0 ? ' · OVER +' + overP1 : ' · sisa ' + sisaP1)
                   }
                 />
                 <ui.Stat
                   name="Bobot Pembimbing 2"
-                  v={num(mine.P2)}
+                  v={num(p2Used)}
                   icon="users"
-                  color={overBimb > 0 ? 'red' : 'gold'}
-                  sub={
-                    'dari kuota bersama ' +
-                    num(capBimb) +
-                    (overBimb > 0 ? ' · OVER +' + overBimb : ' · sisa ' + sisaBimb)
-                  }
-                />
-                <ui.Stat
-                  name="Bobot Penguji"
-                  v={num(mine.Penguji)}
-                  icon="file"
-                  color={(mine.over_penguji || 0) > 0 ? 'red' : mine.sisa_penguji === 0 ? 'gold' : 'blue'}
+                  color={overP2 > 0 ? 'red' : sisaP2 === 0 ? 'gold' : 'blue'}
                   sub={
                     'dari kuota ' +
-                    num(mine.Kapasitas_Penguji) +
-                    ((mine.over_penguji || 0) > 0 ? ' · OVER +' + mine.over_penguji : ' · sisa ' + mine.sisa_penguji)
+                    num(capP2) +
+                    (overP2 > 0 ? ' · OVER +' + overP2 : ' · sisa ' + sisaP2)
                   }
                 />
                 <ui.Stat
-                  name="Bimbingan Lulus"
-                  v={num(mine.Lulus)}
-                  icon="cap"
-                  color="green"
-                  sub={mine.Pub + ' publikasi tercatat'}
+                  name="Bobot Ketua Penguji"
+                  v={num(ketuaUsed)}
+                  icon="file"
+                  color={overKetua > 0 ? 'red' : sisaKetua === 0 ? 'gold' : 'blue'}
+                  sub={
+                    mine.bisa_ketua_penguji === false
+                      ? 'Hanya Anggota Penguji'
+                      : 'dari kuota ' +
+                        num(capKetua) +
+                        (overKetua > 0 ? ' · OVER +' + overKetua : ' · sisa ' + sisaKetua)
+                  }
+                />
+                <ui.Stat
+                  name="Anggota Penguji (1 + 2)"
+                  v={num(angUsed)}
+                  icon="file"
+                  color={overAng > 0 ? 'red' : sisaAng === 0 ? 'gold' : 'green'}
+                  sub={
+                    `A1: ${num(ang1Used)} · A2: ${num(ang2Used)} · kuota ${num(capAng)}` +
+                    (overAng > 0 ? ' · OVER +' + overAng : ' · sisa ' + sisaAng)
+                  }
                 />
               </div>
 
               <ui.Card
                 title={<><ui.Icon name="bars" /> Bobot &amp; Kapasitas Bimbingan Anda</>}
-                sub="Pembimbing 1 dan Pembimbing 2 berbagi kuota gabungan maks. 8 mahasiswa/semester (Penguji maks. 8). Beban aktif otomatis berkurang saat mahasiswa lulus dan diberi tanda OVER jika melebihi kuota."
+                sub="Kuota per semester: Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + Anggota 2) = 8 mahasiswa. Beban aktif otomatis berkurang saat mahasiswa lulus dan diberi tanda OVER jika melebihi kuota."
               >
                 <ul className="t1-load-bars">
                   {bebanRows.map(([lbl, used, cap, sisa, over, detail]) => {
@@ -1752,11 +1788,17 @@ export function Beban({ui, role, rawRole}) {
           MK: p.MK,
           Publikasi: p.Pub,
           TA: p.TA,
-          P1: p.P1,
-          P2: p.P2,
-          Penguji: p.Penguji,
-          [lulusColTitle.replace(/\s+/g, '_')]: getLulusCount(p),
-          Total_Lulus_Semua_Semester: p.Lulus,
+          Pembimbing_1: p.P1,
+          Pembimbing_2: p.P2,
+          Ketua_Penguji: p.Ketua_Penguji || 0,
+          Anggota_Penguji_1: p.Anggota_Penguji_1 || 0,
+          Anggota_Penguji_2: p.Anggota_Penguji_2 || 0,
+          Total_Anggota_Penguji: p.Anggota_Penguji ?? ((p.Anggota_Penguji_1 || 0) + (p.Anggota_Penguji_2 || 0)),
+          [lulusP1Title.replace(/\s+/g, '_')]: getLulusP1(p),
+          [lulusP2Title.replace(/\s+/g, '_')]: getLulusP2(p),
+          Total_Lulus_P1_Semua_Semester: p.Lulus_P1 || 0,
+          Total_Lulus_P2_Semua_Semester: p.Lulus_P2 || 0,
+          Total_Lulus_Semua_Semester: p.Lulus || 0,
         }));
 
         return (
@@ -1784,7 +1826,13 @@ export function Beban({ui, role, rawRole}) {
                   color={mine.sisa_penguji === 0 ? 'red' : 'gold'}
                   sub={'Sisa ' + mine.sisa_penguji + ' mahasiswa'}
                 />
-                <ui.Stat name="Bimbingan Lulus" v={num(mine.Lulus)} icon="cap" color="green" sub={mine.Pub + ' publikasi tercatat'} />
+                <ui.Stat
+                  name="Bimbingan Lulus"
+                  v={num(mine.Lulus)}
+                  icon="cap"
+                  color="green"
+                  sub={'P1: ' + num(mine.Lulus_P1 || 0) + ' · P2: ' + num(mine.Lulus_P2 || 0) + ' mahasiswa'}
+                />
               </div>
             ) : role === 'dosen' ? (
               <ui.Card title={<><ui.Icon name="user" /> Profil Kuota Anda</>}>
@@ -1868,47 +1916,85 @@ export function Beban({ui, role, rawRole}) {
                 )}
               </div>
 
-              <ui.Table
-                head={[
-                  'Dosen',
-                  'Status',
-                  'KBK',
-                  'MK',
-                  'Publikasi',
-                  'TA',
-                  'P1',
-                  'P2',
-                  'Total Pembimbing (Maks 8)',
-                  'Penguji (Maks 8)',
-                  <ColumnFilter
-                    label={lulusColTitle}
-                    menuTitle="Filter Semester Lulusan"
-                    value={activeSem}
-                    hideValueBadge
-                    allLabel="Semua Semester"
-                    options={semOpts.map(s => [s.value, 'Semester ' + s.label, num(s.total)])}
-                    onChange={v => setSemesterF(v)}
-                  />,
-                ]}
-                rows={filtered.map(p => [
-                  <span className="t1-dosen-cell">
-                    <b>{p.Dosen}</b>
-                    {p.saya && <Pill kind="success">Anda</Pill>}
-                  </span>,
-                  p.Status,
-                  <KbkBadge value={p.KBK} />,
-                  p.MK,
-                  p.Pub,
-                  p.TA,
-                  num(p.P1),
-                  num(p.P2),
-                  <Meter used={p.Total_Pembimbing ?? ((p.P1 || 0) + (p.P2 || 0))} cap={p.Kapasitas_Pembimbing ?? p.Kapasitas_P1} />,
-                  <Meter used={p.Penguji} cap={p.Kapasitas_Penguji} />,
-                  <span className="t1-lulus-sem-cell" title={'Total semua semester: ' + num(p.Lulus)}>
-                    <b>{num(getLulusCount(p))}</b>
-                  </span>,
-                ])}
-              />
+              <div className="table-scroll v71-table t1-beban-table" tabIndex="0" role="region" aria-label="Tabel profil dan beban dosen">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col" rowSpan={2}>Dosen</th>
+                      <th scope="col" rowSpan={2}>Status</th>
+                      <th scope="col" rowSpan={2}>KBK</th>
+                      <th scope="col" rowSpan={2}>MK</th>
+                      <th scope="col" rowSpan={2}>Publikasi</th>
+                      <th scope="col" rowSpan={2}>TA</th>
+                      <th scope="col" rowSpan={2}>Pembimbing 1</th>
+                      <th scope="col" rowSpan={2}>Pembimbing 2</th>
+                      <th scope="col" rowSpan={2}>Ketua Penguji</th>
+                      <th scope="col" rowSpan={2}>Anggota Penguji 1</th>
+                      <th scope="col" rowSpan={2}>Anggota Penguji 2</th>
+                      <th scope="colgroup" colSpan={2} className="t1-lulus-group-th">
+                        <ColumnFilter
+                          label={lulusColTitle}
+                          menuTitle="Filter Semester Lulusan"
+                          value={activeSem}
+                          hideValueBadge
+                          allLabel="Semua Semester"
+                          options={semOpts.map(s => [s.value, 'Semester ' + s.label, num(s.total)])}
+                          onChange={v => setSemesterF(v)}
+                        />
+                      </th>
+                    </tr>
+                    <tr>
+                      <th scope="col" className="t1-lulus-sub-th">Pembimbing 1</th>
+                      <th scope="col" className="t1-lulus-sub-th">Pembimbing 2</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.length ? (
+                      filtered.map(p => {
+                        const ang1 = p.Anggota_Penguji_1 || 0;
+                        const ang2 = p.Anggota_Penguji_2 || 0;
+                        const angTot = p.Anggota_Penguji ?? (ang1 + ang2);
+                        const capAng = p.Kapasitas_Anggota_Penguji ?? 8;
+                        return (
+                          <tr key={p.key}>
+                            <td>
+                              <span className="t1-dosen-cell">
+                                <b>{p.Dosen}</b>
+                                {p.saya && <Pill kind="success">Anda</Pill>}
+                              </span>
+                            </td>
+                            <td>{p.Status}</td>
+                            <td><KbkBadge value={p.KBK} /></td>
+                            <td>{p.MK}</td>
+                            <td>{p.Pub}</td>
+                            <td>{p.TA}</td>
+                            <td><Meter used={p.P1 || 0} cap={p.Kapasitas_P1 ?? 8} /></td>
+                            <td><Meter used={p.P2 || 0} cap={p.Kapasitas_P2 ?? 8} /></td>
+                            <td>
+                              <div>
+                                <Meter used={p.Ketua_Penguji || 0} cap={p.Kapasitas_Ketua_Penguji ?? 8} />
+                                {p.bisa_ketua_penguji === false && <small className="muted">Hanya Anggota</small>}
+                              </div>
+                            </td>
+                            <td><AnggotaMeter own={ang1} total={angTot} cap={capAng} /></td>
+                            <td><AnggotaMeter own={ang2} total={angTot} cap={capAng} /></td>
+                            <td className="t1-lulus-num-td" title={'Total lulusan Pembimbing 1 semua semester: ' + num(p.Lulus_P1 || 0)}>
+                              <b>{num(getLulusP1(p))}</b>
+                            </td>
+                            <td className="t1-lulus-num-td" title={'Total lulusan Pembimbing 2 semua semester: ' + num(p.Lulus_P2 || 0)}>
+                              <b>{num(getLulusP2(p))}</b>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={13} className="empty">Tidak ada data yang sesuai.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </ui.Card>
 
             {!['admin', 'kajur'].includes(rawRole) && (

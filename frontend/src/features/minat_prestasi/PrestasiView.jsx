@@ -110,12 +110,13 @@ export class Topic3KajurPrestasi extends React.Component{
  render(){
   const {app,d,ui}=this.props;const {Card,Stat,Table,Select,Form,Paging,Icon,url}=ui;
   const tp=d.topic3_prestasi||{rows:[],table_rows:[],student_rows:[],student_table_rows:[],years:[]};const q=d.query||{};const ed=this.state.editing;const det=this.state.detail;const stuMod=this.state.studentModal;
-  const sortVal=q.sort||'menunggu_desc';
   const viewMode=tp.view_mode||'laporan';
   const isMhsMode=viewMode==='mahasiswa';
-  const hasFilter=Boolean(q.q||q.tahun||q.angkatan||q.jenjang||q.tingkat||q.status);
-  const pageIds=isMhsMode?(tp.student_table_rows||[]).flatMap(s=>(s.reports||[]).map(x=>x.id)):(tp.table_rows||[]).map(r=>r.id);
-  const allFilteredIds=(tp.rows||[]).map(r=>r.id);
+  const isAlumniMode=viewMode==='alumni';
+  const sortVal=q.sort||(isAlumniMode?'terbaru_desc':'menunggu_desc');
+  const hasFilter=Boolean(q.q||q.tahun||q.angkatan||q.jenjang||q.tingkat||q.status||q.jenis);
+  const pageIds=isAlumniMode?(tp.alumni_table_rows||[]).map(r=>r.id):(isMhsMode?(tp.student_table_rows||[]).flatMap(s=>(s.reports||[]).map(x=>x.id)):(tp.table_rows||[]).map(r=>r.id));
+  const allFilteredIds=isAlumniMode?(tp.alumni_rows||[]).map(r=>r.id):(tp.rows||[]).map(r=>r.id);
   const selSet=new Set(this.state.selected);
   const allPageChecked=pageIds.length>0&&pageIds.every(id=>this.state.selectAllFiltered||selSet.has(id));
   const targetIds=this.state.selectAllFiltered?allFilteredIds:this.state.selected;
@@ -131,18 +132,19 @@ export class Topic3KajurPrestasi extends React.Component{
   };
   const toggleOne=id=>toggleGroup([id]);
   const deleteOneReport=r=>{
-   const msg='Hapus data prestasi #'+r.id+' ('+r.nama_kegiatan+')?';
-   const go=()=>{const fd=new FormData();fd.append('csrf',d.csrf);app.submit('/prestasi-bukti/'+r.id+'/admin-delete',fd);};
+   const msg=(isAlumniMode?'Hapus arsip prestasi ':'Hapus data prestasi #')+r.id+' ('+r.nama_kegiatan+')?';
+   const go=()=>{const fd=new FormData();fd.append('csrf',d.csrf);app.submit(isAlumniMode?'/prestasi-alumni/'+r.id+'/delete':'/prestasi-bukti/'+r.id+'/admin-delete',fd);};
    if(app?.askConfirm)app.askConfirm(msg,go);else if(window.confirm(msg))go();
   };
   const confirmBulkDelete=()=>{
    if(!targetIds.length)return;
-   if(!hasFilter&&this.state.selectAllFiltered&&allFilteredIds.length>pageIds.length){
+   if(!isAlumniMode&&!hasFilter&&this.state.selectAllFiltered&&allFilteredIds.length>pageIds.length){
     this.openModal({clearAllOpen:true,clearConfirm:''});
     return;
    }
-   const goDel=()=>{const fd=new FormData();fd.append('csrf',d.csrf);fd.append('ids',targetIds.join(','));this.setState({selected:[],selectAllFiltered:false});app.submit('/prestasi-bukti/admin-bulk-delete',fd);};
-   const msg=`Hapus ${targetIds.length} data prestasi yang dipilih? Data yang sudah tersinkron ke prediksi juga akan dibersihkan.`;
+   const endpoint=isAlumniMode?'/prestasi-alumni/bulk-delete':'/prestasi-bukti/admin-bulk-delete';
+   const goDel=()=>{const fd=new FormData();fd.append('csrf',d.csrf);fd.append('ids',targetIds.join(','));this.setState({selected:[],selectAllFiltered:false});app.submit(endpoint,fd);};
+   const msg=isAlumniMode?`Hapus ${targetIds.length} data arsip prestasi alumni yang dipilih?`:`Hapus ${targetIds.length} data prestasi yang dipilih? Data yang sudah tersinkron ke prediksi juga akan dibersihkan.`;
    if(app?.askConfirm)app.askConfirm(msg,goDel);else if(window.confirm(msg))goDel();
   };
   const countEvidence=reps=>(Array.isArray(reps)?reps:[reps]).reduce((acc,x)=>acc+collectEvidenceList(x).length,0);
@@ -196,7 +198,8 @@ export class Topic3KajurPrestasi extends React.Component{
     ...['Menunggu Verifikasi Kajur','Terverifikasi Kajur','Terverifikasi Admin Prodi','Ditolak'].map(s=>({label:s,active:q.status===s,params:{status:s}})),
    ]},
   ];
-  const yc=tp.year_chips||tp.year_counts||[];
+  const yc=isAlumniMode?(tp.alumni_year_chips||[]):(tp.year_chips||tp.year_counts||[]);
+  const alumniCohorts=tp.alumni_cohorts||[];
   const kpi=tp.kpi||{mhs_berprestasi:tp.kuliah_mhs_count??0,kuliah_total:tp.kuliah_total??0,kuliah_ver:tp.kuliah_terverifikasi??0,juara_utama:tp.kuliah_podium??0,intl:tp.kuliah_intl??0,nasional:tp.kuliah_nasional??0,year_label:tp.latest_year,year_count:tp.latest_year_total??0,all_count:tp.total??0,menunggu:tp.menunggu??0,menunggu_kuliah:tp.menunggu_kuliah??0,menunggu_pra:tp.menunggu_pra??0};
   const cohorts=(tp.cohorts||[]).slice(0,6);
   const exportQuery={...q,q:this.state.qInput,view:viewMode};
@@ -217,41 +220,62 @@ export class Topic3KajurPrestasi extends React.Component{
   const kpiMenungguReports=allFilteredRows.filter(r=>isMenunggu(r.status_verifikasi));
   const kpiMod=this.state.kpiModal;
   return <>
-   {cohorts.length>0&&<div className="v71-cohort-bar" role="region" aria-label="Pilih angkatan ringkasan prestasi">
-    <small>Angkatan:</small>
-    <a className={'v71-chip-btn '+(!q.angkatan?'active':'')} href={url('/prestasi-detail',{...q,angkatan:'',p:1})}>Semua</a>
-    {cohorts.map(y=><a key={y} className={'v71-chip-btn '+(String(q.angkatan||'')===String(y)?'active':'')} href={url('/prestasi-detail',{...q,angkatan:String(q.angkatan||'')===String(y)?'':String(y),p:1})}>{y}</a>)}
-   </div>}
-   <div className="stats">
-    <Stat name="Mahasiswa Berprestasi" v={kpi.mhs_berprestasi??0} icon="cap" sub={(kpi.kuliah_ver??0)+' prestasi terverifikasi · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Mahasiswa Berprestasi (${kpiVerStudents.length} mahasiswa)`,sub:'Mahasiswa yang memiliki prestasi saat kuliah berstatus terverifikasi.',kind:'students',items:kpiVerStudents,applyParams:{...q,status:'Terverifikasi',view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
-    <Stat name="Juara 1, 2, dan 3" v={kpi.juara_utama??0} icon="target" color="green" sub={(kpi.intl??0)+' Intl · '+(kpi.nasional??0)+' Nas (prestasi terverifikasi) · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Juara 1, 2, dan 3 (${kpiJuaraReports.length} prestasi)`,sub:'Daftar prestasi kuliah terverifikasi dengan capaian Juara 1, 2, 3, atau medali.',kind:'reports',rankFilterable:true,items:kpiJuaraReports,applyParams:{...q,status:'Terverifikasi',view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
-    <Stat name={kpi.year_label?'Terverifikasi Tahun '+kpi.year_label:'Prestasi Terverifikasi'} v={kpi.year_count??0} icon="chart" color="green" sub={'Total prestasi terverifikasi: '+(kpi.kuliah_ver??0)+' · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`${kpi.year_label?'Prestasi Terverifikasi Tahun '+kpi.year_label:'Prestasi Terverifikasi'} (${kpiYearReports.length} prestasi)`,sub:'Daftar prestasi kuliah terverifikasi sesuai tahun dan filter aktif.',kind:'reports',items:kpiYearReports,applyParams:{...q,status:'Terverifikasi',tahun:kpi.year_label?String(kpi.year_label):(q.tahun||''),view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
-    <Stat name="Menunggu Verifikasi" v={kpi.menunggu??0} icon="clock" color={(kpi.menunggu??0)?'red':'green'} sub={(kpi.menunggu??0)+' laporan perlu diperiksa · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Menunggu Verifikasi (${kpiMenungguReports.length} laporan)`,sub:'Laporan prestasi saat kuliah yang menunggu pemeriksaan dan verifikasi.',kind:'reports',items:kpiMenungguReports,applyParams:{...q,status:'Menunggu Verifikasi Kajur',view:'laporan',p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
-   </div>
-   <div className="v71-strips">
-    <Card cls="v71-strip-card" title="Ekspor &amp; Impor Data Prestasi" sub="Unggah atau unduh data prestasi mahasiswa dalam format Excel/CSV." action={<div className="inline-form"><a className="btn primary small" href={url('/prestasi-bukti/export',exportQuery)} download><Icon name="download"/> Unduh Data</a><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Contoh Format</a></div>}>
-     <Form app={app} d={d} action="/prestasi-bukti/import-csv" multipart={true} cls="form-stack">
+   {!isAlumniMode&&<>
+    {cohorts.length>0&&<div className="v71-cohort-bar" role="region" aria-label="Pilih angkatan ringkasan prestasi">
+     <small>Angkatan:</small>
+     <a className={'v71-chip-btn '+(!q.angkatan?'active':'')} href={url('/prestasi-detail',{...q,angkatan:'',p:1})}>Semua</a>
+     {cohorts.map(y=><a key={y} className={'v71-chip-btn '+(String(q.angkatan||'')===String(y)?'active':'')} href={url('/prestasi-detail',{...q,angkatan:String(q.angkatan||'')===String(y)?'':String(y),p:1})}>{y}</a>)}
+    </div>}
+    <div className="stats">
+     <Stat name="Mahasiswa Berprestasi" v={kpi.mhs_berprestasi??0} icon="cap" sub={(kpi.kuliah_ver??0)+' prestasi terverifikasi · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Mahasiswa Berprestasi (${kpiVerStudents.length} mahasiswa)`,sub:'Mahasiswa yang memiliki prestasi saat kuliah berstatus terverifikasi.',kind:'students',items:kpiVerStudents,applyParams:{...q,status:'Terverifikasi',view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
+     <Stat name="Juara 1, 2, dan 3" v={kpi.juara_utama??0} icon="target" color="green" sub={(kpi.intl??0)+' Intl · '+(kpi.nasional??0)+' Nas (prestasi terverifikasi) · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Juara 1, 2, dan 3 (${kpiJuaraReports.length} prestasi)`,sub:'Daftar prestasi kuliah terverifikasi dengan capaian Juara 1, 2, 3, atau medali.',kind:'reports',rankFilterable:true,items:kpiJuaraReports,applyParams:{...q,status:'Terverifikasi',view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
+     <Stat name={kpi.year_label?'Terverifikasi Tahun '+kpi.year_label:'Prestasi Terverifikasi'} v={kpi.year_count??0} icon="chart" color="green" sub={'Total prestasi terverifikasi: '+(kpi.kuliah_ver??0)+' · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`${kpi.year_label?'Prestasi Terverifikasi Tahun '+kpi.year_label:'Prestasi Terverifikasi'} (${kpiYearReports.length} prestasi)`,sub:'Daftar prestasi kuliah terverifikasi sesuai tahun dan filter aktif.',kind:'reports',items:kpiYearReports,applyParams:{...q,status:'Terverifikasi',tahun:kpi.year_label?String(kpi.year_label):(q.tahun||''),view:viewMode,p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
+     <Stat name="Menunggu Verifikasi" v={kpi.menunggu??0} icon="clock" color={(kpi.menunggu??0)?'red':'green'} sub={(kpi.menunggu??0)+' laporan perlu diperiksa · Klik untuk rincian'} onClick={()=>this.openModal({kpiModal:{title:`Menunggu Verifikasi (${kpiMenungguReports.length} laporan)`,sub:'Laporan prestasi saat kuliah yang menunggu pemeriksaan dan verifikasi.',kind:'reports',items:kpiMenungguReports,applyParams:{...q,status:'Menunggu Verifikasi Kajur',view:'laporan',p:1}},kpiRankFilter:'all',kpiSearch:'',returnKpiModal:null})}/>
+    </div>
+    <div className="v71-strips">
+     <Card cls="v71-strip-card" title="Ekspor &amp; Impor Data Prestasi" sub="Unggah atau unduh data prestasi mahasiswa dalam format Excel/CSV." action={<div className="inline-form"><a className="btn primary small" href={url('/prestasi-bukti/export',exportQuery)} download><Icon name="download"/> Unduh Data</a><a className="btn soft small" href="/api/prestasi-bukti/template-csv" download>Contoh Format</a></div>}>
+      <Form app={app} d={d} action="/prestasi-bukti/import-csv" multipart={true} cls="form-stack">
+       <div className="v71-upload-zone">
+        <div className="v71-upload-meta">
+         <b>Pilih Berkas Data Prestasi</b>
+         <small>Unggah berkas .csv untuk menambahkan laporan prestasi secara massal.</small>
+        </div>
+        <div className="v71-upload-ctrl">
+         <input id="prs-import-file" aria-label="Berkas CSV data prestasi" type="file" name="file" accept=".csv" required/>
+         <button className="btn primary"><Icon name="download"/> Proses &amp; Impor</button>
+        </div>
+       </div>
+      </Form>
+     </Card>
+     <InviteBox app={app} d={d} invites={tp.invites||[]} mode="prestasi" ui={ui}/>
+    </div>
+   </>}
+   {isAlumniMode&&<div className="v71-strips">
+    <Card cls="v71-strip-card" title="Ekspor &amp; Impor Arsip Prestasi Alumni" sub="Unggah atau unduh data arsip prestasi alumni dalam format Excel/CSV." action={<div className="inline-form"><a className="btn primary small" href={url('/prestasi-bukti/export',exportQuery)} download><Icon name="download"/> Unduh Data</a><a className="btn soft small" href="/api/prestasi-alumni/template-csv" download>Contoh Format</a></div>}>
+     <Form app={app} d={d} action="/prestasi-alumni/import-csv" multipart={true} cls="form-stack">
       <div className="v71-upload-zone">
        <div className="v71-upload-meta">
-        <b>Pilih Berkas Data Prestasi</b>
-        <small>Unggah berkas .csv untuk menambahkan laporan prestasi secara massal.</small>
+        <b>Pilih Berkas CSV Arsip Prestasi</b>
+        <small>Unggah berkas .csv untuk menambahkan data arsip prestasi alumni secara massal.</small>
        </div>
        <div className="v71-upload-ctrl">
-        <input id="prs-import-file" aria-label="Berkas CSV data prestasi" type="file" name="file" accept=".csv" required/>
+        <input id="prs-arsip-import-file" aria-label="Berkas CSV arsip prestasi alumni" type="file" name="file" accept=".csv" required/>
         <button className="btn primary"><Icon name="download"/> Proses &amp; Impor</button>
        </div>
       </div>
      </Form>
     </Card>
-    <InviteBox app={app} d={d} invites={tp.invites||[]} mode="prestasi" ui={ui}/>
-   </div>
-   <Card title="Verifikasi Berkas Prestasi (Saat Kuliah)" sub={hasFilter?'Menampilkan prestasi kuliah sesuai filter yang dipilih.':'Khusus prestasi selama berkuliah di TI UHO. Prestasi sebelum kuliah (SMP/SMA/umum) dikelola di menu Pemetaan Minat Bakat.'} action={<div className="inline-form">{allFilteredIds.length>0&&<button type="button" className={'btn small '+(this.state.selectMode?'primary':'soft')} onClick={()=>this.setState(st=>({selectMode:!st.selectMode,selected:[],selectAllFiltered:false}))}>{this.state.selectMode?'Batal Pilih':'Pilih Banyak'}</button>}<button type="button" className="btn primary small" onClick={()=>this.openModal({creating:true,editing:null,detail:null,studentModal:null,createJenjang:'Saat Kuliah',formNim:'',formNama:'',formAngkatan:2026})}>+ Tambah Prestasi</button></div>}>
-    <HowToBox title="Cara menggunakan halaman Verifikasi Berkas Prestasi" steps={[
+   </div>}
+   <Card title={isAlumniMode?'Arsip Alumni — Prestasi':'Verifikasi Berkas Prestasi (Saat Kuliah)'} sub={isAlumniMode?'Data historis prestasi alumni untuk pengecekan, pembaruan, dan unduhan Kajur. Terpisah dari hitungan mahasiswa aktif.':(hasFilter?'Menampilkan prestasi kuliah sesuai filter yang dipilih.':'Khusus prestasi selama berkuliah di TI UHO. Prestasi sebelum kuliah (SMP/SMA/umum) dikelola di menu Pemetaan Minat Bakat.')} action={<div className="inline-form">{allFilteredIds.length>0&&<button type="button" className={'btn small '+(this.state.selectMode?'primary':'soft')} onClick={()=>this.setState(st=>({selectMode:!st.selectMode,selected:[],selectAllFiltered:false}))}>{this.state.selectMode?'Batal Pilih':'Pilih Banyak'}</button>}<button type="button" className="btn primary small" onClick={()=>this.openModal({creating:true,editing:null,detail:null,studentModal:null,createJenjang:'Saat Kuliah',formNim:'',formNama:'',formAngkatan:isAlumniMode?2020:2026})}>{isAlumniMode?'+ Tambah Arsip':'+ Tambah Prestasi'}</button></div>}>
+    {isAlumniMode?<HowToBox title="Cara menggunakan Arsip Alumni Prestasi" steps={[
+     ['Filter & urutkan di kolom','Klik judul kolom tabel (Nama ▾, NIM ▾, Angkatan ▾, Kegiatan ▾, Tingkat ▾) untuk menyaring tahun/tingkat/angkatan atau mengurutkan data.'],
+     ['Tambah, Edit, & Impor/Ekspor','Gunakan + Tambah Arsip, ikon Edit/Hapus di kolom Tindakan, atau kartu di atas untuk Impor/Unduh CSV arsip.'],
+    ]}/>:<HowToBox title="Cara menggunakan halaman Verifikasi Berkas Prestasi" steps={[
      ['Mode Per Laporan vs Per Mahasiswa','Gunakan Per Laporan untuk memeriksa setiap laporan dan antrean verifikasi secara langsung, atau Per Mahasiswa untuk ringkasan per mahasiswa.'],
      ['Periksa prestasi & berkas','Klik tombol Periksa atau Detail pada kolom Tindakan untuk melihat rincian prestasi, pratinjau/tautan bukti (PDF, gambar, atau URL), dan keputusan verifikasi.'],
      ['Filter & urutkan di kolom','Klik judul kolom (Nama ▾, Angkatan ▾, Prestasi ▾, Tingkat ▾, Status ▾) untuk menyaring atau mengurutkan langsung.'],
      ['Hapus banyak','Klik Pilih Banyak di pojok kanan tabel untuk memunculkan kotak centang dan menghapus beberapa data sekaligus.'],
-    ]}/>
+    ]}/>}
     <Form app={app} d={d} action="/prestasi-detail" method="get" cls="v8-filter-toolbar v71-toolbar-compact">
      <input type="hidden" name="p" value="1"/>
      {q.view&&<input type="hidden" name="view" value={q.view}/>}
@@ -260,20 +284,20 @@ export class Topic3KajurPrestasi extends React.Component{
      {q.tingkat&&<input type="hidden" name="tingkat" value={q.tingkat}/>}
      {q.status&&<input type="hidden" name="status" value={q.status}/>}
      <div className="v71-searchbar-strip" style={{marginBottom:0}}>
-      <SearchSuggest id="prs-search-q" name="q" value={this.state.qInput} onChange={v=>this.setState({qInput:v})} onClear={()=>{if(q.q)app.go(url('/prestasi-detail',{...q,q:'',p:1}));}} placeholder="Cari nama kegiatan, mahasiswa, NIM, tempat, atau pembimbing..." groups={this.buildSuggestGroups()} Icon={Icon} onSelectItem={it=>app.go(url('/prestasi-detail',{...q,q:it.val,p:1}))}/>
+      <SearchSuggest id="prs-search-q" name="q" value={this.state.qInput} onChange={v=>this.setState({qInput:v})} onClear={()=>{if(q.q)app.go(url('/prestasi-detail',{...q,q:'',p:1}));}} placeholder={isAlumniMode?'Cari nama alumni, NIM, kegiatan, tingkat, atau tahun...':'Cari nama kegiatan, mahasiswa, NIM, tempat, atau pembimbing...'} groups={isAlumniMode?[]:this.buildSuggestGroups()} Icon={Icon} onSelectItem={it=>app.go(url('/prestasi-detail',{...q,q:it.val,p:1}))}/>
       <div className="v71-sort-compact">
        <ActionIcon name="sort"/>
-       <Select name="sort" options={[['menunggu_desc','Prioritas Verifikasi'],['menunggu_asc','Sudah Terverifikasi'],['terbaru_desc','Kegiatan Terbaru'],['terbaru_asc','Kegiatan Terlama'],['nim_asc','NIM (A–Z)'],['nim_desc','NIM (Z–A)'],['nama_asc','Nama (A–Z)'],['nama_desc','Nama (Z–A)'],['tingkat_desc','Tingkat Tertinggi'],['tingkat_asc','Tingkat Terendah']]} value={sortVal} onChange={e=>e.currentTarget.form?.requestSubmit()}/>
+       <Select name="sort" options={isAlumniMode?[['terbaru_desc','Kegiatan Terbaru'],['terbaru_asc','Kegiatan Terlama'],['nim_asc','NIM (A–Z)'],['nim_desc','NIM (Z–A)'],['nama_asc','Nama (A–Z)'],['nama_desc','Nama (Z–A)'],['tingkat_desc','Tingkat Tertinggi'],['tingkat_asc','Tingkat Terendah']]:[['menunggu_desc','Prioritas Verifikasi'],['menunggu_asc','Sudah Terverifikasi'],['terbaru_desc','Kegiatan Terbaru'],['terbaru_asc','Kegiatan Terlama'],['nim_asc','NIM (A–Z)'],['nim_desc','NIM (Z–A)'],['nama_asc','Nama (A–Z)'],['nama_desc','Nama (Z–A)'],['tingkat_desc','Tingkat Tertinggi'],['tingkat_asc','Tingkat Terendah']]} value={sortVal} onChange={e=>e.currentTarget.form?.requestSubmit()}/>
       </div>
       <button className="btn primary small">Cari</button>
       {hasFilter&&<a className="btn soft small" href={url('/prestasi-detail',{view:viewMode})}>Reset</a>}
-      <div className="v71-view-switch" role="group" aria-label="Mode tampilan tabel prestasi">
-       <a className={'v71-view-tab'+(!isMhsMode?' active':'')} href={url('/prestasi-detail',{...q,view:'laporan',p:1})}>Per Laporan</a>
-       <a className={'v71-view-tab'+(isMhsMode?' active':'')} href={url('/prestasi-detail',{...q,view:'mahasiswa',p:1})}>Per Mahasiswa</a>
-      </div>
-      <span className="v71-count-pill">{isMhsMode?`${tp.student_rows?.length??0} Mhs · ${tp.rows?.length??0} Lap`:`${tp.rows?.length??0} Laporan`}</span>
+      {!isAlumniMode&&<div className="v71-view-switch" role="group" aria-label="Mode tampilan tabel prestasi">
+       <a className={'v71-view-tab'+(viewMode==='laporan'?' active':'')} href={url('/prestasi-detail',{...q,view:'laporan',tahun:'',angkatan:'',jenis:'',p:1})}>Per Laporan</a>
+       <a className={'v71-view-tab'+(isMhsMode?' active':'')} href={url('/prestasi-detail',{...q,view:'mahasiswa',tahun:'',angkatan:'',jenis:'',p:1})}>Per Mahasiswa</a>
+      </div>}
+      <span className="v71-count-pill">{isAlumniMode?`${tp.alumni_rows?.length??0} Arsip`:(isMhsMode?`${tp.student_rows?.length??0} Mhs · ${tp.rows?.length??0} Lap`:`${tp.rows?.length??0} Laporan`)}</span>
      </div>
-     <div className="v71-chip-list v71-status-chips" style={{marginTop:2,alignItems:'center'}}>
+     {!isAlumniMode&&<div className="v71-chip-list v71-status-chips" style={{marginTop:2,alignItems:'center'}}>
       <a className={'v71-chip-btn '+(!q.status?'active':'')} href={url('/prestasi-detail',{...q,status:'',view:viewMode,p:1})}>Semua</a>
       <a className={'v71-chip-btn '+(q.status==='Menunggu Verifikasi Kajur'?'active':'')} href={url('/prestasi-detail',{...q,status:'Menunggu Verifikasi Kajur',view:viewMode,p:1})}>Menunggu Verifikasi</a>
       <a className={'v71-chip-btn '+(q.status==='Terverifikasi'?'active':'')} href={url('/prestasi-detail',{...q,status:'Terverifikasi',view:viewMode,p:1})}>Terverifikasi</a>
@@ -283,8 +307,8 @@ export class Topic3KajurPrestasi extends React.Component{
        <span className="v71-st-legend-item"><span className="v71-st-icon pending sm"><ActionIcon name="clock"/></span> Menunggu</span>
        <span className="v71-st-legend-item"><span className="v71-st-icon danger sm"><ActionIcon name="x"/></span> Ditolak</span>
       </span>
-     </div>
-     {yc.length>0&&<div className="v71-chip-list v71-chip-scroll-sm" style={{marginTop:2}}>
+     </div>}
+     {!isAlumniMode&&yc.length>0&&<div className="v71-chip-list v71-chip-scroll-sm" style={{marginTop:2}}>
       <small style={{alignSelf:'center',marginRight:4}}>Per tahun:</small>
       <a className={'v71-chip-btn '+(!q.tahun?'active':'')} href={url('/prestasi-detail',{...q,tahun:'',view:viewMode,p:1})}>Semua</a>
       {yc.map(it=><a key={it.year} className={'v71-chip-btn '+(String(q.tahun||'')===String(it.year)?'active':'')} href={url('/prestasi-detail',{...q,tahun:String(q.tahun||'')===String(it.year)?'':String(it.year),view:viewMode,p:1})}>{it.year} ({it.total})</a>)}
@@ -301,7 +325,30 @@ export class Topic3KajurPrestasi extends React.Component{
       <button type="button" className="btn soft small" onClick={()=>this.setState({selectMode:false,selected:[],selectAllFiltered:false})}>Batal</button>
      </div>
     </div>}
-    {isMhsMode?<Table cls="v71-table-spacious v71-table-compact" head={[
+    {isAlumniMode?<Table cls="v71-table-spacious v71-table-compact" head={[
+     ...(this.state.selectMode?[<div className="v71-check-cell"><input type="checkbox" aria-label="Pilih semua arsip di halaman ini" disabled={!pageIds.length} checked={allPageChecked} onChange={togglePage}/></div>]:[]),
+     <ColumnFilterMenu id="mhs" label="Nama" isOpen={this.state.openColMenu==='mhs'} onToggle={toggleColMenu} isFiltered={sortVal==='nama_asc'||sortVal==='nama_desc'} sections={mhsSections} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
+     <ColumnFilterMenu id="nim" label="NIM" isOpen={this.state.openColMenu==='nim'} onToggle={toggleColMenu} isFiltered={sortVal==='nim_asc'||sortVal==='nim_desc'} sections={nimSections} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
+     <ColumnFilterMenu id="angk" label="Angkatan" isOpen={this.state.openColMenu==='angk'} onToggle={toggleColMenu} isFiltered={Boolean(q.angkatan)} sections={[{title:'Filter Angkatan',items:[{label:'Semua angkatan',active:!q.angkatan,params:{angkatan:''}},...alumniCohorts.map(y=>({label:'Angkatan '+y,active:String(q.angkatan||'')===String(y),params:{angkatan:String(y)}}))]}]} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
+     <ColumnFilterMenu id="keg" label="Kegiatan" isOpen={this.state.openColMenu==='keg'} onToggle={toggleColMenu} isFiltered={Boolean(q.tahun||sortVal==='terbaru_asc')} sections={[{title:'Urutkan Waktu',items:[{label:'Terbaru dulu',active:sortVal==='terbaru_desc',params:{sort:'terbaru_desc'}},{label:'Terlama dulu',active:sortVal==='terbaru_asc',params:{sort:'terbaru_asc'}}]},{title:'Filter Tahun',items:[{label:'Semua tahun',active:!q.tahun,params:{tahun:''}},...yc.map(it=>({label:`Tahun ${it.year} (${it.total})`,active:String(q.tahun||'')===String(it.year),params:{tahun:String(it.year)}}))]}]} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
+     <ColumnFilterMenu id="jnj" label="Tingkat" isOpen={this.state.openColMenu==='jnj'} onToggle={toggleColMenu} isFiltered={Boolean(q.tingkat||sortVal==='tingkat_desc'||sortVal==='tingkat_asc')} sections={jnjSections} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
+     'Berkas Bukti','Tindakan'
+    ]} rows={(tp.alumni_table_rows||[]).map(r=>{const checked=this.state.selectAllFiltered||selSet.has(r.id);return [
+     ...(this.state.selectMode?[<div className="v71-check-cell"><input type="checkbox" aria-label={'Pilih arsip '+r.nama_kegiatan} checked={checked} onChange={()=>toggleOne(r.id)}/></div>]:[]),
+     <div className="person"><span className="avatar">{String(r.nama_mahasiswa||'?')[0]}</span><b>{r.nama_mahasiswa}</b></div>,
+     <span className="v71-nim-cell">{r.nim}</span>,
+     <span className="v71-angk-tag">{r.angkatan}</span>,
+     <div style={{maxWidth:250,display:'grid',gap:1}}>
+      <span className="v71-clamp-1" title={r.nama_kegiatan||''}><b>{r.nama_kegiatan||'—'}</b></span>
+      <small>{r.prestasi_diraih}{r.tahun?` · ${r.tahun}`:''}</small>
+     </div>,
+     <div><b>{r.tingkat}</b><small>{r.jenis_prestasi}</small></div>,
+     r.bukti_keikutsertaan?<a className="btn soft small" href={r.bukti_keikutsertaan} target="_blank" rel="noreferrer">Bukti Prestasi ↗</a>:<span className="muted">Belum tersedia</span>,
+     <div className="v71-icon-aksi">
+      <button type="button" className="btn soft small v71-icon-btn" title="Edit Arsip Prestasi" aria-label={'Edit arsip '+r.nama_kegiatan} onClick={()=>this.openModal({editing:r,creating:false,detail:null,formNim:r.nim,formNama:r.nama_mahasiswa,formAngkatan:r.angkatan})}><ActionIcon name="edit"/></button>
+      <button type="button" className="btn v71-btn-danger-soft small v71-icon-btn" title="Hapus Arsip Prestasi" aria-label={'Hapus arsip '+r.nama_kegiatan} onClick={()=>deleteOneReport(r)}><ActionIcon name="trash"/></button>
+     </div>
+    ];})}/>:(isMhsMode?<Table cls="v71-table-spacious v71-table-compact" head={[
      ...(this.state.selectMode?[<div className="v71-check-cell"><input type="checkbox" aria-label="Pilih semua di halaman ini" disabled={!pageIds.length} checked={allPageChecked} onChange={togglePage}/></div>]:[]),
      <ColumnFilterMenu id="mhs" label="Nama" isOpen={this.state.openColMenu==='mhs'} onToggle={toggleColMenu} isFiltered={sortVal==='nama_asc'||sortVal==='nama_desc'} sections={mhsSections} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
      <ColumnFilterMenu id="nim" label="NIM" isOpen={this.state.openColMenu==='nim'} onToggle={toggleColMenu} isFiltered={sortVal==='nim_asc'||sortVal==='nim_desc'} sections={nimSections} app={app} basePath="/prestasi-detail" q={q} url={url}/>,
@@ -349,8 +396,8 @@ export class Topic3KajurPrestasi extends React.Component{
       <button type="button" className="btn soft small v71-icon-btn" title="Edit Prestasi" aria-label={'Edit '+r.nama_kegiatan} onClick={()=>this.openModal({editing:r,creating:false,detail:null,editJenjang:'Saat Kuliah',formNim:r.nim,formNama:r.nama_mahasiswa,formAngkatan:r.angkatan})}><ActionIcon name="edit"/></button>
       <button type="button" className="btn v71-btn-danger-soft small v71-icon-btn" title="Hapus Prestasi" aria-label={'Hapus '+r.nama_kegiatan} onClick={()=>deleteOneReport(r)}><ActionIcon name="trash"/></button>
      </div>
-    ];})}/>}
-    <Paging d={{...d,pg:isMhsMode?(tp.student_pg||1):tp.pg,pages:isMhsMode?(tp.student_pages||1):tp.pages}}/>
+    ];})}/>)}
+    <Paging d={{...d,pg:isAlumniMode?(tp.alumni_pg||1):(isMhsMode?(tp.student_pg||1):tp.pg),pages:isAlumniMode?(tp.alumni_pages||1):(isMhsMode?(tp.student_pages||1):tp.pages)}}/>
    </Card>
    {stuMod&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeStudentModal()}}>
     <div className="v71-modal" key={'stu-'+stuMod.nim}>
@@ -433,13 +480,28 @@ export class Topic3KajurPrestasi extends React.Component{
     </div>
    </div>;})()}
    {(this.state.creating||ed)&&<div className="v71-modal-bg" role="dialog" aria-modal="true" onClick={e=>{if(e.target===e.currentTarget)this.closeModal()}}>
-    <div className="v71-modal" key={ed?'ed-'+ed.id:'create-prestasi'}>
-     <div className="card-heading" style={{marginBottom:0}}><div><small>{ed?'Edit Data Prestasi #'+ed.id:'Tambah Laporan Prestasi'}</small><h3>{ed?ed.nama_kegiatan:'Input Data Prestasi Mahasiswa'}</h3></div><button type="button" className="btn soft small" onClick={this.closeModal}>Tutup ✕</button></div>
+    <div className="v71-modal" key={(isAlumniMode?'arsip-':'')+(ed?'ed-'+ed.id:'create-prestasi')}>
+     <div className="card-heading" style={{marginBottom:0}}><div><small>{isAlumniMode?(ed?'Edit Arsip Prestasi #'+ed.id:'Tambah Arsip Prestasi Alumni'):(ed?'Edit Data Prestasi #'+ed.id:'Tambah Laporan Prestasi')}</small><h3>{ed?ed.nama_kegiatan:(isAlumniMode?'Input Arsip Prestasi Alumni':'Input Data Prestasi Mahasiswa')}</h3></div><button type="button" className="btn soft small" onClick={this.closeModal}>Tutup ✕</button></div>
      {app?.state?.error&&<div className="error" role="alert">{app.state.error}</div>}
-     <Form app={app} d={d} action={ed?'/prestasi-bukti/'+ed.id+'/admin-edit':'/prestasi-bukti/admin/create'} multipart={true} cls="form-stack">
+     {isAlumniMode?<Form app={app} d={d} action="/prestasi-alumni/save" cls="form-stack">
+      <input type="hidden" name="mode" value={ed?'edit':'create'}/>
+      {ed&&<input type="hidden" name="id" value={ed.id}/>}
+      <div className="v71-form-grid">
+       <label>NIM<input name="nim" required maxLength={32} value={this.state.formNim} onChange={e=>this.setState({formNim:e.target.value})} placeholder="Contoh: E1E119039"/></label>
+       <label>Nama Mahasiswa<input name="nama_mahasiswa" required maxLength={160} value={this.state.formNama} onChange={e=>this.setState({formNama:e.target.value})} placeholder="Nama lengkap alumni"/></label>
+       <label>Angkatan<input name="angkatan" type="number" min={2010} max={2035} required value={this.state.formAngkatan} onChange={e=>this.setState({formAngkatan:e.target.value})}/></label>
+       <label>Tahun Prestasi<input name="tahun" type="number" min={2010} max={2035} required defaultValue={ed?.tahun||2021}/></label>
+       <label>Jenis Prestasi<Select name="jenis_prestasi" options={['Akademik','Non Akademik']} value={ed?.jenis_prestasi||'Akademik'}/></label>
+       <label>Tingkat Kompetisi<Select name="tingkat" options={['Internasional','Nasional','Provinsi','Lokal']} value={ed?.tingkat||'Nasional'}/></label>
+       <label className="span-2">Nama Kegiatan / Kompetisi<input name="nama_kegiatan" required defaultValue={ed?.nama_kegiatan||''} placeholder="Nama lomba atau kejuaraan"/></label>
+       <label>Capaian Prestasi<input name="prestasi_diraih" required defaultValue={ed?.prestasi_diraih||'Finalis'} placeholder="Contoh: Juara 1 / Finalis"/></label>
+       <label>Tautan Bukti (opsional)<input type="url" name="bukti_keikutsertaan" defaultValue={ed?.bukti_keikutsertaan||''} placeholder="https://drive.google.com/..."/></label>
+      </div>
+      <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Arsip'}</button><button type="button" className="btn soft" onClick={this.closeModal}>Batal</button></div>
+     </Form>:<Form app={app} d={d} action={ed?'/prestasi-bukti/'+ed.id+'/admin-edit':'/prestasi-bukti/admin/create'} multipart={true} cls="form-stack">
       <AdminPrestasiFields Select={Select} row={ed} jenjang={ed?this.state.editJenjang:this.state.createJenjang} onJenjangChange={v=>this.setState(ed?{editJenjang:v}:{createJenjang:v})} role={d.u.role} nim={this.state.formNim} nama={this.state.formNama} angkatan={this.state.formAngkatan} onNimChange={v=>this.setState({formNim:v})} onNamaChange={v=>this.setState({formNama:v})} onAngkatanChange={v=>this.setState({formAngkatan:v})} stuGroups={this.buildModalStudentGroups()}/>
       <div className="inline-form"><button className="btn primary">{ed?'Simpan Perubahan':'Simpan Prestasi'}</button><button type="button" className="btn soft" onClick={this.closeModal}>Batal</button></div>
-     </Form>
+     </Form>}
     </div>
    </div>}
    <ClearAllModal open={this.state.clearAllOpen} title="Hapus Semua Data Prestasi" summaryText={<>Tindakan ini akan menghapus permanen seluruh <b>{tp.total} laporan prestasi</b> dan memperbarui rekap terkait. Data profil mahasiswa tetap aman. Disarankan klik <b>Unduh Data</b> terlebih dahulu.</>} action="/prestasi-bukti/admin-clear-all" onClose={this.closeModal} confirmValue={this.state.clearConfirm} onConfirmChange={v=>this.setState({clearConfirm:v})} app={app} d={d} Form={Form}/>

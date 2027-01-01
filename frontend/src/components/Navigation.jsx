@@ -38,12 +38,12 @@ export const NAV_GROUPS = [
   [
     'Minat & Prestasi',
     'target',
-    ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'minat-simulasi'],
+    ['minat-bakat', 'minat-saya', 'minat-bimbingan', 'prestasi-saya', 'prestasi-detail', 'beasiswa', 'beasiswa-saya', 'minat-simulasi'],
     {
-      mahasiswa: ['minat-saya', 'prestasi-saya'],
+      mahasiswa: ['minat-saya', 'prestasi-saya', 'beasiswa-saya'],
       dosen: ['minat-bimbingan'],
-      admin: ['minat-bakat', 'prestasi-detail'],
-      kajur: ['minat-bakat', 'prestasi-detail'],
+      admin: ['minat-bakat', 'prestasi-detail', 'beasiswa'],
+      kajur: ['minat-bakat', 'prestasi-detail', 'beasiswa'],
     },
   ],
   [

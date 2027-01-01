@@ -132,10 +132,10 @@ function Pages({ app, d }) {
       </>
     );
   }
-  if (['minat-bakat', 'minat-simulasi', 'prestasi-detail', 'minat-saya', 'prestasi-saya'].includes(d.page)) {
+  if (['minat-bakat', 'minat-simulasi', 'prestasi-detail', 'minat-saya', 'prestasi-saya', 'beasiswa', 'beasiswa-saya'].includes(d.page)) {
     return (
       <>
-        <Banner title={d.title} sub="Pemetaan minat, bakat, dan prestasi mahasiswa" role="MINAT & PRESTASI" />
+        <Banner title={d.title} sub="Pemetaan minat, bakat, prestasi, dan beasiswa mahasiswa" role="MINAT & PRESTASI" />
         <React.Suspense fallback={<Card title="Memuat layanan…" />}><Topic3Pages app={app} d={d} ui={ui} /></React.Suspense>
       </>
     );

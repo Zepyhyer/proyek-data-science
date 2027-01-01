@@ -23,10 +23,15 @@ from .ui_context import (
     _extract_year,
     _normalize_hp,
     build_recommendations,
+    build_topic3_beasiswa_kajur,
+    build_topic3_beasiswa_student,
     build_topic3_kajur_context,
     build_topic3_prestasi_kajur,
     build_topic3_student_context,
     ensure_topic_tables,
+    import_csv_arsip_minat_rows,
+    import_csv_arsip_prestasi_rows,
+    import_csv_beasiswa_rows,
     import_csv_minat_rows,
     import_csv_prestasi_rows,
     preview_classify_text,
@@ -46,6 +51,12 @@ def build_topic3_admin_extra(c, page: str, query_params, pg: int, math_mod) -> d
         t3["table_rows"] = t3_recs[(t3_pg - 1) * 20 : t3_pg * 20]
         t3["pg"] = t3_pg
         t3["pages"] = t3_pages
+        a_recs = t3.get("alumni_records") or []
+        a_pages = max(1, math_mod.ceil(len(a_recs) / 20))
+        a_pg = min(pg, a_pages)
+        t3["alumni_table_rows"] = a_recs[(a_pg - 1) * 20 : a_pg * 20]
+        t3["alumni_pg"] = a_pg
+        t3["alumni_pages"] = a_pages
         if page == "minat-simulasi" and query_params.get("sim"):
             try:
                 t3["sim_result"] = json.loads(query_params.get("sim"))
@@ -66,7 +77,22 @@ def build_topic3_admin_extra(c, page: str, query_params, pg: int, math_mod) -> d
         t3p["student_table_rows"] = s_rows[(s_pg - 1) * 15 : s_pg * 15]
         t3p["student_pg"] = s_pg
         t3p["student_pages"] = s_pages
+        a_rows = t3p.get("alumni_rows") or []
+        a_pages = max(1, math_mod.ceil(len(a_rows) / 15))
+        a_pg = min(pg, a_pages)
+        t3p["alumni_table_rows"] = a_rows[(a_pg - 1) * 15 : a_pg * 15]
+        t3p["alumni_pg"] = a_pg
+        t3p["alumni_pages"] = a_pages
         extra["topic3_prestasi"] = t3p
+    elif page == "beasiswa":
+        b_ctx = build_topic3_beasiswa_kajur(c, query_params)
+        b_rows = b_ctx["rows"]
+        b_pages = max(1, math_mod.ceil(len(b_rows) / 15))
+        b_pg = min(pg, b_pages)
+        b_ctx["table_rows"] = b_rows[(b_pg - 1) * 15 : b_pg * 15]
+        b_ctx["pg"] = b_pg
+        b_ctx["pages"] = b_pages
+        extra["topic3_beasiswa"] = b_ctx
     return extra
 
 
@@ -781,6 +807,52 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             ctx = build_topic3_kajur_context(c, req.query_params)
         o = io.StringIO()
         w = csv.writer(o)
+        safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
+        if ctx.get("view_mode") == "alumni":
+            w.writerow(
+                [
+                    "Nama",
+                    "NIM",
+                    "Angkatan",
+                    "Status",
+                    "No. WA",
+                    "Minat",
+                    "Prestasi Sebelum Kuliah",
+                    "Rekomendasi",
+                    "Skor (%)",
+                    "Kata Kunci Minat",
+                    "Sumber Input",
+                ]
+            )
+            for r in ctx.get("alumni_records") or []:
+                pra_items = r.get("prestasi_sma_items") or []
+                pra_str = "; ".join(pra_items) if pra_items else (r.get("prestasi_sma") or "")
+                kw_labels = list(dict.fromkeys(x["label"] for x in (r.get("top_keyword_labels") or [])))
+                recs = r.get("recommendations") or []
+                rec_top = f"{recs[0]['kind']}: {recs[0]['name']}" if recs else ("Data belum cukup" if r.get("minat") else "")
+                w.writerow(
+                    [
+                        safe(x)
+                        for x in [
+                            r["nama"],
+                            r["nim"],
+                            r["angkatan"],
+                            r.get("status_mahasiswa") or "Lulus",
+                            r["no_hp"],
+                            r["minat"],
+                            pra_str,
+                            rec_top,
+                            r["skor_kecocokan"] if r["skor_kecocokan"] is not None else "",
+                            ", ".join(kw_labels),
+                            r["sumber_input"],
+                        ]
+                    ]
+                )
+            return StreamingResponse(
+                iter(["\ufeff" + o.getvalue()]),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": "attachment; filename=arsip-minat-2022-ti-uho.csv"},
+            )
         w.writerow(
             [
                 "Nama",
@@ -797,7 +869,6 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
                 "Dosen PA",
             ]
         )
-        safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
         for r in ctx["records"]:
             kul_str = "; ".join(
                 f"{x['nama_kegiatan']} ({x['prestasi_diraih']}, {x['tingkat']}, {x['status_verifikasi']})"
@@ -1298,6 +1369,30 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             ]
             if v
         )
+        if ctx.get("view_mode") == "alumni":
+            w.writerow(["Nama", "NIM", "Angkatan", "Tahun", "Jenis", "Tingkat", "Nama Kegiatan", "Capaian", "Berkas Bukti"])
+            for r in ctx.get("alumni_rows") or []:
+                w.writerow(
+                    [
+                        safe(x)
+                        for x in [
+                            r["nama_mahasiswa"],
+                            r["nim"],
+                            r["angkatan"],
+                            r.get("tahun") or "",
+                            r.get("jenis_prestasi") or "",
+                            r.get("tingkat") or "",
+                            r.get("nama_kegiatan") or "",
+                            r.get("prestasi_diraih") or "",
+                            ev_str(r) or "—",
+                        ]
+                    ]
+                )
+            return StreamingResponse(
+                iter(["\ufeff" + o.getvalue()]),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": "attachment; filename=arsip-prestasi-alumni-2017-2021.csv"},
+            )
         if ctx.get("view_mode") == "mahasiswa":
             w.writerow(["Nama", "NIM", "Angkatan", "Prestasi", "Tingkat", "Berkas Bukti", "Status"])
             for s in ctx["student_rows"]:
@@ -1324,6 +1419,460 @@ def create_topic3_router(connect, user, owned, form, flash, redirect, render) ->
             iter(["\ufeff" + o.getvalue()]),
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=rekap-prestasi-ti-uho.csv"},
+        )
+
+    def _parse_beasiswa_fields(f, require_identity: bool = True):
+        nim = re.sub(r"\s+", "", str(f.get("nim", "")).strip().upper())
+        nama = str(f.get("nama_mahasiswa", "")).strip()
+        beasiswa = str(f.get("nama_beasiswa", "")).strip()
+        penyelenggara = str(f.get("penyelenggara", "")).strip()
+        tm_raw = str(f.get("tahun_mulai", "")).strip()
+        ts_raw = str(f.get("tahun_selesai", "")).strip()
+        besaran_digits = re.sub(r"\D", "", str(f.get("besaran_per_tahun", "0")))
+        if require_identity and (not nim or not nama or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim)):
+            raise HTTPException(400, "Isi NIM dan Nama Mahasiswa dengan format yang valid.")
+        if not beasiswa or beasiswa in ("-", "—") or not penyelenggara or penyelenggara in ("-", "—"):
+            raise HTTPException(400, "Nama Beasiswa dan Penyelenggara wajib diisi.")
+        if not tm_raw.isdigit() or not (2015 <= int(tm_raw) <= 2035):
+            raise HTTPException(400, "Tahun Menerima harus berupa tahun valid (2015–2035).")
+        tahun_mulai = int(tm_raw)
+        tahun_selesai = None
+        if ts_raw:
+            if not ts_raw.isdigit() or not (tahun_mulai <= int(ts_raw) <= 2040):
+                raise HTTPException(400, "Tahun Selesai harus lebih besar atau sama dengan Tahun Menerima.")
+            tahun_selesai = int(ts_raw)
+        besaran = int(besaran_digits) if besaran_digits else 0
+        return nim, nama, beasiswa, penyelenggara, tahun_mulai, tahun_selesai, besaran
+
+    @router.post("/beasiswa/save")
+    async def beasiswa_admin_save(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        mode = str(f.get("mode", "create")).strip()
+        nim, nama, beasiswa, penyelenggara, tm, ts, besaran = _parse_beasiswa_fields(f, require_identity=True)
+        now_ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            st_row = c.execute("SELECT nim, data FROM students WHERE upper(nim)=?", (nim,)).fetchone()
+            if st_row:
+                nim = st_row["nim"]
+                nama = json.loads(st_row["data"]).get("nama_mahasiswa", nama)
+            if mode == "edit":
+                bid = str(f.get("id", "")).strip()
+                if not bid.isdigit():
+                    raise HTTPException(400, "ID beasiswa tidak valid.")
+                dup = c.execute(
+                    "SELECT id FROM topic3_beasiswa WHERE upper(nim)=? AND lower(nama_beasiswa)=lower(?) AND tahun_mulai=? AND id<>?",
+                    (nim, beasiswa, tm, int(bid)),
+                ).fetchone()
+                if dup:
+                    raise HTTPException(400, "Data beasiswa yang sama pada tahun tersebut sudah tercatat.")
+                c.execute(
+                    """UPDATE topic3_beasiswa
+                       SET nim=?, nama_mahasiswa=?, nama_beasiswa=?, penyelenggara=?, tahun_mulai=?, tahun_selesai=?, besaran_per_tahun=?
+                       WHERE id=?""",
+                    (nim, nama, beasiswa, penyelenggara, tm, ts, besaran, int(bid)),
+                )
+                flash(req, f"Data beasiswa {nama} berhasil diperbarui.")
+            else:
+                dup = c.execute(
+                    "SELECT id FROM topic3_beasiswa WHERE upper(nim)=? AND lower(nama_beasiswa)=lower(?) AND tahun_mulai=?",
+                    (nim, beasiswa, tm),
+                ).fetchone()
+                if dup:
+                    raise HTTPException(400, "Data beasiswa untuk mahasiswa dan tahun tersebut sudah ada.")
+                c.execute(
+                    """INSERT INTO topic3_beasiswa(nim, nama_mahasiswa, nama_beasiswa, penyelenggara, tahun_mulai, tahun_selesai, besaran_per_tahun, created_at)
+                       VALUES(?,?,?,?,?,?,?,?)""",
+                    (nim, nama, beasiswa, penyelenggara, tm, ts, besaran, now_ts),
+                )
+                flash(req, f"Data beasiswa {nama} berhasil ditambahkan.")
+        return redirect("/beasiswa")
+
+    @router.post("/beasiswa/{bid}/delete")
+    async def beasiswa_admin_delete(req: Request, bid: int):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        await form(req)
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("DELETE FROM topic3_beasiswa WHERE id=?", (bid,))
+        flash(req, "Data beasiswa dihapus.")
+        return redirect("/beasiswa")
+
+    @router.post("/beasiswa/bulk-delete")
+    async def beasiswa_admin_bulk_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        ids = [int(x) for x in str(f.get("ids", "")).split(",") if x.strip().isdigit()]
+        if not ids:
+            raise HTTPException(400, "Pilih minimal satu data beasiswa untuk dihapus.")
+        with connect() as c:
+            ensure_topic_tables(c)
+            for i in range(0, len(ids), 200):
+                chunk = ids[i : i + 200]
+                ph = ",".join("?" for _ in chunk)
+                c.execute(f"DELETE FROM topic3_beasiswa WHERE id IN ({ph})", chunk)
+        flash(req, f"{len(ids)} data beasiswa terpilih berhasil dihapus.")
+        return redirect("/beasiswa")
+
+    @router.post("/beasiswa/import-csv")
+    async def beasiswa_import_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        up = f.get("file")
+        if not up or not getattr(up, "filename", None):
+            raise HTTPException(400, "Pilih file CSV beasiswa terlebih dahulu.")
+        raw = await up.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(400, "File CSV kosong atau melebihi 5 MB.")
+        with connect() as c:
+            created, skipped, mismatches = import_csv_beasiswa_rows(c, raw)
+        msg = f"Impor CSV beasiswa selesai: {created} ditambahkan"
+        if skipped:
+            msg += f", {skipped} baris dilewati (duplikat/tidak lengkap/salah NIM)"
+        if mismatches:
+            msg += ". Nama tidak cocok NIM: " + "; ".join(mismatches[:3]) + ("..." if len(mismatches) > 3 else "")
+        flash(req, msg + ".")
+        return redirect("/beasiswa")
+
+    @router.get("/beasiswa/template-csv")
+    def beasiswa_template_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        csv_txt = (
+            "Nama,NIM,Nama Beasiswa,Penyelenggara,Tahun Menerima,Tahun Selesai,Besaran Beasiswa/Tahun (Rp)\n"
+            "ABDUL FATAN,E1E126001,KIP-Kuliah,Kemendikbudristek,2026,2030,4800000\n"
+        )
+        return StreamingResponse(
+            iter(["\ufeff" + csv_txt]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-beasiswa-ti-uho.csv"},
+        )
+
+    @router.get("/beasiswa/export")
+    def beasiswa_export(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        with connect() as c:
+            ctx = build_topic3_beasiswa_kajur(c, req.query_params)
+        o = io.StringIO()
+        w = csv.writer(o)
+        safe = lambda x: "'" + x if isinstance(x, str) and x.startswith(("=", "+", "-", "@", "\t", "\r")) else x
+        w.writerow(["Nama", "NIM", "Nama Beasiswa", "Penyelenggara", "Tahun Menerima", "Tahun Selesai", "Besaran Beasiswa/Tahun (Rp)"])
+        for r in ctx["rows"]:
+            w.writerow(
+                [
+                    safe(x)
+                    for x in [
+                        r["nama_mahasiswa"],
+                        r["nim"],
+                        r["nama_beasiswa"],
+                        r["penyelenggara"],
+                        r["tahun_mulai"],
+                        r.get("tahun_selesai") if r.get("tahun_selesai") is not None else "",
+                        r.get("besaran_per_tahun") or 0,
+                    ]
+                ]
+            )
+        return StreamingResponse(
+            iter(["\ufeff" + o.getvalue()]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=rekap-beasiswa-ti-uho.csv"},
+        )
+
+    @router.post("/beasiswa-saya/save")
+    async def beasiswa_student_save(req: Request):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        f = await form(req)
+        mode = str(f.get("mode", "create")).strip()
+        _, _, beasiswa, penyelenggara, tm, ts, besaran = _parse_beasiswa_fields(f, require_identity=False)
+        nim = u["ref"]
+        now_ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            st_row = c.execute("SELECT data FROM students WHERE nim=?", (nim,)).fetchone()
+            nama = json.loads(st_row["data"]).get("nama_mahasiswa", nim) if st_row else nim
+            if mode == "edit":
+                bid = str(f.get("id", "")).strip()
+                if not bid.isdigit():
+                    raise HTTPException(400, "ID beasiswa tidak valid.")
+                own = c.execute("SELECT id FROM topic3_beasiswa WHERE id=? AND nim=?", (int(bid), nim)).fetchone()
+                if not own:
+                    raise HTTPException(403, "Anda hanya dapat mengubah data beasiswa milik sendiri.")
+                c.execute(
+                    """UPDATE topic3_beasiswa
+                       SET nama_mahasiswa=?, nama_beasiswa=?, penyelenggara=?, tahun_mulai=?, tahun_selesai=?, besaran_per_tahun=?
+                       WHERE id=? AND nim=?""",
+                    (nama, beasiswa, penyelenggara, tm, ts, besaran, int(bid), nim),
+                )
+                flash(req, "Data beasiswa Anda berhasil diperbarui.")
+            else:
+                dup = c.execute(
+                    "SELECT id FROM topic3_beasiswa WHERE upper(nim)=? AND lower(nama_beasiswa)=lower(?) AND tahun_mulai=?",
+                    (nim, beasiswa, tm),
+                ).fetchone()
+                if dup:
+                    raise HTTPException(400, "Data beasiswa tersebut pada tahun yang sama sudah tercatat.")
+                c.execute(
+                    """INSERT INTO topic3_beasiswa(nim, nama_mahasiswa, nama_beasiswa, penyelenggara, tahun_mulai, tahun_selesai, besaran_per_tahun, created_at)
+                       VALUES(?,?,?,?,?,?,?,?)""",
+                    (nim, nama, beasiswa, penyelenggara, tm, ts, besaran, now_ts),
+                )
+                flash(req, "Data beasiswa Anda berhasil disimpan.")
+        return redirect("/beasiswa-saya")
+
+    @router.post("/beasiswa-saya/{bid}/delete")
+    async def beasiswa_student_delete(req: Request, bid: int):
+        u = user(req)
+        if not u or u["role"] != "mahasiswa":
+            raise HTTPException(403)
+        await form(req)
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("DELETE FROM topic3_beasiswa WHERE id=? AND nim=?", (bid, u["ref"]))
+        flash(req, "Data beasiswa dihapus.")
+        return redirect("/beasiswa-saya")
+
+    @router.post("/minat/arsip/save")
+    async def minat_arsip_save(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        mode = str(f.get("mode", "create")).strip()
+        orig_nim = re.sub(r"\s+", "", str(f.get("orig_nim", "")).strip().upper())
+        nim = re.sub(r"\s+", "", str(f.get("nim", "")).strip().upper())
+        nama = str(f.get("nama_mahasiswa", "")).strip()
+        ang_raw = str(f.get("angkatan", "2022")).strip()
+        st_raw = str(f.get("status_mahasiswa", "Lulus")).strip()
+        st_val = "Aktif" if st_raw.lower() == "aktif" else ("DO" if st_raw.lower() == "do" else "Lulus")
+        hp = _normalize_hp(str(f.get("no_hp", "")).strip())
+        kw = str(f.get("minat", "")).strip()
+        prs_sma = str(f.get("prestasi_sma", "")).strip()
+        if not nim or not nama or not kw or kw in ("-", "—") or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            raise HTTPException(400, "NIM, Nama, dan Minat arsip alumni wajib diisi dengan valid.")
+        ang = int(ang_raw) if ang_raw.isdigit() and 2010 <= int(ang_raw) <= 2035 else _extract_year(nim)
+        kat, skor, recs, top_kw = preview_classify_text(kw, prs_sma)
+        now_ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            if mode == "edit" and orig_nim and orig_nim != nim:
+                c.execute("DELETE FROM topic3_arsip_minat WHERE nim=?", (orig_nim,))
+            c.execute(
+                """INSERT INTO topic3_arsip_minat(nim, nama_mahasiswa, angkatan, status_mahasiswa, no_hp, keyword_minat, prestasi_sma, kategori_utama, skor_kecocokan, distribusi_json, top_keywords_json, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(nim) DO UPDATE SET
+                     nama_mahasiswa=excluded.nama_mahasiswa,
+                     angkatan=excluded.angkatan,
+                     status_mahasiswa=excluded.status_mahasiswa,
+                     no_hp=excluded.no_hp,
+                     keyword_minat=excluded.keyword_minat,
+                     prestasi_sma=excluded.prestasi_sma,
+                     kategori_utama=excluded.kategori_utama,
+                     skor_kecocokan=excluded.skor_kecocokan,
+                     distribusi_json=excluded.distribusi_json,
+                     top_keywords_json=excluded.top_keywords_json,
+                     updated_at=excluded.updated_at""",
+                (nim, nama, ang, st_val, hp, kw, prs_sma, kat, skor, json.dumps(recs, ensure_ascii=False), json.dumps(top_kw, ensure_ascii=False), now_ts),
+            )
+        flash(req, f"Arsip alumni minat untuk {nama} ({nim}) berhasil disimpan.")
+        return redirect("/minat-bakat?view=alumni")
+
+    @router.post("/minat/arsip/delete")
+    async def minat_arsip_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        nim = re.sub(r"\s+", "", str(f.get("nim", "")).strip().upper())
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("DELETE FROM topic3_arsip_minat WHERE nim=?", (nim,))
+        flash(req, f"Arsip minat {nim} dihapus.")
+        return redirect("/minat-bakat?view=alumni")
+
+    @router.post("/minat/arsip/bulk-delete")
+    async def minat_arsip_bulk_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        nims = [re.sub(r"\s+", "", x.strip().upper()) for x in str(f.get("nims", "")).split(",") if x.strip()]
+        if not nims:
+            raise HTTPException(400, "Pilih minimal satu data arsip untuk dihapus.")
+        with connect() as c:
+            ensure_topic_tables(c)
+            for i in range(0, len(nims), 200):
+                chunk = nims[i : i + 200]
+                ph = ",".join("?" for _ in chunk)
+                c.execute(f"DELETE FROM topic3_arsip_minat WHERE nim IN ({ph})", chunk)
+        flash(req, f"{len(nims)} data arsip minat alumni berhasil dihapus.")
+        return redirect("/minat-bakat?view=alumni")
+
+    @router.post("/minat/arsip/import-csv")
+    async def minat_arsip_import_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        up = f.get("file")
+        if not up or not getattr(up, "filename", None):
+            raise HTTPException(400, "Pilih file CSV arsip minat terlebih dahulu.")
+        raw = await up.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(400, "File CSV kosong atau melebihi 5 MB.")
+        with connect() as c:
+            count, skipped = import_csv_arsip_minat_rows(c, raw)
+        msg = f"Impor CSV arsip minat selesai: {count} ditambahkan/diperbarui"
+        if skipped:
+            msg += f", {skipped} baris dilewati"
+        flash(req, msg + ".")
+        return redirect("/minat-bakat?view=alumni")
+
+    @router.get("/minat/arsip/template-csv")
+    def minat_arsip_template_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        csv_txt = (
+            "nim,nama_mahasiswa,angkatan,status_mahasiswa,no_hp,minat,prestasi_sma\n"
+            'E1E122001,ADE SULASTRI,2022,Lulus,085200000001,"Design, Pengembangan Game",Juara 1 Desain Poster\n'
+        )
+        return StreamingResponse(
+            iter(["\ufeff" + csv_txt]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-arsip-minat-ti-uho.csv"},
+        )
+
+    @router.post("/prestasi-alumni/save")
+    async def prestasi_alumni_save(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        mode = str(f.get("mode", "create")).strip()
+        nim = re.sub(r"\s+", "", str(f.get("nim", "")).strip().upper())
+        nama = str(f.get("nama_mahasiswa", "")).strip()
+        ang_raw = str(f.get("angkatan", "2020")).strip()
+        thn_raw = str(f.get("tahun", "2021")).strip()
+        jenis_raw = str(f.get("jenis_prestasi", "Akademik")).strip()
+        jenis = "Non Akademik" if "non" in jenis_raw.lower() else "Akademik"
+        tingkat = str(f.get("tingkat", "Nasional")).strip()
+        if tingkat not in ("Internasional", "Nasional", "Provinsi", "Lokal"):
+            tingkat = "Nasional"
+        keg = str(f.get("nama_kegiatan", "")).strip()
+        cap = str(f.get("prestasi_diraih", "")).strip()
+        bukti = str(f.get("bukti_keikutsertaan", "")).strip()
+        if not nim or not nama or not keg or not cap or not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,31}", nim):
+            raise HTTPException(400, "NIM, Nama, Nama Kegiatan, dan Capaian Prestasi wajib diisi dengan valid.")
+        if bukti and not bukti.startswith(("https://", "http://")):
+            raise HTTPException(400, "Tautan bukti harus diawali http:// atau https://.")
+        ang = int(ang_raw) if ang_raw.isdigit() and 2010 <= int(ang_raw) <= 2035 else _extract_year(nim)
+        thn = int(thn_raw) if thn_raw.isdigit() and 2010 <= int(thn_raw) <= 2035 else 2021
+        now_ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with connect() as c:
+            ensure_topic_tables(c)
+            if mode == "edit":
+                aid = str(f.get("id", "")).strip()
+                if not aid.isdigit():
+                    raise HTTPException(400, "ID arsip tidak valid.")
+                c.execute(
+                    """UPDATE topic3_arsip_prestasi
+                       SET nim=?, nama_mahasiswa=?, angkatan=?, tahun=?, jenis_prestasi=?, tingkat=?, nama_kegiatan=?, prestasi_diraih=?, bukti_keikutsertaan=?
+                       WHERE id=?""",
+                    (nim, nama, ang, thn, jenis, tingkat, keg, cap, bukti, int(aid)),
+                )
+                flash(req, f"Arsip prestasi {nama} berhasil diperbarui.")
+            else:
+                dup = c.execute(
+                    "SELECT id FROM topic3_arsip_prestasi WHERE upper(nim)=? AND lower(nama_kegiatan)=lower(?) AND tahun=?",
+                    (nim, keg, thn),
+                ).fetchone()
+                if dup:
+                    raise HTTPException(400, "Arsip prestasi dengan NIM, kegiatan, dan tahun yang sama sudah tercatat.")
+                c.execute(
+                    """INSERT INTO topic3_arsip_prestasi(nim, nama_mahasiswa, angkatan, tahun, jenis_prestasi, tingkat, nama_kegiatan, prestasi_diraih, bukti_keikutsertaan, created_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                    (nim, nama, ang, thn, jenis, tingkat, keg, cap, bukti, now_ts),
+                )
+                flash(req, f"Arsip prestasi {nama} berhasil ditambahkan.")
+        return redirect("/prestasi-detail?view=alumni")
+
+    @router.post("/prestasi-alumni/{aid}/delete")
+    async def prestasi_alumni_delete(req: Request, aid: int):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        await form(req)
+        with connect() as c:
+            ensure_topic_tables(c)
+            c.execute("DELETE FROM topic3_arsip_prestasi WHERE id=?", (aid,))
+        flash(req, "Data arsip prestasi alumni dihapus.")
+        return redirect("/prestasi-detail?view=alumni")
+
+    @router.post("/prestasi-alumni/bulk-delete")
+    async def prestasi_alumni_bulk_delete(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        ids = [int(x) for x in str(f.get("ids", "")).split(",") if x.strip().isdigit()]
+        if not ids:
+            raise HTTPException(400, "Pilih minimal satu arsip prestasi untuk dihapus.")
+        with connect() as c:
+            ensure_topic_tables(c)
+            for i in range(0, len(ids), 200):
+                chunk = ids[i : i + 200]
+                ph = ",".join("?" for _ in chunk)
+                c.execute(f"DELETE FROM topic3_arsip_prestasi WHERE id IN ({ph})", chunk)
+        flash(req, f"{len(ids)} data arsip prestasi alumni berhasil dihapus.")
+        return redirect("/prestasi-detail?view=alumni")
+
+    @router.post("/prestasi-alumni/import-csv")
+    async def prestasi_alumni_import_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        f = await form(req)
+        up = f.get("file")
+        if not up or not getattr(up, "filename", None):
+            raise HTTPException(400, "Pilih file CSV arsip prestasi terlebih dahulu.")
+        raw = await up.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(400, "File CSV kosong atau melebihi 5 MB.")
+        with connect() as c:
+            created, skipped = import_csv_arsip_prestasi_rows(c, raw)
+        msg = f"Impor CSV arsip prestasi selesai: {created} ditambahkan"
+        if skipped:
+            msg += f", {skipped} baris dilewati (duplikat/tidak lengkap)"
+        flash(req, msg + ".")
+        return redirect("/prestasi-detail?view=alumni")
+
+    @router.get("/prestasi-alumni/template-csv")
+    def prestasi_alumni_template_csv(req: Request):
+        u = user(req)
+        if not u or u["role"] not in ("admin", "kajur"):
+            raise HTTPException(403)
+        csv_txt = (
+            "nim,nama_mahasiswa,angkatan,tahun,jenis_prestasi,tingkat,nama_kegiatan,prestasi_diraih,bukti_keikutsertaan\n"
+            'E1E119039,Abdullah Al Hayad Arafah,2019,2021,Akademik,Nasional,"Socio Technopreneurship Campus 2021 (STC 2021)",Juara Harapan 1,https://drive.google.com/\n'
+        )
+        return StreamingResponse(
+            iter(["\ufeff" + csv_txt]),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": "attachment; filename=template-arsip-prestasi-ti-uho.csv"},
         )
 
     return router

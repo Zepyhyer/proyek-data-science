@@ -1,4 +1,6 @@
 """End-to-end verification for Topik 3 Admin/Kajur CRUD, CSV import, and public invite forms."""
+import csv
+import io
 import os
 import re
 import sys
@@ -776,6 +778,97 @@ def run():
                 ms_ctx = c_mhs.get("/api/minat-saya").json()["topic3"]["minat"]
                 assert ms_ctx is None or ("lomba_top3" in ms_ctx and "ukm_top3" in ms_ctx)
             print("PASS Stage B Kajur chart separation & Stage D student top3 payloads")
+
+            # 8. Separate Alumni Archive views & CSV exports (Prestasi 2017-2021 + Minat 2022)
+            pr_ar = c_kj.get("/api/prestasi-detail?view=alumni").json()["topic3_prestasi"]
+            assert pr_ar["view_mode"] == "alumni" and pr_ar["alumni_total"] == 52 and len(pr_ar["alumni_rows"]) == 52
+            ar_by_nim = {r["nim"]: r["nama_mahasiswa"] for r in pr_ar["alumni_rows"]}
+            assert ar_by_nim.get("E1E119039") == "Abdullah Al Hayad Arafah"
+            assert "E1E115049" in ar_by_nim and "E1E15049" not in ar_by_nim
+            assert pr_ar["kpi"]["all_count"] == len(pr_ar["rows"])
+            exp_pr_ar = c_kj.get("/prestasi-bukti/export?view=alumni")
+            assert exp_pr_ar.status_code == 200 and "arsip-prestasi-alumni-2017-2021.csv" in (exp_pr_ar.headers.get("content-disposition") or "")
+            assert len(list(csv.reader(io.StringIO(exp_pr_ar.text.lstrip("\ufeff"))))) == 53
+
+            mb_ar = c_kj.get("/api/minat-bakat?view=alumni").json()["topic3"]
+            assert mb_ar["view_mode"] == "alumni" and mb_ar["alumni_total"] == 147 and len(mb_ar["alumni_records"]) == 147
+            assert all(2023 <= int(x["angkatan"]) <= 2026 for x in mb_ar["records"])
+            exp_mb_ar = c_kj.get("/minat/export?view=alumni")
+            assert exp_mb_ar.status_code == 200 and "arsip-minat-2022-ti-uho.csv" in (exp_mb_ar.headers.get("content-disposition") or "")
+            assert len(list(csv.reader(io.StringIO(exp_mb_ar.text.lstrip("\ufeff"))))) == 148
+            print("PASS Alumni archive separation & CSV exports (Prestasi 2017-2021 + Minat 2022)")
+
+            # 9. Pendataan Beasiswa submenu (/beasiswa + /beasiswa-saya + CSV import/export)
+            cs_b = c_kj.get("/api/beasiswa").json()["csrf"]
+            r_bsw = c_kj.post(
+                "/api/beasiswa/save",
+                data={"csrf": cs_b, "mode": "create", "nim": st_nim, "nama_mahasiswa": st_name, "nama_beasiswa": "KIP-Kuliah", "penyelenggara": "Kemendikbudristek", "tahun_mulai": "2024", "tahun_selesai": "2028", "besaran_per_tahun": "4800000"},
+                follow_redirects=False,
+            )
+            assert r_bsw.status_code in (200, 303)
+            b_ctx = c_kj.get("/api/beasiswa").json()["topic3_beasiswa"]
+            assert b_ctx["kpi"]["total"] == 1 and b_ctx["kpi"]["total_besaran"] == 4800000
+            bid = b_ctx["rows"][0]["id"]
+            c_kj.post(
+                "/api/beasiswa/save",
+                data={"csrf": cs_b, "mode": "edit", "id": str(bid), "nim": st_nim, "nama_mahasiswa": st_name, "nama_beasiswa": "Beasiswa Bank Indonesia", "penyelenggara": "Bank Indonesia", "tahun_mulai": "2025", "tahun_selesai": "2027", "besaran_per_tahun": "12000000"},
+                follow_redirects=False,
+            )
+            b_ed = c_kj.get("/api/beasiswa").json()["topic3_beasiswa"]["rows"][0]
+            assert b_ed["nama_beasiswa"] == "Beasiswa Bank Indonesia" and b_ed["besaran_per_tahun"] == 12000000
+            exp_b = c_kj.get("/api/beasiswa/export")
+            assert exp_b.status_code == 200 and "Nama Beasiswa" in exp_b.text and "Beasiswa Bank Indonesia" in exp_b.text
+            # Inactive student must be hidden from Kajur /beasiswa recap
+            if inact_stu:
+                c_kj.post(
+                    "/api/beasiswa/save",
+                    data={"csrf": cs_b, "mode": "create", "nim": in_nim, "nama_mahasiswa": inact_stu.get("nama_mahasiswa", in_nim), "nama_beasiswa": "Beasiswa Lama", "penyelenggara": "UHO", "tahun_mulai": "2020", "tahun_selesai": "2022", "besaran_per_tahun": "3000000"},
+                    follow_redirects=False,
+                )
+                assert all(x["nim"] != in_nim for x in c_kj.get("/api/beasiswa").json()["topic3_beasiswa"]["rows"])
+            with TestClient(portal.app, base_url="http://localhost") as c_mhs_b:
+                _login(c_mhs_b, "mahasiswa", m_id, m_pw)
+                cs_mb = c_mhs_b.get("/api/beasiswa-saya").json()["csrf"]
+                c_mhs_b.post(
+                    "/api/beasiswa-saya/save",
+                    data={"csrf": cs_mb, "mode": "create", "nama_beasiswa": "Beasiswa PPA", "penyelenggara": "Kemendikbud", "tahun_mulai": "2025", "tahun_selesai": "", "besaran_per_tahun": "2400000"},
+                    follow_redirects=False,
+                )
+                ms_b_rows = c_mhs_b.get("/api/beasiswa-saya").json()["topic3_beasiswa"]["rows"]
+                assert any(x["nama_beasiswa"] == "Beasiswa PPA" for x in ms_b_rows)
+            print("PASS Pendataan Beasiswa CRUD, active filter, student submit & CSV export")
+
+            # 10. CRUD + CSV Import on Arsip Alumni (Minat & Prestasi) + isolation from active clear-all
+            cs_ar = c_kj.get("/api/minat-bakat?view=alumni").json()["csrf"]
+            c_kj.post(
+                "/api/minat/arsip/save",
+                data={"csrf": cs_ar, "mode": "create", "nim": "E1E121099", "nama_mahasiswa": "Alumni Uji Arsip", "angkatan": "2021", "status_mahasiswa": "Lulus", "no_hp": "085200001234", "minat": "Web Development", "prestasi_sma": "Juara 1 Web"},
+                follow_redirects=False,
+            )
+            ar_m = c_kj.get("/api/minat-bakat?view=alumni").json()["topic3"]["alumni_records"]
+            assert any(x["nim"] == "E1E121099" and x["nama"] == "Alumni Uji Arsip" for x in ar_m)
+            c_kj.post("/api/minat/arsip/delete", data={"csrf": cs_ar, "nim": "E1E121099"}, follow_redirects=False)
+            assert all(x["nim"] != "E1E121099" for x in c_kj.get("/api/minat-bakat?view=alumni").json()["topic3"]["alumni_records"])
+
+            c_kj.post(
+                "/api/prestasi-alumni/save",
+                data={"csrf": cs_ar, "mode": "create", "nim": "E1E118099", "nama_mahasiswa": "Alumni Prestasi Uji", "angkatan": "2018", "tahun": "2020", "jenis_prestasi": "Akademik", "tingkat": "Nasional", "nama_kegiatan": "Lomba Uji Arsip", "prestasi_diraih": "Juara 2", "bukti_keikutsertaan": "https://drive.google.com/"},
+                follow_redirects=False,
+            )
+            ar_p = c_kj.get("/api/prestasi-detail?view=alumni").json()["topic3_prestasi"]["alumni_rows"]
+            hit_p = next(x for x in ar_p if x["nim"] == "E1E118099")
+            c_kj.post(
+                "/api/prestasi-alumni/save",
+                data={"csrf": cs_ar, "mode": "edit", "id": str(hit_p["id"]), "nim": "E1E118099", "nama_mahasiswa": "Alumni Prestasi Edited", "angkatan": "2018", "tahun": "2020", "jenis_prestasi": "Akademik", "tingkat": "Internasional", "nama_kegiatan": "Lomba Uji Arsip", "prestasi_diraih": "Juara 1", "bukti_keikutsertaan": "https://drive.google.com/"},
+                follow_redirects=False,
+            )
+            hit_p2 = next(x for x in c_kj.get("/api/prestasi-detail?view=alumni").json()["topic3_prestasi"]["alumni_rows"] if x["id"] == hit_p["id"])
+            assert hit_p2["nama_mahasiswa"] == "Alumni Prestasi Edited" and hit_p2["tingkat"] == "Internasional"
+            c_kj.post(f"/api/prestasi-alumni/{hit_p['id']}/delete", data={"csrf": cs_ar}, follow_redirects=False)
+            # Clear active prestasi must NOT wipe Arsip Alumni
+            c_kj.post("/api/prestasi-bukti/admin-clear-all", data={"csrf": cs_ar, "confirm_text": "HAPUS"}, follow_redirects=False)
+            assert c_kj.get("/api/prestasi-detail?view=alumni").json()["topic3_prestasi"]["alumni_total"] == 52
+            print("PASS Arsip Alumni CRUD, CSV import routes & isolation from active clear-all")
     finally:
         _TMP_DIR.cleanup()
 

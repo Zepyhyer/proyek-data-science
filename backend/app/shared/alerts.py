@@ -18,19 +18,12 @@ def init_portal(c):
     CREATE TABLE IF NOT EXISTS portal_alert_state(alert_key TEXT PRIMARY KEY,state TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS portal_title_checks(id TEXT PRIMARY KEY,uid INTEGER NOT NULL,role TEXT NOT NULL,nim TEXT,title TEXT NOT NULL,score REAL NOT NULL,threshold REAL NOT NULL,updated_at TEXT NOT NULL);
     """)
-    if c.execute("SELECT 1 FROM integrated_migrations WHERE name='demo-graduation-v8'").fetchone():return
-    import os
-    if os.getenv('MONITOR_TEST_FIXTURES')!='1':
-        base={s['nim']:s for s in student_rows(c)}
-        monitor=json.loads((ROOT/'data/tugas_akhir/data.json').read_text())['monitor']
-        # Select only matching active records. Prefer advanced stages, then stable NIM order.
-        order={'Skripsi':0,'Ujian Skripsi':0,'Hasil':1,'Seminar Hasil':1,'Proposal':2}
-        for cohort,limit in ((2021,12),(2022,5)):
-            choices=[m for m in monitor if m['nim'] in base and base[m['nim']]['angkatan']==cohort and base[m['nim']]['status_mahasiswa']=='aktif' and m.get('tahap')!='Wisuda']
-            choices.sort(key=lambda m:(order.get(m.get('tahap'),3),m['nim']))
-            for m in choices[:limit]:
-                c.execute("INSERT INTO topik1_kelulusan(nim,status_lulus,oleh,updated_at) VALUES(?,?,?,?) ON CONFLICT(nim) DO NOTHING",(m['nim'],'Lulus','Simulasi integrasi V8',stamp()))
-    c.execute("INSERT INTO integrated_migrations VALUES('demo-graduation-v8')")
+    # Hapus sisa data kelulusan simulasi V8 agar mahasiswa aktif TA asli (mis. angkatan 2021/2022)
+    # tidak keliru ditandai Lulus saat database baru diinisialisasi.
+    if not c.execute("SELECT 1 FROM integrated_migrations WHERE name='clean-demo-graduation-v8'").fetchone():
+        c.execute("DELETE FROM topik1_kelulusan WHERE oleh='Simulasi integrasi V8'")
+        c.execute("INSERT OR IGNORE INTO integrated_migrations VALUES('demo-graduation-v8')")
+        c.execute("INSERT INTO integrated_migrations VALUES('clean-demo-graduation-v8')")
 def record_title(c,u,result):
     title=result['judul_input']
     score=float(result['hasil'][0]['skor_utama']) if result['hasil'] else 0.0

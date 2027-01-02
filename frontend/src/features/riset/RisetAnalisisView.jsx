@@ -438,7 +438,7 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
   const rek = res?.rekomendasi || {};
   const arsipCount = res?.total_arsip_ta ?? archiveCount;
   const isAman = String(res?.status_keseluruhan || '').toLowerCase() === 'aman';
-  const canDownloadPdf = Boolean(res?.hasil?.length) && (!isMahasiswa || isAman);
+  const canDownloadPdf = Boolean(res?.hasil?.length);
 
   return (
     <>
@@ -507,7 +507,7 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
               isMahasiswa
                 ? isAman
                   ? 'Status judul Aman. Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul.'
-                  : `Status judul saat ini "${res.status_keseluruhan}". Mahasiswa hanya dapat mengunduh PDF pengajuan jika status keseluruhan Aman.`
+                  : `Status judul saat ini "${res.status_keseluruhan}". Unduhan PDF tetap tersedia untuk bahan diskusi dan penyesuaian judul bersama dosen pembimbing.`
                 : 'Unduhan PDF berisi daftar judul TA yang mirip lengkap beserta nama mahasiswa, NIM, angkatan, catatan status, dan kesesuaian roadmap.'
             }
             action={

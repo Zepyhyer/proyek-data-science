@@ -23,6 +23,9 @@ BATAS_HARI = {
     "Yudisium / Kelulusan": 180,
 }
 MIN_SELESAI_HARI = max(0, int(os.environ.get("TA_MIN_SELESAI_HARI", "0") or 0))
+# Default STRICT_EXAM_DATE=0 untuk mode demo agar tahap setelah Proposal/Skripsi & Tandai Lulus
+# langsung aktif setelah jadwal ujian terbentuk tanpa harus menunggu hari Jumat terlewati.
+STRICT_EXAM_DATE = os.environ.get("TA_STRICT_EXAM_DATE", "0").strip() == "1"
 ALUR = ["Belum Proposal", "Proposal", "Sidang Komisi", "Ujian Skripsi", "Wisuda"]
 TAHAP_PENGAJUAN = (
     "Pengajuan Judul",
@@ -190,7 +193,7 @@ YUDISIUM_DOC_BY_KEY = {
 
 
 def exam_schedule_passed(jadwal_row, now_dt=None):
-    """Kembalikan True jika jadwal ujian sudah ada dan tanggal+jam selesainya telah terlewati."""
+    """Kembalikan True jika jadwal ujian sudah ada (dan telah terlewati bila TA_STRICT_EXAM_DATE=1)."""
     if not jadwal_row:
         return False
     tgl = str(jadwal_row.get("Tanggal") or jadwal_row.get("tanggal") or "").strip()[:10]
@@ -201,6 +204,8 @@ def exam_schedule_passed(jadwal_row, now_dt=None):
         d = date.fromisoformat(tgl)
     except ValueError:
         return False
+    if not STRICT_EXAM_DATE:
+        return True
     end_h, end_m = 23, 59
     if "-" in jam:
         end_part = jam.split("-")[-1].strip()

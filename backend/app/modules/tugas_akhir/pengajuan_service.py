@@ -17,6 +17,7 @@ from .store_helpers import (
     REQUIRE_YUDISIUM_DOCS,
     SKRIPSI_DOCS,
     SKRIPSI_DOC_BY_KEY,
+    STRICT_EXAM_DATE,
     TAHAP_PENGAJUAN,
     UNIFORM_CAPACITY,
     YUDISIUM_DOCS,
@@ -322,6 +323,8 @@ class PengajuanMixin:
             elif item.get("status") != "Ditetapkan":
                 bisa_lanjut_tahap = False
                 alasan_tunggu_tahap = "Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi."
+            elif not STRICT_EXAM_DATE:
+                bisa_lanjut_tahap = True
             elif cur_stage == "Pengajuan Judul":
                 bisa_lanjut_tahap = True
             elif cur_stage == "Pengajuan Proposal":
@@ -357,6 +360,8 @@ class PengajuanMixin:
                 alasan_belum_lulus = "Mahasiswa sudah berstatus Lulus / Wisuda."
             elif item.get("status") != "Ditetapkan":
                 alasan_belum_lulus = "Pembimbing 1 & 2 belum ditetapkan."
+            elif not STRICT_EXAM_DATE and not REQUIRE_YUDISIUM_DOCS:
+                bisa_tandai_lulus = True
             elif cur_stage != "Yudisium / Kelulusan":
                 if cur_stage == "Ujian Skripsi" and jadwal_skripsi and not ujian_skripsi_selesai:
                     alasan_belum_lulus = (
@@ -373,7 +378,7 @@ class PengajuanMixin:
                     if jadwal_skripsi
                     else "Mahasiswa belum memiliki jadwal Ujian Skripsi yang telah terlaksana."
                 )
-            elif yudisium_cnt < len(YUDISIUM_DOCS):
+            elif REQUIRE_YUDISIUM_DOCS and yudisium_cnt < len(YUDISIUM_DOCS):
                 alasan_belum_lulus = (
                     f"Berkas Yudisium belum lengkap ({yudisium_cnt}/{len(YUDISIUM_DOCS)}). "
                     "Tandai Lulus baru aktif setelah seluruh berkas Yudisium lengkap."
@@ -1177,7 +1182,8 @@ class PengajuanMixin:
             next_stage = TAHAP_PENGAJUAN[idx + 1]
 
             # Validasi ketat: tahap setelah Proposal/Skripsi baru terbuka bila jadwal ujian sebelumnya sudah lewat
-            if cur_stage == "Pengajuan Proposal":
+            # (hanya ditegakkan bila TA_STRICT_EXAM_DATE=1; default 0 untuk kelancaran demo/simulasi).
+            if STRICT_EXAM_DATE and cur_stage == "Pengajuan Proposal":
                 j_prop = c.execute(
                     "SELECT * FROM topik1_jadwal WHERE UPPER(TRIM(nim))=? AND jenis='Proposal' ORDER BY id DESC LIMIT 1",
                     (nim_std,),
@@ -1190,7 +1196,7 @@ class PengajuanMixin:
                     raise ValueError(
                         f"Tahap Sidang Komisi belum terbuka karena jadwal Ujian Proposal ({j_prop['hari']}, {j_prop['tanggal']} pukul {j_prop['jam']}) belum selesai dilaksanakan."
                     )
-            elif cur_stage == "Ujian Skripsi":
+            elif STRICT_EXAM_DATE and cur_stage == "Ujian Skripsi":
                 j_skrip = c.execute(
                     "SELECT * FROM topik1_jadwal WHERE UPPER(TRIM(nim))=? AND jenis='Skripsi' ORDER BY id DESC LIMIT 1",
                     (nim_std,),

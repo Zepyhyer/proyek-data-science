@@ -147,7 +147,7 @@ export function ProfileEdit({ app, d }) {
   }
 
   return (
-    <Card title="Perbarui Profil Saya" sub="Format WebP, PNG, atau JPG (maks. 3 MB) — otomatis dikompres ke WebP agar ringan.">
+    <Card title="Perbarui Profil Saya" sub="Format WebP, PNG, atau JPG (maks. 3 MB), ukuran gambar akan disesuaikan secara otomatis.">
       <Form app={app} d={d} action="/profil" cls="form-stack">
         <label>Telepon<input name="phone" defaultValue={p.phone || ''} maxLength={40} /></label>
         <label>Email<input name="email" type="email" defaultValue={p.email || ''} maxLength={160} /></label>

@@ -940,6 +940,7 @@ def create_topik1_router(user, csrf):
                 return dict(
                     nim=r["nim"],
                     nama=r["nama"],
+                    hp=r.get("hp") or "",
                     angkatan=r["angkatan"],
                     tahap=r["tahap"],
                     hari_n=r["hari_n"],

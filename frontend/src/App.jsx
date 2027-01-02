@@ -181,11 +181,60 @@ function Pages({ app, d }) {
     );
   }
   let p = d.page, s = d.s, admin = ['admin', 'kajur'].includes(d.u.role), student = d.u.role === 'mahasiswa';
+  const topik2Sub = ({
+    dashboard: admin
+      ? 'Pantau ringkasan data mahasiswa, perkiraan kelulusan, bimbingan akademik, dan layanan jurusan dalam satu tampilan.'
+      : student
+        ? 'Lihat ringkasan nilai akademik, perkiraan kelulusan, dan jadwal bimbingan Anda bersama Dosen PA.'
+        : 'Pantau perkembangan akademik, jadwal bimbingan, dan status kelulusan mahasiswa bimbingan Anda.',
+    mahasiswa: admin
+      ? 'Kelola dan pantau data akademik seluruh mahasiswa Teknik Informatika berdasarkan angkatan, status, dan Dosen PA.'
+      : 'Daftar mahasiswa bimbingan akademik Anda beserta ringkasan IPK, SKS, dan status studinya.',
+    'ringkasan-prediksi': 'Gambaran umum hasil perkiraan ketepatan waktu kelulusan mahasiswa per angkatan.',
+    prediksi: student
+      ? 'Lihat perkiraan masa studi dan ketepatan waktu kelulusan Anda berdasarkan capaian nilai akademik.'
+      : admin
+        ? 'Pantau perkiraan kelulusan mahasiswa per angkatan serta jalankan simulasi masa studi.'
+        : 'Pantau perkiraan kelulusan mahasiswa bimbingan Anda dan jalankan simulasi studi bila diperlukan.',
+    'mahasiswa-berisiko': 'Daftar mahasiswa yang berpotensi lulus terlambat sehingga perlu pendampingan lebih lanjut dari Dosen PA.',
+    monitoring: student
+      ? 'Pantau perkembangan nilai IPS, IPK, dan jumlah SKS Anda dari semester ke semester.'
+      : 'Pantau perkembangan nilai IPS, IPK, dan SKS mahasiswa untuk melihat kemajuan studinya.',
+    dosen: 'Daftar Dosen Penasihat Akademik beserta jumlah mahasiswa bimbingan dan ringkasan pendampingannya.',
+    pa: 'Atur dan perbarui pembagian Dosen Penasihat Akademik untuk setiap mahasiswa.',
+    bimbingan: student
+      ? 'Ajukan jadwal konsultasi dan lihat catatan bimbingan Anda bersama Dosen PA.'
+      : admin
+        ? 'Pantau aktivitas bimbingan akademik dan catatan pertemuan antara mahasiswa dan Dosen PA.'
+        : 'Kelola jadwal konsultasi, catatan pertemuan, dan tindak lanjut bimbingan mahasiswa Anda.',
+    konfirmasi: student
+      ? 'Pantau status pengesahan kartu bimbingan akademik Anda.'
+      : admin
+        ? 'Tinjau dan sahkan kartu bimbingan akademik mahasiswa yang sudah disetujui Dosen PA.'
+        : 'Tinjau dan setujui kartu bimbingan mahasiswa yang telah memenuhi minimal 4 kali pertemuan.',
+    peringatan: 'Daftar pengingat penting terkait bimbingan akademik, risiko keterlambatan studi, dan tindak lanjut yang perlu segera ditangani.',
+    notifikasi: 'Daftar pengingat penting terkait bimbingan akademik, risiko keterlambatan studi, dan tindak lanjut yang perlu segera ditangani.',
+    profil: 'Lihat dan perbarui data diri, riwayat nilai semester, serta informasi akademik Anda.',
+    detail: 'Rincian lengkap data akademik, perkiraan kelulusan, dan riwayat bimbingan mahasiswa.',
+    laporan: 'Rekap data akademik dan perkiraan kelulusan mahasiswa yang siap diunduh atau dicetak sebagai laporan.',
+    pengguna: 'Kelola akun login untuk mahasiswa, dosen, dan pengelola jurusan.',
+    audit: 'Catatan aktivitas perubahan data dan tindakan penting yang dilakukan di dalam website.',
+    'audit-model': 'Informasi ringkas mengenai evaluasi hasil perkiraan kelulusan dan penjadwalan.',
+    pengaturan: 'Ubah kata sandi akun dan atur preferensi tampilan website Anda.',
+    panduan: 'Panduan singkat penggunaan fitur akademik, bimbingan, dan layanan mahasiswa.',
+    prestasi: student
+      ? 'Laporkan dan pantau status verifikasi bukti prestasi akademik maupun nonakademik Anda.'
+      : 'Pantau daftar kegiatan dan bukti prestasi mahasiswa.',
+  })[p] || 'Pantau data akademik dan pendampingan mahasiswa Teknik Informatika.';
   const banner = (
     <Banner
       title={p === 'dashboard' ? (admin ? (d.u.role === 'kajur' ? 'Selamat datang, Ketua Jurusan!' : 'Selamat datang, Administrator!') : student ? 'Selamat datang, ' + d.display_name + '!' : 'Selamat datang, Bapak/Ibu Dosen!') : (p === 'prestasi' && student ? 'Laporan Bukti Prestasi' : d.title)}
-      role={'PORTAL ' + ROLE[d.u.role].toUpperCase()}
-      hero={p === 'dashboard'}
+      sub={topik2Sub}
+      role=""
+      hero={true}
+      heroImg="/static/fakultas-teknik-uho.webp"
+      heroAlt="Gedung Fakultas Teknik UHO"
+      heroCls="v7-hero-ft"
     />
   );
   let body = null;

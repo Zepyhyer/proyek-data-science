@@ -89,8 +89,8 @@ export function Confirmations({ app, d }) {
           <div className="v10-bulk-head">
             <b>
               {bulkMode === 'all'
-                ? `Konfirmasi Setujui Semua — ${waitingCf.length} kartu 4 sesi akan disahkan`
-                : `Konfirmasi Pengesahan Terpilih — ${selectedIds.length} kartu 4 sesi akan disahkan`}
+                ? `Konfirmasi Setujui Semua: ${waitingCf.length} kartu 4 sesi akan disahkan`
+                : `Konfirmasi Pengesahan Terpilih: ${selectedIds.length} kartu 4 sesi akan disahkan`}
             </b>
             <small>Setiap mahasiswa akan menerima notifikasi dan dicatat per-mahasiswa pada Riwayat Audit sistem.</small>
           </div>

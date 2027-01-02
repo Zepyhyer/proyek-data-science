@@ -9,7 +9,6 @@ import {
   KbkBadge,
   Loader,
   Meter,
-  AnggotaMeter,
   NoteStrip,
   NotesCard,
   OverTag,
@@ -1504,6 +1503,144 @@ function BimbinganTerukurModal({open, onClose, dosenName, summary, students = []
   return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
 
+function BimbinganTaDosenModal({dosen, onClose}) {
+  const [roleTab, setRoleTab] = React.useState('semua');
+  const [search, setSearch] = React.useState('');
+
+  React.useEffect(() => {
+    if (!dosen) return;
+    setRoleTab('semua');
+    setSearch('');
+    const onKey = e => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [dosen, onClose]);
+
+  if (!dosen) return null;
+
+  const list = (dosen.ta_students || []).filter(x => !x.is_lulus);
+  const p1Count = list.filter(x => x.peran.includes('1')).length;
+  const p2Count = list.filter(x => x.peran.includes('2')).length;
+  const ql = search.trim().toLowerCase();
+  const shown = list.filter(x => {
+    if (roleTab === 'p1' && !x.peran.includes('1')) return false;
+    if (roleTab === 'p2' && !x.peran.includes('2')) return false;
+    if (!ql) return true;
+    return (x.nama + ' ' + x.nim + ' ' + x.angkatan + ' ' + x.peran + ' ' + x.tahap).toLowerCase().includes(ql);
+  });
+
+  const modal = (
+    <div
+      className="t1-modal-bg t1-bimb-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="t1-ta-dosen-modal-title"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="t1-modal t1-bimb-modal t1-ta-dosen-modal">
+        <div className="t1-modal-head">
+          <div>
+            <span className="t1-prop-eyebrow">MAHASISWA BIMBINGAN TA AKTIF</span>
+            <h3 id="t1-ta-dosen-modal-title">{dosen.Dosen}</h3>
+            <p className="t1-prop-sub">
+              <b>{num(list.length)} mahasiswa aktif</b> · khusus Pembimbing 1 &amp; 2 (tidak termasuk penguji)
+            </p>
+          </div>
+          <button
+            type="button"
+            className="t1-modal-close"
+            aria-label="Tutup daftar bimbingan TA"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+
+        {(list.length > 6 || (p1Count > 0 && p2Count > 0)) && (
+          <div className="t1-ta-modal-tools">
+            {p1Count > 0 && p2Count > 0 && (
+              <div className="t1-bimb-tabs" role="tablist" aria-label="Filter peran pembimbing">
+                {[
+                  ['semua', `Semua (${list.length})`],
+                  ['p1', `Pembimbing 1 (${p1Count})`],
+                  ['p2', `Pembimbing 2 (${p2Count})`],
+                ].map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={roleTab === k}
+                    className={'t1-bimb-tab' + (roleTab === k ? ' is-active' : '')}
+                    onClick={() => setRoleTab(k)}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
+            {list.length > 6 && (
+              <input
+                type="text"
+                className="t1-ta-modal-search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Cari nama atau NIM…"
+                aria-label="Cari mahasiswa bimbingan TA"
+              />
+            )}
+          </div>
+        )}
+
+        <div className="t1-bimb-list-wrap">
+          {shown.length === 0 ? (
+            <p className="muted" style={{textAlign: 'center', padding: '18px 0'}}>
+              Tidak ada mahasiswa bimbingan TA aktif pada filter ini.
+            </p>
+          ) : (
+            <ul className="t1-ta-stu-list">
+              {shown.map((m, idx) => (
+                <li
+                  key={m.nim || idx}
+                  className="t1-ta-stu-row"
+                  style={{animationDelay: Math.min(idx * 24, 240) + 'ms'}}
+                >
+                  <div className="t1-ta-stu-main">
+                    <a className="t1-ta-stu-name" href={'/detail/' + encodeURIComponent(m.nim)}>
+                      {m.nama}
+                    </a>
+                    <div className="t1-ta-stu-meta">
+                      <code>{m.nim}</code>
+                      {m.angkatan && <span>Angkatan {m.angkatan}</span>}
+                    </div>
+                  </div>
+                  <div className="t1-ta-stu-tags">
+                    <Pill kind={m.peran.includes('1') ? 'blue' : 'pending'}>
+                      {m.peran === 'Pembimbing 1' ? 'P1' : m.peran === 'Pembimbing 2' ? 'P2' : 'P1 & P2'}
+                    </Pill>
+                    <Pill kind="pending">{m.tahap || 'Aktif'}</Pill>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="t1-modal-foot">
+          <button type="button" className="btn primary" onClick={onClose}>
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+}
+
 export function Beban({ui, role, rawRole}) {
   const state = useSection('beban');
   const [pick, setPick] = React.useState('');
@@ -1513,6 +1650,7 @@ export function Beban({ui, role, rawRole}) {
   const [kuotaF, setKuotaF] = React.useState('');
   const [semesterF, setSemesterF] = React.useState(null);
   const [monModalOpen, setMonModalOpen] = React.useState(false);
+  const [taModalDosen, setTaModalDosen] = React.useState(null);
 
   return (
     <Loader state={state}>
@@ -1668,7 +1806,7 @@ export function Beban({ui, role, rawRole}) {
 
               <ui.Card
                 title={<><ui.Icon name="bars" /> Bobot &amp; Kapasitas Bimbingan Anda</>}
-                sub="Kuota per semester: Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + Anggota 2) = 8 mahasiswa. Beban aktif otomatis berkurang saat mahasiswa lulus dan diberi tanda OVER jika melebihi kuota."
+                sub="Batas kuota semester ini adalah 8 mahasiswa untuk masing-masing peran (Pembimbing 1, Pembimbing 2, Ketua Penguji, dan Anggota Penguji)."
               >
                 <ul className="t1-load-bars">
                   {bebanRows.map(([lbl, used, cap, sisa, over, detail]) => {
@@ -1747,7 +1885,7 @@ export function Beban({ui, role, rawRole}) {
                   </div>
                   <div>
                     <small>Riwayat Tugas Akhir</small>
-                    <b>{mine.TA} judul tercatat</b>
+                    <b>{mine.TA_Riwayat ?? mine.TA} judul tercatat</b>
                   </div>
                   <div>
                     <small>Mata Kuliah Diampu</small>
@@ -1929,8 +2067,7 @@ export function Beban({ui, role, rawRole}) {
                       <th scope="col" rowSpan={2}>Pembimbing 1</th>
                       <th scope="col" rowSpan={2}>Pembimbing 2</th>
                       <th scope="col" rowSpan={2}>Ketua Penguji</th>
-                      <th scope="col" rowSpan={2}>Anggota Penguji 1</th>
-                      <th scope="col" rowSpan={2}>Anggota Penguji 2</th>
+                      <th scope="col" rowSpan={2}>Anggota Penguji</th>
                       <th scope="colgroup" colSpan={2} className="t1-lulus-group-th">
                         <ColumnFilter
                           label={lulusColTitle}
@@ -1967,7 +2104,21 @@ export function Beban({ui, role, rawRole}) {
                             <td><KbkBadge value={p.KBK} /></td>
                             <td>{p.MK}</td>
                             <td>{p.Pub}</td>
-                            <td>{p.TA}</td>
+                            <td>
+                              {Number(p.TA || 0) > 0 ? (
+                                <button
+                                  type="button"
+                                  className="t1-ta-count-btn"
+                                  onClick={() => setTaModalDosen(p)}
+                                  title={'Lihat daftar ' + num(p.TA) + ' mahasiswa bimbingan TA ' + p.Dosen}
+                                  aria-label={'Lihat ' + num(p.TA) + ' mahasiswa bimbingan TA ' + p.Dosen}
+                                >
+                                  {num(p.TA)}
+                                </button>
+                              ) : (
+                                <span className="muted">0</span>
+                              )}
+                            </td>
                             <td><Meter used={p.P1 || 0} cap={p.Kapasitas_P1 ?? 8} /></td>
                             <td><Meter used={p.P2 || 0} cap={p.Kapasitas_P2 ?? 8} /></td>
                             <td>
@@ -1976,8 +2127,9 @@ export function Beban({ui, role, rawRole}) {
                                 {p.bisa_ketua_penguji === false && <small className="muted">Hanya Anggota</small>}
                               </div>
                             </td>
-                            <td><AnggotaMeter own={ang1} total={angTot} cap={capAng} /></td>
-                            <td><AnggotaMeter own={ang2} total={angTot} cap={capAng} /></td>
+                            <td title={`Anggota 1: ${num(ang1)} · Anggota 2: ${num(ang2)}`}>
+                              <Meter used={angTot} cap={capAng} />
+                            </td>
                             <td className="t1-lulus-num-td" title={'Total lulusan Pembimbing 1 semua semester: ' + num(p.Lulus_P1 || 0)}>
                               <b>{num(getLulusP1(p))}</b>
                             </td>
@@ -1989,13 +2141,15 @@ export function Beban({ui, role, rawRole}) {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={13} className="empty">Tidak ada data yang sesuai.</td>
+                        <td colSpan={12} className="empty">Tidak ada data yang sesuai.</td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
             </ui.Card>
+
+            <BimbinganTaDosenModal dosen={taModalDosen} onClose={() => setTaModalDosen(null)} />
 
             {!['admin', 'kajur'].includes(rawRole) && (
               <ui.Card
@@ -2076,7 +2230,7 @@ export function Beban({ui, role, rawRole}) {
                   </div>
                   <div>
                     <small>Riwayat Tugas Akhir</small>
-                    <b>{mine.TA} judul tercatat</b>
+                    <b>{mine.TA_Riwayat ?? mine.TA} judul tercatat</b>
                   </div>
                   <div>
                     <small>Mata Kuliah Diampu</small>

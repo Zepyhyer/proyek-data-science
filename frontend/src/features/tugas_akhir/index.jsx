@@ -1,6 +1,6 @@
 import React from 'react';
 import './tugas_akhir.css';
-import {EYEBROW, GROUP_LABEL, SUB_BY_ROLE, SuccessPopupHost, TOPIC1_PAGES} from './TugasAkhirShared.jsx';
+import {GROUP_LABEL, SUB_BY_ROLE, SuccessPopupHost, TOPIC1_PAGES} from './TugasAkhirShared.jsx';
 import {BerandaTA, PengajuanJudul, StatusSaya, TugasAkhirDosen} from './PengajuanStatusView.jsx';
 import {Monitoring, Rekomendasi} from './SeleksiMonitoringView.jsx';
 import {Beban, Jadwal} from './JadwalBebanView.jsx';
@@ -90,11 +90,11 @@ export function Topic1Pages({app, d, ui}) {
       <ui.Banner
         title={d.title}
         sub={sub}
-        role={p === 'ta-monitoring' ? '' : EYEBROW[rawRole] || 'TUGAS AKHIR'}
-        hero={p === 'ta-beranda' || p === 'ta-monitoring'}
-        heroImg={p === 'ta-monitoring' ? '/static/fakultas-teknik-uho.webp' : undefined}
-        heroAlt={p === 'ta-monitoring' ? 'Gedung Fakultas Teknik UHO' : undefined}
-        heroCls={p === 'ta-monitoring' ? 'v7-hero-ft' : ''}
+        role=""
+        hero={true}
+        heroImg="/static/fakultas-teknik-uho.webp"
+        heroAlt="Gedung Fakultas Teknik UHO"
+        heroCls="v7-hero-ft"
       />
       {body}
       <SuccessPopupHost />

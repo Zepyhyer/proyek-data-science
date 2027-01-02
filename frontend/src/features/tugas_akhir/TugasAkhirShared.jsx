@@ -30,31 +30,31 @@ export const EYEBROW = {
 };
 
 export const SUB_BY_ROLE = {
-  'ta-status': () => 'Pantau tahap pengerjaan, batas waktu 90/180 hari, serta pembimbing dan penguji tugas akhir Anda.',
+  'ta-status': () => 'Pantau tahap pengerjaan, batas waktu 90 atau 180 hari, serta dosen pembimbing dan penguji tugas akhir Anda.',
   'ta-pengajuan': () =>
-    'Ajukan rencana judul, abstrak singkat, serta lampiran Dokumen Pengajuan Judul Tugas Akhir, Dokumen Matriks Tugas Akhir, dan Dokumen Kemiripan Judul (Plagiarisme) (PDF/DOCX, opsional). Kelola juga progres tahap dari Pengajuan Judul, Pengajuan Proposal, Sidang Komisi, hingga Ujian Skripsi.',
+    'Ajukan rencana judul, abstrak singkat, dan berkas pendukung tugas akhir, lalu pantau proses persetujuannya hingga ujian skripsi.',
   'ta-tugas-akhir': () =>
-    'Ringkasan jumlah dan daftar tugas akhir mahasiswa di mana Anda bertugas sebagai Pembimbing 1, Pendamping (P2), maupun Dosen Penguji.',
+    'Daftar mahasiswa tugas akhir yang sedang Anda bimbing maupun uji.',
   'ta-beranda': () =>
-    'Rekomendasi pembimbing berbasis keahlian, pemantauan progres tugas akhir 90/180 hari, dan penjadwalan ujian 4 ruangan.',
+    'Pantau ringkasan progres tugas akhir mahasiswa, kandidat dosen pembimbing, dan mahasiswa yang melewati batas waktu pengerjaan.',
   'ta-rekomendasi': role =>
     role === 'admin'
-      ? 'Tinjau pengajuan judul mahasiswa, ubah atau sahkan Pembimbing 1, Pendamping (P2), dan Tim Penguji, atau tolak pengajuan judul yang perlu direvisi.'
-      : 'Lihat pengajuan judul mahasiswa dan simulasikan rekomendasi pembimbing atau penguji. Perubahan resmi hanya dilakukan oleh Admin Prodi.',
+      ? 'Tinjau pengajuan judul tugas akhir mahasiswa, tetapkan pembimbing dan tim penguji, atau kembalikan pengajuan yang perlu direvisi.'
+      : 'Lihat pengajuan judul tugas akhir mahasiswa serta rekomendasi calon pembimbing dan penguji.',
   'ta-monitoring': role =>
     role === 'dosen'
-      ? 'Pantau perkembangan tugas akhir mahasiswa bimbingan dan ujian Anda — batas waktu maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.'
-      : 'Pantau perkembangan tugas akhir mahasiswa beserta batas waktu pengerjaannya — maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.',
+      ? 'Pantau perkembangan tugas akhir mahasiswa bimbingan dan ujian Anda, dengan batas maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.'
+      : 'Pantau perkembangan tugas akhir mahasiswa beserta batas waktu pengerjaannya, maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.',
   'ta-jadwal': role =>
     role === 'mahasiswa'
-      ? 'Lihat jadwal ujian proposal, hasil, atau sidang tugas akhir Anda yang ditetapkan oleh Admin Prodi (khusus hari Jumat).'
+      ? 'Lihat jadwal ujian proposal, hasil, atau skripsi Anda yang telah ditetapkan oleh jurusan pada hari Jumat.'
       : role === 'dosen'
-        ? 'Menampilkan khusus jadwal ujian hari Jumat di mana Anda bertugas sebagai Pembimbing atau Penguji (maks. 2 mahasiswa di jam yang sama).'
-        : 'Tentukan jadwal ujian resmi khusus hari Jumat pada 3 sesi (Pagi 08:00–10:00 · Siang 13:00–15:00 · Sore 15:30–17:30). Setiap dosen maksimal 2 mahasiswa di jam yang sama.',
+        ? 'Lihat jadwal ujian tugas akhir hari Jumat untuk mahasiswa yang Anda bimbing atau uji.'
+        : 'Kelola jadwal ujian tugas akhir hari Jumat pada sesi Pagi, Siang, dan Sore sesuai ketersediaan dosen.',
   'ta-beban': role =>
     role === 'dosen'
-      ? 'Lihat profil keahlian, bobot & kuota bimbingan pribadi Anda per semester (Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, Anggota Penguji 1 + 2 = 8 · lebih dari batas ditandai OVER), serta jadwal mengajar Anda.'
-      : 'Beban aktif otomatis berkurang saat mahasiswa lulus dan bertambah saat ada pengajuan baru. Kuota seragam seluruh dosen (TI & Nonbase): Pembimbing 1 = 8, Pembimbing 2 = 8, Ketua Penguji = 8, dan Anggota Penguji (gabungan Anggota 1 + 2) = 8 / semester (lebih dari batas ditandai OVER).',
+      ? 'Lihat kuota bimbingan, jadwal mengajar, dan daftar mahasiswa tugas akhir Anda pada semester ini (batas maksimal 8 mahasiswa per peran).'
+      : 'Pantau kuota dan jumlah bimbingan serta penguji setiap dosen pada semester ini. Batas maksimal masing-masing 8 mahasiswa untuk Pembimbing 1, Pembimbing 2, Ketua Penguji, dan Anggota Penguji.',
 };
 
 export const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];

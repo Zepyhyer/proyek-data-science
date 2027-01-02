@@ -52,7 +52,7 @@ export function Password({ app, d }) {
         {['mahasiswa', 'dosen'].includes(d.u.role) && (
           <Card
             title="Foto Profil Akun"
-            sub="Unggah foto WebP (disarankan), PNG, atau JPG maks. 3 MB — otomatis dikompres ke WebP agar ringan."
+            sub="Unggah foto WebP (disarankan), PNG, atau JPG maks. 3 MB, ukuran gambar akan disesuaikan secara otomatis."
           >
             <Form app={app} d={d} action="/account/photo" cls="form-stack">
               <div className="t1-photo-upload-row">

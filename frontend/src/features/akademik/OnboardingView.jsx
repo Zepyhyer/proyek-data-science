@@ -397,8 +397,8 @@ export function OnboardingView({ app, d, standalone = false }) {
             isMaba
               ? `Terdeteksi dari NIM (${ob.nim}) sebagai Mahasiswa Baru Angkatan ${policy.angkatan} (Semester 1).`
               : needSem4
-                ? `Angkatan ${policy.angkatan} (Semester ${policy.semester_berjalan}) — lengkapi riwayat IPS Semester 1–4, IPK Semester 4, SKS Kumulatif, dan MK Mengulang agar selaras dengan Prediksi Kelulusan.`
-                : `Angkatan ${policy.angkatan} (Semester ${policy.semester_berjalan}) — lengkapi riwayat IPS Semester 1–${reqSems} dan IPK terkini Anda.`
+                ? `Angkatan ${policy.angkatan} (Semester ${policy.semester_berjalan}). Lengkapi riwayat IPS Semester 1 sampai 4, IPK Semester 4, SKS Kumulatif, dan MK Mengulang agar selaras dengan Prediksi Kelulusan.`
+                : `Angkatan ${policy.angkatan} (Semester ${policy.semester_berjalan}). Lengkapi riwayat IPS Semester 1 sampai ${reqSems} dan IPK terkini Anda.`
           }
         >
           {isMaba ? (

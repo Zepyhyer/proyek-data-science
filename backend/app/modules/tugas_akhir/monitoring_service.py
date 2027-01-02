@@ -1159,16 +1159,20 @@ class MonitoringMixin:
         lulus_p1_by_sem = defaultdict(Counter)
         lulus_p2_by_sem = defaultdict(Counter)
         ta_cnt = Counter()
+        ta_riwayat_cnt = Counter()
 
         for r in mon_rows:
             is_lulus = r.get("tahap") == "Wisuda" or r.get("kategori") == "Lulus"
+            is_do = r.get("tahap") == "DO"
             p1k = self.dosen_key(r.get("P1"))
             p2k = self.dosen_key(r.get("P2"))
             u_keys = self.extract_keys(r.get("penguji"))
 
             distinct_p = list(dict.fromkeys(k for k in (p1k, p2k) if k and k in self.profile_by_key))
             for pk in distinct_p:
-                ta_cnt[pk] += 1
+                ta_riwayat_cnt[pk] += 1
+                if not is_lulus and not is_do:
+                    ta_cnt[pk] += 1
 
             if is_lulus:
                 sem_lbl = str(r.get("semester_lulus") or "").strip()
@@ -1232,6 +1236,7 @@ class MonitoringMixin:
             lulus_p1 = int(lulus_p1_cnt[k])
             lulus_p2 = int(lulus_p2_cnt[k])
             ta_total = int(ta_cnt[k])
+            ta_riwayat = int(ta_riwayat_cnt[k])
             mk_live = self._distinct_mk_count(k)
             base_p1 = int(p.get("P1") or 0)
             base_p2 = int(p.get("P2") or 0)
@@ -1240,6 +1245,7 @@ class MonitoringMixin:
             row.update(
                 MK=str(mk_live) if mk_live > 0 else str(p.get("MK") or "0"),
                 TA=str(ta_total),
+                TA_Riwayat=str(ta_riwayat),
                 P1=p1,
                 P2=p2,
                 Total_Pembimbing=total_bimb,
@@ -1837,9 +1843,32 @@ class MonitoringMixin:
         _, live_sum = self.live_summary(rows=mon_rows)
         sum_by_name = {norm(s["Dosen"]): s for s in live_sum if int(s.get("terukur") or 0) > 0}
         measured_by_key = defaultdict(list)
+        ta_students_by_key = defaultdict(list)
         for r in mon_rows:
-            if r.get("tahap") in ("Wisuda", "DO") or r.get("kategori") == "Lulus":
+            is_lulus = r.get("tahap") == "Wisuda" or r.get("kategori") == "Lulus"
+            if is_lulus or r.get("tahap") == "DO":
                 continue
+            p1k = self.dosen_key(r.get("P1"))
+            p2k = self.dosen_key(r.get("P2"))
+            distinct_p = list(dict.fromkeys(k for k in (p1k, p2k) if k and k in self.profile_by_key))
+            for pk in distinct_p:
+                if pk == p1k and pk == p2k:
+                    peran_ta = "Pembimbing 1 & 2"
+                elif pk == p1k:
+                    peran_ta = "Pembimbing 1"
+                else:
+                    peran_ta = "Pembimbing 2"
+                ta_students_by_key[pk].append(
+                    dict(
+                        nim=r.get("nim") or "",
+                        nama=r.get("nama") or "",
+                        angkatan=str(r.get("angkatan") or ""),
+                        tahap=r.get("tahap") or "",
+                        peran=peran_ta,
+                        is_lulus=False,
+                    )
+                )
+
             hari_n = r.get("hari_n")
             if hari_n is None:
                 continue
@@ -1871,6 +1900,14 @@ class MonitoringMixin:
                 )
         for dk in measured_by_key:
             measured_by_key[dk].sort(key=lambda x: (0 if x["lewat_batas"] else 1, -(x["hari_n"] or 0), x["nama"].casefold()))
+        for dk in ta_students_by_key:
+            ta_students_by_key[dk].sort(
+                key=lambda x: (
+                    1 if x["is_lulus"] else 0,
+                    -(int(x["angkatan"]) if x["angkatan"].isdigit() else 0),
+                    x["nama"].casefold(),
+                )
+            )
 
         sem_totals = Counter()
         for r in mon_rows:
@@ -1892,6 +1929,7 @@ class MonitoringMixin:
             row = dict(p)
             row["monitoring"] = sum_by_name.get(norm(p["Dosen"]))
             row["monitoring_students"] = measured_by_key.get(p["key"], [])
+            row["ta_students"] = ta_students_by_key.get(p["key"], [])
             row["saya"] = p["key"] == mine
             profiles.append(row)
         allowed_keys = [p["key"] for p in sorted(self.d["profiles"], key=lambda x: x["Dosen"].casefold())]

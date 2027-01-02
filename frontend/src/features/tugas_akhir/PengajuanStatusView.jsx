@@ -842,14 +842,11 @@ export function StatusSaya({app, d, ui}) {
                                 disabled={
                                   stageBusy === item.id ||
                                   jadwalBusy === item.id ||
-                                  item.status !== 'Ditetapkan' ||
                                   item.bisa_lanjut_tahap === false
                                 }
                                 title={
                                   item.alasan_tunggu_tahap ||
-                                  (item.status !== 'Ditetapkan'
-                                    ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
-                                    : 'Lanjutkan ke tahap ' + item.tahap_berikutnya)
+                                  ('Lanjutkan ke tahap ' + item.tahap_berikutnya)
                                 }
                                 onClick={() => advanceStageStatus(item)}
                               >
@@ -1608,14 +1605,11 @@ export function PengajuanJudul({app, d, ui}) {
                         disabled={
                           stageBusyId === activeSub.id ||
                           jadwalBusyId === activeSub.id ||
-                          activeSub.status !== 'Ditetapkan' ||
                           activeSub.bisa_lanjut_tahap === false
                         }
                         title={
                           activeSub.alasan_tunggu_tahap ||
-                          (activeSub.status !== 'Ditetapkan'
-                            ? 'Tombol aktif setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi.'
-                            : 'Lanjutkan ke tahap ' + activeSub.tahap_berikutnya)
+                          ('Lanjutkan ke tahap ' + activeSub.tahap_berikutnya)
                         }
                         onClick={() => advanceStage(activeSub)}
                       >

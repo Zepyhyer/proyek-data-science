@@ -318,13 +318,13 @@ class PengajuanMixin:
 
             bisa_lanjut_tahap = False
             alasan_tunggu_tahap = ""
-            if sudah_lulus:
+            if sudah_lulus or item.get("status") == "Ditolak":
                 bisa_lanjut_tahap = False
+            elif not STRICT_EXAM_DATE:
+                bisa_lanjut_tahap = True
             elif item.get("status") != "Ditetapkan":
                 bisa_lanjut_tahap = False
                 alasan_tunggu_tahap = "Menunggu penetapan Pembimbing 1 & 2 oleh Ketua Jurusan / Prodi."
-            elif not STRICT_EXAM_DATE:
-                bisa_lanjut_tahap = True
             elif cur_stage == "Pengajuan Judul":
                 bisa_lanjut_tahap = True
             elif cur_stage == "Pengajuan Proposal":
@@ -1163,9 +1163,15 @@ class PengajuanMixin:
             if row["status"] == "Ditolak":
                 raise ValueError("Pengajuan yang ditolak tidak dapat dilanjutkan ke tahap berikutnya.")
             if row["status"] != "Ditetapkan":
-                raise ValueError(
-                    "Tahap pengajuan baru dapat dilanjutkan setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi."
+                if STRICT_EXAM_DATE:
+                    raise ValueError(
+                        "Tahap pengajuan baru dapat dilanjutkan setelah Pembimbing 1 & 2 ditetapkan oleh Ketua Jurusan / Prodi."
+                    )
+                c.execute(
+                    "UPDATE topik1_pengajuan SET status='Ditetapkan', ditetapkan_oleh=?, updated_at=? WHERE id=?",
+                    ("Penetapan Otomatis (Demo)", ts, pid),
                 )
+                row = c.execute("SELECT * FROM topik1_pengajuan WHERE id=?", (pid,)).fetchone()
             nim_std = norm_nim(row["nim"])
             if c.execute("SELECT 1 FROM topik1_kelulusan WHERE nim=?", (nim_std,)).fetchone():
                 raise ValueError("Tugas Akhir Anda sudah berstatus Lulus / Wisuda.")

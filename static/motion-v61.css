@@ -99,6 +99,10 @@ html:not(.motion-on) .v6-line,html.v6-reduce .v6-line{stroke-dashoffset:0!import
 .v8-onb-field>span{font-size:13px;font-weight:600;color:#1e293b}
 .v8-onb-field input,.v8-onb-field select,.v8-onb-field textarea{width:100%;padding:10px 12px;border-radius:11px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font:inherit;font-size:14px;transition:border-color .18s,box-shadow .18s}
 .v8-onb-field input:focus,.v8-onb-field select:focus,.v8-onb-field textarea:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+.v8-onb-field .t1-select-btn.t1-select-form{min-height:43px;padding:10px 12px;border-radius:11px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:14px;font-weight:500}
+.v8-onb-field .t1-select-btn.t1-select-form:hover:not(:disabled){background:#f8fbff;border-color:#7ba6f2}
+.v8-onb-field .t1-select-btn.t1-select-form.open{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14);background:#fff}
+.v8-onb-sem-card .v8-onb-field .t1-select-btn.t1-select-form{min-height:40px;padding:8px 11px;font-size:13.5px}
 .v8-onb-field input:disabled{background:#f1f5f9;color:#64748b;cursor:not-allowed}
 .v8-onb-maba-note{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:14px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a}
 .v8-onb-maba-note b{display:block;margin-bottom:4px;font-size:14.5px}

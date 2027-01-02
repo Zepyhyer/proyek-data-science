@@ -7,6 +7,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
+from backend.app.core.config import ROOT
 from backend.app.core.database import (
     audit,
     cohort_from_nim,
@@ -58,29 +59,69 @@ ASAL_DAERAH_SUGGESTIONS = (
     "Kab. Wakatobi",
 )
 
+_WILAYAH_CACHE: list[dict[str, str]] | None = None
+
+
+def indonesia_regions() -> list[dict[str, str]]:
+    """Muat daftar 514 Kabupaten/Kota (38 Provinsi) seluruh Indonesia dari data/akademik/wilayah_indonesia.json."""
+    global _WILAYAH_CACHE
+    if _WILAYAH_CACHE is not None:
+        return _WILAYAH_CACHE
+    path = ROOT / "data" / "akademik" / "wilayah_indonesia.json"
+    if path.is_file():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            items = [
+                {"nama": str(x["nama"]).strip(), "provinsi": str(x.get("provinsi") or "").strip()}
+                for x in raw
+                if isinstance(x, dict) and str(x.get("nama") or "").strip()
+            ]
+            if items:
+                _WILAYAH_CACHE = items
+                return _WILAYAH_CACHE
+        except Exception:
+            pass
+    _WILAYAH_CACHE = [{"nama": a, "provinsi": "Sulawesi Tenggara"} for a in ASAL_DAERAH_SUGGESTIONS]
+    return _WILAYAH_CACHE
+
 
 def cohort_policy(nim: str, fallback_cohort=None) -> dict:
-    """Hitung angkatan dari NIM (E1E1XX...) dan kebutuhan riwayat IPS/IPK sesuai semester aktif 20261."""
+    """Hitung angkatan dari NIM (E1E1XX...) dan kebutuhan riwayat IPS/IPK sesuai kalender akademik UHO.
+
+    Kalender akademik UHO:
+    - Semester Ganjil (YYYY1): Agustus (8) s.d. Januari (1) tahun berikutnya
+    - Semester Genap  (YYYY2): Februari (2) s.d. Juli (7) tahun berikutnya
+    Selaras dengan perhitungan elapsed semester di database.py, akademik/router.py, dan sync.py.
+    """
     angkatan = cohort_from_nim(nim, fallback_cohort)
-    ref_year = max(2026, now().year)
-    sem_berjalan = max(1, (ref_year - angkatan) * 2 + 1)
-    is_maba = angkatan >= ref_year
+    cur = now()
+    if cur.month >= 8:
+        acad_year, term_code = cur.year, 1
+    elif cur.month == 1:
+        acad_year, term_code = cur.year - 1, 1
+    else:
+        acad_year, term_code = cur.year - 1, 2
+    if acad_year < 2026:
+        acad_year, term_code = 2026, 1
+
+    sem_berjalan = max(1, (acad_year - angkatan) * 2 + term_code)
+    is_maba = angkatan >= acad_year and sem_berjalan <= 1
     if is_maba:
         required_semesters = 0
         need_sem4_summary = False
-        semester_label = f"Mahasiswa Baru · Semester 1 (Angkatan {angkatan})"
-    elif sem_berjalan <= 3:
-        required_semesters = 2
+        semester_label = "Mahasiswa Baru · Semester 1"
+    elif sem_berjalan <= 4:
+        required_semesters = min(4, sem_berjalan - 1)
         need_sem4_summary = False
-        semester_label = f"Semester {sem_berjalan} (Angkatan {angkatan})"
+        semester_label = f"Semester {sem_berjalan}"
     else:
         required_semesters = 4
         need_sem4_summary = True
-        semester_label = f"Semester {sem_berjalan} (Angkatan {angkatan})"
+        semester_label = f"Semester {sem_berjalan}"
     return {
         "angkatan": angkatan,
         "semester_berjalan": sem_berjalan,
-        "semester_aktif": f"{ref_year}1",
+        "semester_aktif": f"{acad_year}{term_code}",
         "is_maba": is_maba,
         "required_semesters": required_semesters,
         "need_sem4_summary": need_sem4_summary,
@@ -112,14 +153,19 @@ def build_onboarding_context(c, u: dict) -> dict:
     )
     email_init = (prof["email"] if prof and prof["email"] else "") or ""
 
-    asal_list = sorted(
-        set(ASAL_DAERAH_SUGGESTIONS)
-        | {
+    asal_list = list(indonesia_regions())
+    known_asal = {x["nama"].lower() for x in asal_list}
+    extra_asal = sorted(
+        {
             str(json.loads(r["data"]).get("asal_daerah") or "").strip()
             for r in c.execute("SELECT data FROM students").fetchall()
             if json.loads(r["data"]).get("asal_daerah")
         }
     )
+    for a in extra_asal:
+        if a and a.lower() not in known_asal:
+            asal_list.append({"nama": a, "provinsi": ""})
+            known_asal.add(a.lower())
 
     semesters = []
     for i in range(1, 5):

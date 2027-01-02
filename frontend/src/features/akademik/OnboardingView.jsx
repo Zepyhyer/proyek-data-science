@@ -1,5 +1,6 @@
 import React from 'react';
 import { Brand, Card, Form, Icon } from '../../components/CommonUI.jsx';
+import { StyledSelect } from '../../components/StyledSelect.jsx';
 
 const MINAT_CHIPS = [
   'Web Development',
@@ -69,6 +70,15 @@ export function OnboardingView({ app, d, standalone = false }) {
 
   const avgInfo = React.useMemo(() => computeAvgIps(form.semesters, reqSems), [form.semesters, reqSems]);
   const allCuti = reqSems > 0 && form.semesters.slice(0, reqSems).every(s => s.status === 'cuti');
+  const asalOptions = React.useMemo(
+    () =>
+      (opts.asal_daerah || []).map(item =>
+        item && typeof item === 'object'
+          ? { value: item.nama || '', label: item.nama || '', sub: item.provinsi || '' }
+          : { value: String(item), label: String(item), sub: '' }
+      ),
+    [opts.asal_daerah]
+  );
 
   const fail = msg => {
     setLocalErr(msg);
@@ -247,60 +257,78 @@ export function OnboardingView({ app, d, standalone = false }) {
           sub="Lengkapi identitas diri, asal daerah, agama, jalur masuk, dan kontak WhatsApp aktif Anda."
         >
           <div className="v8-onb-grid">
-            <label className="v8-onb-field">
+            <div className="v8-onb-field">
               <span>Jenis Kelamin <em className="red-text">*</em></span>
-              <select name="jenis_kelamin" value={form.jenis_kelamin} onChange={e => setVal('jenis_kelamin', e.target.value)} required>
-                <option value="">Pilih jenis kelamin…</option>
-                <option value="L">Laki-laki (L)</option>
-                <option value="P">Perempuan (P)</option>
-              </select>
-            </label>
-
-            <label className="v8-onb-field">
-              <span>Agama <em className="red-text">*</em></span>
-              <select name="agama" value={form.agama} onChange={e => setVal('agama', e.target.value)} required>
-                <option value="">Pilih agama…</option>
-                {(opts.agama || ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya']).map(a => (
-                  <option key={a} value={a}>{a}</option>
-                ))}
-              </select>
-            </label>
-
-            <label className="v8-onb-field">
-              <span>Asal Daerah (Kabupaten / Kota) <em className="red-text">*</em></span>
-              <input
-                name="asal_daerah"
-                list="v8-onb-asal-list"
-                value={form.asal_daerah}
-                onChange={e => setVal('asal_daerah', e.target.value)}
-                maxLength={100}
-                placeholder="Contoh: Kota Kendari, Kab. Konawe, Kab. Muna…"
-                required
+              <StyledSelect
+                value={form.jenis_kelamin}
+                options={[
+                  { value: 'L', label: 'Laki-laki (L)' },
+                  { value: 'P', label: 'Perempuan (P)' },
+                ]}
+                onChange={v => setVal('jenis_kelamin', v)}
+                variant="form"
+                placeholder="Pilih jenis kelamin…"
+                menuTitle="Pilih Jenis Kelamin"
+                ariaLabel="Jenis Kelamin"
               />
-              <datalist id="v8-onb-asal-list">
-                {(opts.asal_daerah || []).map(a => <option key={a} value={a} />)}
-              </datalist>
-            </label>
+            </div>
 
-            <label className="v8-onb-field">
+            <div className="v8-onb-field">
+              <span>Agama <em className="red-text">*</em></span>
+              <StyledSelect
+                value={form.agama}
+                options={(opts.agama || ['Islam', 'Kristen Protestan', 'Katolik', 'Hindu', 'Buddha', 'Konghucu', 'Lainnya']).map(a => ({ value: a, label: a }))}
+                onChange={v => setVal('agama', v)}
+                variant="form"
+                placeholder="Pilih agama…"
+                menuTitle="Pilih Agama"
+                ariaLabel="Agama"
+              />
+            </div>
+
+            <div className="v8-onb-field">
+              <span>Asal Daerah (Kabupaten / Kota) <em className="red-text">*</em></span>
+              <StyledSelect
+                value={form.asal_daerah}
+                options={asalOptions}
+                onChange={v => setVal('asal_daerah', v)}
+                variant="form"
+                searchable
+                wide
+                placeholder="Pilih kabupaten / kota asal…"
+                menuTitle="Pilih Asal Daerah (Seluruh Indonesia)"
+                searchPlaceholder="Cari kab./kota atau provinsi…"
+                ariaLabel="Asal Daerah"
+              />
+            </div>
+
+            <div className="v8-onb-field">
               <span>Jalur Masuk <em className="red-text">*</em></span>
-              <select name="jalur_masuk" value={form.jalur_masuk} onChange={e => setVal('jalur_masuk', e.target.value)} required>
-                <option value="">Pilih jalur masuk…</option>
-                {(opts.jalur_masuk || ['SNBP', 'SNBT', 'Mandiri']).map(j => (
-                  <option key={j} value={j}>{j}</option>
-                ))}
-              </select>
-            </label>
+              <StyledSelect
+                value={form.jalur_masuk}
+                options={(opts.jalur_masuk || ['SNBP', 'SNBT', 'Mandiri']).map(j => ({ value: j, label: j }))}
+                onChange={v => setVal('jalur_masuk', v)}
+                variant="form"
+                placeholder="Pilih jalur masuk…"
+                menuTitle="Pilih Jalur Masuk"
+                ariaLabel="Jalur Masuk"
+              />
+            </div>
 
-            <label className="v8-onb-field">
+            <div className="v8-onb-field">
               <span>Golongan UKT <em className="red-text">*</em></span>
-              <select name="golongan_ukt" value={form.golongan_ukt} onChange={e => setVal('golongan_ukt', e.target.value)} required>
-                <option value="">Pilih golongan UKT…</option>
-                {(opts.golongan_ukt || ['UKT-1', 'UKT-2', 'UKT-3', 'UKT-4', 'UKT-5', 'UKT-6', 'UKT-7', 'UKT-8', 'KIP-Kuliah']).map(u => (
-                  <option key={u} value={u}>{u}</option>
-                ))}
-              </select>
-            </label>
+              <StyledSelect
+                value={form.golongan_ukt}
+                options={(opts.golongan_ukt || ['UKT-1', 'UKT-2', 'UKT-3', 'UKT-4', 'UKT-5', 'UKT-6', 'UKT-7', 'UKT-8', 'KIP-Kuliah']).map(u => ({ value: u, label: u }))}
+                onChange={v => setVal('golongan_ukt', v)}
+                variant="form"
+                searchable
+                placeholder="Pilih golongan UKT…"
+                menuTitle="Pilih Golongan UKT"
+                searchPlaceholder="Cari golongan UKT…"
+                ariaLabel="Golongan UKT"
+              />
+            </div>
 
             <label className="v8-onb-field">
               <span>No. HP / WhatsApp Aktif <em className="red-text">*</em></span>
@@ -391,13 +419,21 @@ export function OnboardingView({ app, d, standalone = false }) {
                   return (
                     <div key={sem.index} className={'v8-onb-sem-card' + (isCuti ? ' is-cuti' : '')}>
                       <b>Semester {sem.index}</b>
-                      <label className="v8-onb-field">
+                      <div className="v8-onb-field">
                         <span>Status</span>
-                        <select value={sem.status || 'aktif'} onChange={e => setSemField(idx, 'status', e.target.value)}>
-                          <option value="aktif">Aktif</option>
-                          <option value="cuti">Cuti</option>
-                        </select>
-                      </label>
+                        <StyledSelect
+                          value={sem.status || 'aktif'}
+                          options={[
+                            { value: 'aktif', label: 'Aktif' },
+                            { value: 'cuti', label: 'Cuti' },
+                          ]}
+                          onChange={v => setSemField(idx, 'status', v)}
+                          variant="form"
+                          menuTitle={`Status Semester ${sem.index}`}
+                          ariaLabel={`Status Semester ${sem.index}`}
+                          dotColors={{ aktif: '#10b981', cuti: '#f59e0b' }}
+                        />
+                      </div>
                       <label className="v8-onb-field">
                         <span>IPS Semester {sem.index} {!isCuti && <em className="red-text">*</em>}</span>
                         <input
@@ -488,7 +524,9 @@ export function OnboardingView({ app, d, standalone = false }) {
                         placeholder={avgInfo.avg || '0.00 – 4.00'}
                       />
                       <small className="muted">
-                        {avgInfo.avg ? `Rata-rata otomatis: ${avgInfo.avg}.` : 'Terisi otomatis dari IPS semester 1–2.'}
+                        {avgInfo.avg
+                          ? `Rata-rata otomatis: ${avgInfo.avg}.`
+                          : `Terisi otomatis dari IPS semester ${reqSems > 1 ? `1–${reqSems}` : '1'}.`}
                       </small>
                     </label>
                     <label className="v8-onb-field">

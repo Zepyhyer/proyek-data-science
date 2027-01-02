@@ -109,8 +109,12 @@ export function StyledSelect({
     () =>
       (options || []).map(opt =>
         opt && typeof opt === 'object'
-          ? { value: String(opt.value ?? ''), label: String(opt.label ?? opt.value ?? '') }
-          : { value: String(opt), label: String(opt) }
+          ? {
+              value: String(opt.value ?? ''),
+              label: String(opt.label ?? opt.value ?? ''),
+              sub: opt.sub ? String(opt.sub) : '',
+            }
+          : { value: String(opt), label: String(opt), sub: '' }
       ),
     [options]
   );
@@ -127,14 +131,22 @@ export function StyledSelect({
       setQuery('');
       return;
     }
-    if (showSearch) {
-      const id = window.setTimeout(() => searchRef.current?.focus(), 35);
-      return () => window.clearTimeout(id);
-    }
-  }, [open, showSearch]);
+    const id = window.setTimeout(() => {
+      if (showSearch) searchRef.current?.focus();
+      menuRef.current?.querySelector('.t1-col-opt.active')?.scrollIntoView({ block: 'nearest' });
+    }, 35);
+    return () => window.clearTimeout(id);
+  }, [open, showSearch, menuRef]);
 
   const ql = query.trim().toLowerCase();
-  const visibleOpts = ql ? normalized.filter(o => o.label.toLowerCase().includes(ql) || o.value.toLowerCase().includes(ql)) : normalized;
+  const visibleOpts = ql
+    ? normalized.filter(
+        o =>
+          o.label.toLowerCase().includes(ql) ||
+          o.value.toLowerCase().includes(ql) ||
+          (o.sub && o.sub.toLowerCase().includes(ql))
+      )
+    : normalized;
 
   const menuStyle = {
     left: pos.left + 'px',
@@ -195,7 +207,10 @@ export function StyledSelect({
                     >
                       <span className="t1-select-opt-label">
                         {c && <span className="t1-select-dot" style={{ background: c }} aria-hidden="true" />}
-                        <span>{opt.label}</span>
+                        <span className="t1-select-opt-text">
+                          <span>{opt.label}</span>
+                          {opt.sub && <small className="t1-select-opt-sub">{opt.sub}</small>}
+                        </span>
                       </span>
                       {active && <span className="t1-col-check" aria-hidden="true">✓</span>}
                     </button>

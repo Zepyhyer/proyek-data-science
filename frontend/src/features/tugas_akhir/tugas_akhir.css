@@ -171,6 +171,10 @@
 .t1-select-btn.is-wisuda:hover:not(:disabled){background:#e4f6ed;border-color:#68c49b}
 .t1-select-opt-label{display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden}
 .t1-select-opt-label>span:not(.t1-select-dot){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t1-select-opt-text{display:grid;gap:1px;min-width:0;overflow:hidden}
+.t1-select-opt-text>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t1-select-opt-sub{font-size:11px;font-weight:400;color:var(--muted);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t1-col-opt.active .t1-select-opt-sub{color:var(--blue);opacity:.82}
 .t1-select-opt-label.is-placeholder{color:var(--muted);font-weight:400}
 .t1-select-dot{width:8px;height:8px;border-radius:50%;flex:none}
 .t1-col-opt.is-wisuda.active{background:#e7f8f0;color:#0e6f52}

@@ -131,6 +131,15 @@ def build_onboarding_context(c, u: dict) -> dict:
             }
         )
 
+    def _fmt_int_str(v, default=""):
+        if v is None or v == "":
+            return default
+        try:
+            fv = float(v)
+            return str(int(round(fv))) if fv.is_integer() else str(v)
+        except (TypeError, ValueError):
+            return str(v)
+
     return {
         "nim": nim,
         "nama": s.get("nama_mahasiswa") or nim,
@@ -158,8 +167,8 @@ def build_onboarding_context(c, u: dict) -> dict:
             "semesters": semesters,
             "ipk_sem4": "" if s.get("ipk_sem4") is None else str(s.get("ipk_sem4")),
             "ipk_terakhir_tersedia": "" if s.get("ipk_terakhir_tersedia") is None else str(s.get("ipk_terakhir_tersedia")),
-            "sks_kumulatif_sem4": "" if s.get("sks_kumulatif_sem4") is None else str(s.get("sks_kumulatif_sem4")),
-            "jml_mk_mengulang": "0" if s.get("jml_mk_mengulang") is None else str(s.get("jml_mk_mengulang")),
+            "sks_kumulatif_sem4": _fmt_int_str(s.get("sks_kumulatif_sem4"), ""),
+            "jml_mk_mengulang": _fmt_int_str(s.get("jml_mk_mengulang"), "0"),
             "keyword_minat": (minat["keyword_minat"] if minat and minat["keyword_minat"] else "") or "",
             "minat_sma": (minat["minat_sma"] if minat and minat["minat_sma"] else "") or "",
             "pengalaman_kuliah": (minat["pengalaman_kuliah"] if minat and minat["pengalaman_kuliah"] else "") or "",
@@ -386,11 +395,16 @@ def create_onboarding_router(render) -> APIRouter:
             )
 
             ts = stamp()
-            c.execute(
-                "INSERT INTO student_onboarding(nim,completed,required,completed_at,updated_at) VALUES(?,1,1,?,?) "
-                "ON CONFLICT(nim) DO UPDATE SET completed=1, completed_at=excluded.completed_at, updated_at=excluded.updated_at",
-                (nim, ts, ts),
+            updated = c.execute(
+                "UPDATE student_onboarding SET completed=1, required=1, completed_at=?, updated_at=? WHERE upper(nim)=upper(?)",
+                (ts, ts, nim),
             )
+            if not getattr(updated, "rowcount", 0):
+                c.execute(
+                    "INSERT INTO student_onboarding(nim,completed,required,completed_at,updated_at) VALUES(?,1,1,?,?) "
+                    "ON CONFLICT(nim) DO UPDATE SET completed=1, required=1, completed_at=excluded.completed_at, updated_at=excluded.updated_at",
+                    (nim, ts, ts),
+                )
             audit(
                 c,
                 u,

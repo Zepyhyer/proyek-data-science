@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 class SimilarityRequest(BaseModel):
     judul: str = Field(..., min_length=5, description="Usulan judul Tugas Akhir")
     abstrak: Optional[str] = Field("", description="Abstrak / deskripsi singkat (opsional)")
+    peminatan: Optional[str] = Field("AUTO", description="Peminatan / KK: AUTO, KBJ, KCV, atau RPL")
     top_k: int = Field(5, ge=1, le=20, description="Jumlah TA termirip yang ditampilkan")
 
 

@@ -16,7 +16,7 @@ export const NAV_GROUPS = [
   ['Tren & Kemiripan TA', 'chart', ['tren-topik', 'cek-kemiripan', 'keselarasan-roadmap', 'dosen-penguji', 'arsip-ta']],
   ['Tugas Akhir', 'book', ['ta-beranda', 'ta-status', 'ta-pengajuan', 'ta-tugas-akhir', 'ta-rekomendasi', 'ta-monitoring', 'ta-jadwal', 'ta-beban']],
   ['Prediksi Kelulusan', 'cap', ['monitoring', 'ringkasan-prediksi', 'prediksi', 'mahasiswa-berisiko']],
-  ['Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi-detail', 'prestasi-saya']],
+  ['Minat & Bakat', 'target', ['minat-bakat', 'minat-simulasi', 'minat-saya', 'minat-bimbingan', 'optimasi-pa', 'prestasi-detail', 'prestasi-saya', 'beasiswa', 'beasiswa-saya']],
   ['EDOM', 'bars', ['edom', 'edom-kelola', 'edom-isi', 'edom-saya']],
 ];
 

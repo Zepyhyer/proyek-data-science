@@ -14,18 +14,19 @@ const T4_FILTERS = [
 export function T4DosenPage() {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('all');
+  const [sortBy, setSortBy] = useState('menguji');
   const [data, setData] = useState({ summary: {}, items: [] });
   const [err, setErr] = useState('');
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fetch(`${API_BASE}/dosen?search=${encodeURIComponent(search)}&filter_mode=${encodeURIComponent(filterMode)}`)
+      fetch(`${API_BASE}/dosen?search=${encodeURIComponent(search)}&filter_mode=${encodeURIComponent(filterMode)}&sort_by=${encodeURIComponent(sortBy)}`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(setData)
         .catch((e) => setErr(`Gagal memuat data dosen: ${e.message}`));
     }, 180);
     return () => clearTimeout(t);
-  }, [search, filterMode]);
+  }, [search, filterMode, sortBy]);
 
   const s = data.summary || {};
 
@@ -46,14 +47,21 @@ export function T4DosenPage() {
       <T4Card
         title={`Daftar Dosen & Penguji (${data.items?.length || 0})`}
         action={
-          <input
-            name="dosen_search"
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama dosen, NIP, bidang…"
-            style={{ maxWidth: '240px' }}
-          />
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <select name="dosen_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan daftar dosen">
+              <option value="menguji">Urutkan: Menguji Terbanyak</option>
+              <option value="publikasi">Urutkan: Publikasi Terbanyak</option>
+              <option value="sinta_3yr">Urutkan: Skor SINTA 3 Tahun Tertinggi</option>
+            </select>
+            <input
+              name="dosen_search"
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama dosen, NIP, bidang…"
+              style={{ maxWidth: '220px' }}
+            />
+          </div>
         }
       >
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
@@ -69,7 +77,7 @@ export function T4DosenPage() {
           ))}
         </div>
         <T4Table
-          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'SINTA 3Yr', 'Verifikasi']}
+          head={['NIP', 'Nama Dosen / Penguji', 'Bidang Ilmu / KK', 'Peran', 'Menguji', 'Publikasi', 'Skor SINTA 3 Tahun', 'Verifikasi']}
           rows={(data.items || []).map((d) => [
             <small>{d.nip || 'Belum terdata'}</small>,
             <div><b>{d.nama_dosen}</b><br /><small>{d.asal_prodi}</small></div>,
@@ -100,23 +108,24 @@ export function T4DosenPage() {
 export function T4ArsipPage() {
   const [dataset, setDataset] = useState('ta');
   const [q, setQ] = useState('');
+  const [sortBy, setSortBy] = useState('default');
   const [page, setPage] = useState(1);
   const [data, setData] = useState({ total: 0, items: [] });
   const [err, setErr] = useState('');
 
   useEffect(() => {
     setPage(1);
-  }, [dataset, q]);
+  }, [dataset, q, sortBy]);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fetch(`${API_BASE}/explore?dataset=${encodeURIComponent(dataset)}&q=${encodeURIComponent(q)}&page=${page}&page_size=25`)
+      fetch(`${API_BASE}/explore?dataset=${encodeURIComponent(dataset)}&q=${encodeURIComponent(q)}&sort_by=${encodeURIComponent(sortBy)}&page=${page}&page_size=25`)
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
         .then(setData)
         .catch((e) => setErr(`Gagal memuat arsip: ${e.message}`));
     }, 180);
     return () => clearTimeout(t);
-  }, [dataset, q, page]);
+  }, [dataset, q, sortBy, page]);
 
   const totalPages = Math.max(1, Math.ceil((data.total || 0) / 25));
 
@@ -136,6 +145,17 @@ export function T4ArsipPage() {
                 {l}
               </button>
             ))}
+            {dataset === 'ta' && (
+              <select name="arsip_sort" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan riwayat TA">
+                <option value="default">Urutan Awal</option>
+                <option value="tahun_ujian_desc">Tahun Ujian (Terbaru)</option>
+                <option value="tahun_ujian_asc">Tahun Ujian (Terlama)</option>
+                <option value="roadmap_asc">Roadmap (#1 → #19)</option>
+                <option value="roadmap_desc">Roadmap (#19 → #1)</option>
+                <option value="angkatan_desc">Tahun Angkatan (Terbaru)</option>
+                <option value="angkatan_asc">Tahun Angkatan (Terlama)</option>
+              </select>
+            )}
             <input
               name="arsip_q"
               type="text"

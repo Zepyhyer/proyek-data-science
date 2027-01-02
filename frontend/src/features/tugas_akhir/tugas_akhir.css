@@ -3581,14 +3581,15 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
   box-shadow:0 8px 20px rgba(37,99,235,.09);
 }
 .t1-bimb-item.is-overdue{
-  border-color:#fecaca;
-  background:linear-gradient(135deg,#ffffff 0%,#fff7f7 100%);
+  border-color:#dce5f2;
+  border-left:4px solid #dc2626;
+  background:#ffffff;
 }
 .t1-bimb-avatar{
   width:42px;
   height:42px;
-  border-radius:12px;
-  background:linear-gradient(135deg,#2563eb,#1d4ed8);
+  border-radius:10px;
+  background:#1d4ed8;
   color:#fff;
   font-weight:800;
   font-size:13.5px;
@@ -3596,7 +3597,7 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
   place-items:center;
 }
 .t1-bimb-item.is-overdue .t1-bimb-avatar{
-  background:linear-gradient(135deg,#ef4444,#b91c1c);
+  background:#dc2626;
 }
 .t1-bimb-body{min-width:0;display:grid;gap:5px}
 .t1-bimb-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -3654,12 +3655,15 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
   color:#64748b;
 }
 .t1-bimb-days.is-overdue{
-  background:#fef2f2;
-  border-color:#fecaca;
+  background:#dc2626;
+  border-color:#b91c1c;
 }
 .t1-bimb-days.is-overdue strong,
 .t1-bimb-days.is-overdue small{
-  color:#dc2626;
+  color:#ffffff;
+}
+.t1-bimb-days.is-overdue span{
+  color:rgba(255,255,255,.86);
 }
 /* Peringatan Oranye: Belum Proposal (pasca penetapan pembimbing) > 90 hari */
 .pill.orange{
@@ -3671,19 +3675,23 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
   color:#ea580c;
 }
 .t1-bimb-item.is-orange{
-  border-color:#fdba74;
-  background:linear-gradient(135deg,#ffffff 0%,#fff7ed 100%);
+  border-color:#dce5f2;
+  border-left:4px solid #ea580c;
+  background:#ffffff;
 }
 .t1-bimb-item.is-orange .t1-bimb-avatar{
-  background:linear-gradient(135deg,#f97316,#c2410c);
+  background:#ea580c;
 }
 .t1-bimb-days.is-orange{
-  background:#fff7ed;
-  border-color:#fdba74;
+  background:#ea580c;
+  border-color:#c2410c;
 }
 .t1-bimb-days.is-orange strong,
 .t1-bimb-days.is-orange small{
-  color:#c2410c;
+  color:#ffffff;
+}
+.t1-bimb-days.is-orange span{
+  color:rgba(255,255,255,.86);
 }
 @media(max-width:600px){
   .t1-bimb-item{grid-template-columns:36px minmax(0,1fr);align-items:start}
@@ -3855,3 +3863,235 @@ html.motion-on .maba-cred-card{animation:pop .26s var(--ease-out) both}
 .t1-imp-pill.is-err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
 .t1-import-errors{font-size:12px;color:#991b1b}
 .t1-import-errors ul{margin:6px 0 0 18px;padding:0;display:grid;gap:3px}
+/* Kombinasi Sort + Multi-Select Filter di header kolom (Angkatan) */
+.t1-th-combo{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+}
+.t1-multi-sort-row{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  padding:6px 8px;
+}
+.t1-multi-sort-btn{
+  border:1px solid #d5e2f5;
+  background:#f8fbff;
+  color:#385074;
+  border-radius:8px;
+  padding:5px 8px;
+  font-size:11.5px;
+  font-weight:650;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.t1-multi-sort-btn:hover{background:#edf4ff;border-color:#93b6f4;color:var(--blue)}
+.t1-multi-sort-btn.active{background:#e5efff;border-color:#6e9ef2;color:var(--blue)}
+.t1-multi-opt-label{display:inline-flex;align-items:center;gap:8px}
+.t1-multi-box{
+  width:15px;
+  height:15px;
+  border-radius:4px;
+  border:1.5px solid #b9cbe4;
+  background:#fff;
+  display:inline-grid;
+  place-items:center;
+  font-size:10px;
+  font-weight:800;
+  color:#fff;
+  flex-shrink:0;
+  transition:background .14s ease,border-color .14s ease;
+}
+.t1-multi-box.is-checked{
+  background:var(--blue);
+  border-color:var(--blue);
+}
+.t1-multi-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:7px 10px;
+  border-top:1px solid #e6eef8;
+  background:#f9fbff;
+}
+.t1-multi-link{
+  border:0;
+  background:transparent;
+  color:#5c708f;
+  font-size:11.5px;
+  font-weight:600;
+  cursor:pointer;
+  padding:3px 4px;
+}
+.t1-multi-link:hover:not(:disabled){color:var(--blue);text-decoration:underline}
+.t1-multi-link:disabled{opacity:.42;cursor:default}
+.t1-multi-done{
+  border:1px solid #2563eb;
+  background:#2563eb;
+  color:#fff;
+  border-radius:7px;
+  padding:4px 10px;
+  font-size:11.5px;
+  font-weight:650;
+  cursor:pointer;
+}
+.t1-multi-done:hover{background:#1d4ed8}
+/* Tombol nama dosen & angka Melewati Batas pada tabel Rekap Pembimbing per Dosen */
+.t1-rekap-dosen-btn{
+  border:0;
+  background:transparent;
+  padding:0;
+  margin:0;
+  font:inherit;
+  font-weight:700;
+  color:var(--ink,#0f274d);
+  text-align:left;
+  cursor:pointer;
+}
+.t1-rekap-dosen-btn:hover{
+  color:var(--blue,#2563eb);
+  text-decoration:underline;
+}
+.t1-rekap-over-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12.5px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+  cursor:pointer;
+  transition:transform .16s var(--ease-out),box-shadow .16s ease,background .16s ease,border-color .16s ease;
+}
+.t1-rekap-over-btn.is-danger{
+  background:#dc2626;
+  color:#ffffff;
+  border:1px solid #b91c1c;
+}
+.t1-rekap-over-btn.is-danger:hover{
+  background:#b91c1c;
+  border-color:#991b1b;
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(185,28,28,.28);
+}
+.t1-rekap-over-btn.is-orange{
+  background:#ea580c;
+  color:#ffffff;
+  border:1px solid #c2410c;
+}
+.t1-rekap-over-btn.is-orange:hover{
+  background:#c2410c;
+  border-color:#9a3412;
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(194,65,12,.28);
+}
+.t1-rekap-over-btn:active{transform:scale(.95)}
+.t1-rekap-over-btn svg{opacity:.78;transition:transform .16s ease}
+.t1-rekap-over-btn:hover svg{transform:translateX(2px);opacity:1}
+/* Pop-up ringkas daftar mahasiswa melewati batas (Nama, NIM, dan lama hari) */
+.t1-rekap-modal{
+  width:min(460px,92vw);
+  max-height:min(78vh,600px);
+  display:flex;
+  flex-direction:column;
+  animation:t1BimbModalPop .26s cubic-bezier(.18,.89,.32,1.12) both;
+}
+.t1-rekap-list-wrap{
+  overflow-y:auto;
+  max-height:52vh;
+}
+.t1-rekap-list{
+  list-style:none;
+  margin:0;
+  padding:0;
+  border-top:1px solid #e5ecf6;
+}
+.t1-rekap-row{
+  padding:11px 4px;
+  border-bottom:1px solid #edf2f8;
+  display:grid;
+  gap:3px;
+  animation:t1BimbRowIn .22s cubic-bezier(.2,.8,.2,1) both;
+}
+.t1-rekap-row:last-child{border-bottom:0}
+.t1-rekap-main{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.t1-rekap-name{
+  font-weight:700;
+  font-size:14px;
+  color:#0f274d;
+  text-decoration:none;
+}
+.t1-rekap-name:hover{color:#2563eb;text-decoration:underline}
+.t1-rekap-nim{
+  font-size:12px;
+  font-weight:600;
+  color:#64748b;
+  font-variant-numeric:tabular-nums;
+}
+.t1-rekap-days{
+  font-size:12.5px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.t1-rekap-days.is-danger{color:#dc2626}
+.t1-rekap-days.is-orange{color:#ea580c}
+/* Banner hero Monitoring TA dengan foto Gedung Fakultas Teknik UHO */
+.v7-hero.v7-hero-ft{
+  min-height:212px;
+}
+.v7-hero.v7-hero-ft .v7-banner-copy{
+  max-width:50%;
+}
+.v7-hero.v7-hero-ft .v7-campus{
+  width:58%;
+  height:100%;
+  object-fit:cover;
+  object-position:50% 78%;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.22) 14%,rgba(0,0,0,.74) 27%,#000 38%);
+  mask-image:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.22) 14%,rgba(0,0,0,.74) 27%,#000 38%);
+}
+.v7-hero.v7-hero-ft:after{
+  background:linear-gradient(
+    90deg,
+    #1048b8 0%,
+    #1048b8 42%,
+    rgba(16,72,184,.92) 48%,
+    rgba(16,72,184,.68) 54%,
+    rgba(16,72,184,.28) 60%,
+    rgba(16,72,184,.07) 67%,
+    transparent 74%
+  );
+}
+@media(max-width:960px){
+  .v7-hero.v7-hero-ft .v7-banner-copy{max-width:58%}
+  .v7-hero.v7-hero-ft .v7-campus{width:64%;object-position:50% 78%}
+  .v7-hero.v7-hero-ft:after{
+    background:linear-gradient(
+      90deg,
+      #1048b8 0%,
+      #1048b8 38%,
+      rgba(16,72,184,.88) 46%,
+      rgba(16,72,184,.48) 56%,
+      rgba(16,72,184,.12) 66%,
+      transparent 76%
+    );
+  }
+}
+@media(max-width:640px){
+  .v7-hero.v7-hero-ft .v7-banner-copy{max-width:100%}
+  .v7-hero.v7-hero-ft .v7-campus{width:100%;object-position:50% 78%}
+  .v7-hero.v7-hero-ft:after{background:linear-gradient(90deg,#1048b8e0 0%,#1048b88c 55%,#1048b838 100%)}
+}
+@media(prefers-reduced-motion:reduce){
+  .t1-rekap-modal,.t1-rekap-row{animation:none !important}
+}

@@ -97,17 +97,11 @@ export function BerandaTA({app, ui, rawRole}) {
                 onClick={() => goTo('/ta-monitoring?kategori=' + encodeURIComponent('Melewati Batas'))}
               >
                 <ui.Stat
-                  name={['admin', 'kajur'].includes(rawRole) ? 'Melewati batas ujian' : 'Melewati 90/180 hari'}
+                  name={['admin', 'kajur'].includes(rawRole) ? 'Melewati batas ujian' : 'Melewati batas waktu'}
                   v={num(st.periksa)}
                   icon="alert"
                   color="red"
-                  sub={
-                    'Belum Proposal >' +
-                    (data.batas?.['Belum Proposal'] || 90) +
-                    ' hr · Proposal–Skripsi >' +
-                    (data.batas?.Proposal || 180) +
-                    ' hr'
-                  }
+                  sub="Lewat batas waktu pengerjaan"
                 />
               </button>
               {['admin', 'kajur'].includes(rawRole) ? (
@@ -123,7 +117,7 @@ export function BerandaTA({app, ui, rawRole}) {
                       v={num(st.aktif)}
                       icon="book"
                       color="gold"
-                      sub="Belum proposal, proposal, atau skripsi"
+                      sub="Mahasiswa aktif menyusun TA"
                     />
                   </button>
                   <button
@@ -137,7 +131,6 @@ export function BerandaTA({app, ui, rawRole}) {
                       v={num(lulusTahunIni)}
                       icon="cap"
                       color="green"
-                      sub={'Total semua tahun: ' + num(st.lulus) + ' (' + pctFmt(pctLulus, 1) + ')'}
                     />
                   </button>
                 </>

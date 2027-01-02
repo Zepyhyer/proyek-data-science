@@ -7,6 +7,7 @@ export function T4TrenPage({ app }) {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeCard, setActiveCard] = useState(null);
+  const [tahunMode, setTahunMode] = useState('ujian');
 
   useEffect(() => {
     setLoading(true);
@@ -21,11 +22,8 @@ export function T4TrenPage({ app }) {
   const kpi = data?.kpi || {};
   const meta = data?.meta || {};
   const trends = data?.trend_series || [];
-  const topics = [...(data?.topics || [])].sort((a, b) => {
-    const na = Number(String(a.kode_topik || '').replace(/\D+/g, '')) || 9999;
-    const nb = Number(String(b.kode_topik || '').replace(/\D+/g, '')) || 9999;
-    return na - nb;
-  });
+  const angkatanSeries = data?.angkatan_series || [];
+  const topics = data?.topics || [];
   const kkOpts = meta.kk_options || [{ kode: 'ALL', nama: 'Semua KK' }];
   const taBelumLulus = data?.ta_belum_lulus_list || [];
   const topikJenuhList = data?.topik_jenuh_list || [];
@@ -138,9 +136,24 @@ export function T4TrenPage({ app }) {
 
       <T4Card
         title="Filter &amp; Distribusi TA per Tahun"
-        sub="Pilih Kelompok Keahlian untuk menyaring ringkasan tren tahunan."
+        sub="Pilih Kelompok Keahlian dan jenis tahun untuk menyaring ringkasan distribusi TA."
         action={
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn small ${tahunMode === 'ujian' ? 'primary' : 'soft'}`}
+              onClick={() => setTahunMode('ujian')}
+            >
+              Tahun Ujian/Lulus
+            </button>
+            <button
+              type="button"
+              className={`btn small ${tahunMode === 'angkatan' ? 'primary' : 'soft'}`}
+              onClick={() => setTahunMode('angkatan')}
+            >
+              Tahun Angkatan
+            </button>
+            <span style={{ opacity: 0.35 }}>|</span>
             {kkOpts.map((o) => (
               <button
                 key={o.kode}
@@ -154,10 +167,17 @@ export function T4TrenPage({ app }) {
           </div>
         }
       >
-        <T4Table
-          head={['Tahun Ujian/Lulus', 'Total TA']}
-          rows={trends.map((t) => [t.tahun, <b>{t.total}</b>])}
-        />
+        {tahunMode === 'angkatan' ? (
+          <T4Table
+            head={['Tahun Angkatan', 'Total TA']}
+            rows={angkatanSeries.map((t) => [t.angkatan, <b>{t.jumlah}</b>])}
+          />
+        ) : (
+          <T4Table
+            head={['Tahun Ujian/Lulus/Proposal', 'Total TA']}
+            rows={trends.map((t) => [t.tahun, <b>{t.total}</b>])}
+          />
+        )}
       </T4Card>
 
       <T4Card
@@ -365,6 +385,7 @@ function downloadSimilarityPdf(res, { isMahasiswa = false, displayName = '', stu
 export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user = null, displayName = '', studentNim = '' }) {
   const [judul, setJudul] = useState(initialTitle);
   const [abstrak, setAbstrak] = useState('');
+  const [peminatan, setPeminatan] = useState('AUTO');
   const [topK, setTopK] = useState(5);
   const [archiveCount, setArchiveCount] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -398,7 +419,12 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
       const r = await fetch(`${API_BASE}/kemiripan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ judul: judul.trim(), abstrak: abstrak.trim(), top_k: topK }),
+        body: JSON.stringify({
+          judul: judul.trim(),
+          abstrak: abstrak.trim(),
+          peminatan,
+          top_k: topK,
+        }),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setRes(await r.json());
@@ -411,6 +437,8 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
 
   const rek = res?.rekomendasi || {};
   const arsipCount = res?.total_arsip_ta ?? archiveCount;
+  const isAman = String(res?.status_keseluruhan || '').toLowerCase() === 'aman';
+  const canDownloadPdf = Boolean(res?.hasil?.length) && (!isMahasiswa || isAman);
 
   return (
     <>
@@ -436,6 +464,15 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
               style={{ resize: 'vertical' }}
               required
             />
+          </label>
+          <label>
+            Peminatan / Kelompok Keahlian
+            <select name="peminatan" value={peminatan} onChange={(e) => setPeminatan(e.target.value)} aria-label="Pilih Peminatan">
+              <option value="AUTO">Otomatis (Deteksi dari Judul)</option>
+              <option value="KBJ">KBJ — Komputasi Berbasis Jaringan</option>
+              <option value="KCV">KCV — Komputasi Cerdas dan Visualisasi</option>
+              <option value="RPL">RPL — Rekayasa Perangkat Lunak</option>
+            </select>
           </label>
           <label>
             Abstrak / Ringkasan Singkat (Opsional)
@@ -468,7 +505,9 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
             title={`${res.hasil?.length || 0} Daftar yang Mirip`}
             sub={
               isMahasiswa
-                ? 'Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul untuk dosen pembimbing.'
+                ? isAman
+                  ? 'Status judul Aman. Unduhan PDF sudah mencakup daftar judul TA yang mirip, catatan status & roadmap, serta surat pernyataan pengajuan judul.'
+                  : `Status judul saat ini "${res.status_keseluruhan}". Mahasiswa hanya dapat mengunduh PDF pengajuan jika status keseluruhan Aman.`
                 : 'Unduhan PDF berisi daftar judul TA yang mirip lengkap beserta nama mahasiswa, NIM, angkatan, catatan status, dan kesesuaian roadmap.'
             }
             action={
@@ -482,7 +521,12 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
                   type="button"
                   className="btn primary small"
                   onClick={() => downloadSimilarityPdf(res, { isMahasiswa, displayName, studentNim })}
-                  disabled={!res.hasil?.length}
+                  disabled={!canDownloadPdf}
+                  title={
+                    isMahasiswa && !isAman
+                      ? 'Unduhan PDF hanya tersedia jika status kemiripan judul Aman'
+                      : undefined
+                  }
                 >
                   {isMahasiswa ? 'Download Daftar TA & Pernyataan (PDF)' : 'Download Daftar TA (PDF)'}
                 </button>
@@ -507,7 +551,7 @@ export function T4KemiripanPage({ initialTitle = '', csrf = '', role = '', user 
 
           <T4Card
             title="Rekomendasi Pengembangan Judul"
-            sub="Saran bagian judul yang belum ada, alternatif metode, dan tema roadmap yang masih terbuka."
+            sub={`Peminatan: ${rek.peminatan_terdeteksi || 'Umum'} · Saran bagian judul yang bisa ditambahkan, alternatif metode sesuai peminatan, dan tema roadmap terbuka.`}
           >
             <div className="two-col">
               <div>
@@ -615,7 +659,20 @@ export function T4RoadmapPage({role=""}) {
             t.jumlah_ta,
             t.jumlah_publikasi,
             <span className={`pill ${t.jumlah_ta === 0 ? 'pending' : 'success'}`}>{t.status_peluang}</span>,
-            <small>{(t.dosen_selaras || []).slice(0, 3).map((d) => `${d.nama_dosen} (${d.jumlah_publikasi})`).join('; ') || '—'}</small>,
+            <small>
+              {(t.dosen_selaras || [])
+                .slice(0, 3)
+                .map((d) => {
+                  const info = [
+                    d.jumlah_publikasi > 0 ? `${d.jumlah_publikasi} pub` : null,
+                    d.jumlah_ta_terkait > 0 ? `${d.jumlah_ta_terkait} TA` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  return `${d.nama_dosen} (${info || '0'})`;
+                })
+                .join('; ') || '—'}
+            </small>,
             ...(role === 'mahasiswa'
               ? [<a className="btn soft small" href={`/cek-kemiripan?judul=${encodeURIComponent(t.tema_prioritas)}`}>Cek Judul</a>]
               : []),

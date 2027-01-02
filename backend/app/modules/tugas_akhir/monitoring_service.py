@@ -94,7 +94,7 @@ class MonitoringMixin:
         return next((r for r in self.manual_monitor_rows() if norm_nim(r["nim"]) == nim_std), None)
 
     def _titled_dosen_map(self):
-        """Peta kunci dosen -> nama lengkap bergelar (utamakan nama kanonik bergelar dari profiles)."""
+        """Peta kunci dosen -> nama lengkap bergelar (utamakan nama kanonik bergelar dari profiles & summary)."""
         titled = {}
         for k, p in self.profile_by_key.items():
             if p.get("Dosen"):
@@ -108,6 +108,8 @@ class MonitoringMixin:
             if k and k not in titled:
                 titled[k] = clean
 
+        for s in self.d.get("summary", []):
+            register(s.get("Dosen"))
         dosen_csv = ROOT / "data" / "riset" / "Dataset" / "dosen.csv"
         if dosen_csv.is_file():
             with dosen_csv.open(encoding="utf-8-sig", newline="") as fh:
@@ -119,6 +121,10 @@ class MonitoringMixin:
                 register(r["advisor"])
         for m in self.d.get("monitor", []):
             register(m.get("pa"))
+            register(m.get("P1"))
+            register(m.get("P2"))
+            for part in str(m.get("penguji") or "").split("/"):
+                register(part)
         return titled
 
     def _format_dosen_name(self, raw_name, titled_map=None):
@@ -128,6 +134,13 @@ class MonitoringMixin:
         tmap = titled_map if titled_map is not None else self._titled_dosen_map()
         k = self.dosen_key(clean)
         return tmap.get(k, clean) if k else clean
+
+    def _format_penguji_str(self, raw_penguji, titled_map=None):
+        parts = [x.strip() for x in str(raw_penguji or "").split("/") if x.strip() and x.strip() not in ("-", "—")]
+        if not parts:
+            return ""
+        tmap = titled_map if titled_map is not None else self._titled_dosen_map()
+        return " / ".join(self._format_dosen_name(p, tmap) for p in parts)
 
     def dosen_titled_options(self):
         """Daftar 18 dosen kandidat (Pembimbing 1 & 2) dengan nama lengkap bergelar."""
@@ -1270,11 +1283,14 @@ class MonitoringMixin:
         return out
 
     def live_summary(self, rows=None):
-        """Hitung kuartil Q75 dan Rekap per Dosen secara real-time dari Monitoring TA live."""
+        """Hitung kuartil Q75 dan Rekap Pembimbing per Dosen secara real-time dari Monitoring TA live."""
         mon_rows = rows if rows is not None else self.scoped_monitor("admin", "")
+        titled_map = self._titled_dosen_map()
         measured_days = []
+        active_by_adv = defaultdict(set)
         by_adv = defaultdict(dict)
-        disp_name = {}
+        overdue_by_adv = defaultdict(dict)
+        disp_name = dict(titled_map)
         is_homebase = {}
 
         for p in self.d.get("profiles", []):
@@ -1290,21 +1306,35 @@ class MonitoringMixin:
             if r.get("tahap") in ("Wisuda", "DO") or r.get("kategori") == "Lulus":
                 continue
             hari_n = r.get("hari_n")
-            if hari_n is None:
-                continue
-            measured_days.append(hari_n)
+            if hari_n is not None:
+                measured_days.append(hari_n)
             lewat = bool(r.get("lewat_batas") or r.get("kategori") == "Melewati Batas")
             tone = r.get("lewat_batas_tone") or ("warning" if (lewat and r.get("tahap") == "Belum Proposal") else ("danger" if lewat else ""))
             nim_k = norm_nim(r.get("nim")) or norm(r.get("nama") or "")
-            for col in ("P1", "P2"):
-                raw_nm = " ".join(str(r.get(col) or "").split())
+            for col, peran_lbl in (("P1", "Pembimbing 1"), ("P2", "Pembimbing 2")):
+                raw_nm = self._format_dosen_name(r.get(col), titled_map)
                 if not raw_nm:
                     continue
                 dk = self.dosen_key(raw_nm) or norm(raw_nm)
                 if not dk:
                     continue
                 disp_name.setdefault(dk, raw_nm)
-                by_adv[dk][nim_k] = (hari_n, lewat, tone)
+                active_by_adv[dk].add(nim_k)
+                if hari_n is not None:
+                    by_adv[dk][nim_k] = (hari_n, lewat, tone)
+                if lewat:
+                    overdue_by_adv[dk][nim_k] = dict(
+                        nim=r.get("nim") or "",
+                        nama=r.get("nama") or "",
+                        angkatan=str(r.get("angkatan") or ""),
+                        tahap=r.get("tahap") or "",
+                        hari_n=hari_n,
+                        batas_hari=r.get("batas_hari"),
+                        lewat_batas_tone=tone,
+                        peran=peran_lbl,
+                        judul=r.get("judul") or "",
+                        hp=r.get("hp") or "",
+                    )
 
         if measured_days:
             s_days = sorted(measured_days)
@@ -1317,14 +1347,19 @@ class MonitoringMixin:
 
         z = 1.959963984540054
         summary = []
-        for dk, stu_map in by_adv.items():
+        for dk in active_by_adv:
+            stu_map = by_adv.get(dk, {})
             items = list(stu_map.values())
             n = len(items)
-            lewat_n = sum(1 for _, lw, _ in items if lw)
-            lewat_orange_n = sum(1 for _, lw, tn in items if lw and tn == "warning")
-            lewat_red_n = sum(1 for _, lw, tn in items if lw and tn != "warning")
+            overdue_list = sorted(
+                overdue_by_adv[dk].values(),
+                key=lambda x: (-(x["hari_n"] or 0), x["nama"].casefold()),
+            )
+            lewat_n = len(overdue_list)
+            lewat_orange_n = sum(1 for m in overdue_list if m.get("lewat_batas_tone") == "warning")
+            lewat_red_n = lewat_n - lewat_orange_n
             above_q75 = sum(1 for h, _, _ in items if h > q75)
-            terlama = max(h for h, _, _ in items)
+            terlama = max((h for h, _, _ in items), default=None)
             pct = round((above_q75 / n) * 100.0, 1) if n else 0.0
             if n > 0:
                 pr = above_q75 / n
@@ -1339,12 +1374,14 @@ class MonitoringMixin:
                 dict(
                     Dosen=disp_name.get(dk, dk),
                     Status="Homebase TI" if is_homebase.get(dk, False) else "Nonbase",
+                    aktif_bimbingan=len(active_by_adv[dk]),
                     terukur=str(n),
                     melewati_batas=str(lewat_n),
                     melewati_batas_orange=str(lewat_orange_n),
                     melewati_batas_red=str(lewat_red_n),
+                    melewati_batas_students=overdue_list,
                     di_atas_Q75=str(above_q75),
-                    terlama=f"{float(terlama):.1f}",
+                    terlama=f"{float(terlama):.1f}" if terlama is not None else "",
                     persen_Q75=f"{pct:.1f}",
                     lo95=f"{lo95:.1f}",
                     hi95=f"{hi95:.1f}",
@@ -1352,7 +1389,12 @@ class MonitoringMixin:
                 )
             )
         summary.sort(
-            key=lambda s: (-int(s["melewati_batas"]), -int(s["terukur"]), -float(s["terlama"]), s["Dosen"].casefold())
+            key=lambda s: (
+                -int(s["melewati_batas"]),
+                -int(s["terukur"]),
+                -(float(s["terlama"]) if s["terlama"] else -1.0),
+                s["Dosen"].casefold(),
+            )
         )
         return q75, summary
 
@@ -1723,9 +1765,31 @@ class MonitoringMixin:
                 nk = norm_nim(r.get("nim"))
                 if nk in penguji_overrides:
                     r["penguji"] = penguji_overrides[nk]
+        for r in rows:
+            if r.get("P1"):
+                r["P1"] = self._format_dosen_name(r["P1"], titled_map)
+            if r.get("P2"):
+                r["P2"] = self._format_dosen_name(r["P2"], titled_map)
+            if r.get("pa"):
+                r["pa"] = self._format_dosen_name(r["pa"], titled_map)
+            if r.get("penguji"):
+                r["penguji"] = self._format_penguji_str(r["penguji"], titled_map)
+
+        def _monitor_sort_key(v):
+            is_done = v.get("tahap") in ("Wisuda", "DO") or v.get("kategori") == "Lulus"
+            if is_done:
+                yr = int(v["tahun_lulus"]) if str(v.get("tahun_lulus") or "").isdigit() else 0
+                return (2, -yr, str(v.get("nim") or ""))
+            h = v.get("hari_n")
+            if h is not None:
+                return (0, -int(h), str(v.get("nama") or "").casefold(), str(v.get("nim") or ""))
+            return (1, str(v.get("angkatan") or ""), str(v.get("nim") or ""))
+
         grad = self.graduated_map()
         if role == "admin":
-            return [self.student_view(r, grad, stage_overrides) | {"peran": []} for r in rows]
+            views = [self.student_view(r, grad, stage_overrides) | {"peran": []} for r in rows]
+            views.sort(key=_monitor_sort_key)
+            return views
         if role == "mahasiswa":
             r = next((x for x in rows if norm_nim(x["nim"]) == norm_nim(ref)), None)
             return [self.student_view(r, grad, stage_overrides) | {"peran": []}] if r else []
@@ -1735,6 +1799,7 @@ class MonitoringMixin:
             peran = self.monitor_roles(r, key, t)
             if peran:
                 out.append(self.student_view(r, grad, stage_overrides) | {"peran": peran})
+        out.sort(key=_monitor_sort_key)
         return out
 
     def stats(self, rows):
@@ -1770,7 +1835,7 @@ class MonitoringMixin:
     def beban(self, role, ref):
         mon_rows = self.scoped_monitor("admin", "")
         _, live_sum = self.live_summary(rows=mon_rows)
-        sum_by_name = {norm(s["Dosen"]): s for s in live_sum}
+        sum_by_name = {norm(s["Dosen"]): s for s in live_sum if int(s.get("terukur") or 0) > 0}
         measured_by_key = defaultdict(list)
         for r in mon_rows:
             if r.get("tahap") in ("Wisuda", "DO") or r.get("kategori") == "Lulus":

@@ -43,8 +43,8 @@ export const SUB_BY_ROLE = {
       : 'Lihat pengajuan judul mahasiswa dan simulasikan rekomendasi pembimbing atau penguji. Perubahan resmi hanya dilakukan oleh Admin Prodi.',
   'ta-monitoring': role =>
     role === 'dosen'
-      ? 'Pemantauan progres tugas akhir mahasiswa terkait Anda. Batas wajar: Belum Proposal (pasca penetapan pembimbing) ≤90 hari (peringatan oranye) dan Proposal ke Skripsi ≤180 hari (peringatan merah).'
-      : 'Pemantauan progres tugas akhir mahasiswa. Batas wajar: Belum Proposal (pasca penetapan pembimbing) ≤90 hari (peringatan oranye) dan Proposal ke Skripsi ≤180 hari (peringatan merah).',
+      ? 'Pantau perkembangan tugas akhir mahasiswa bimbingan dan ujian Anda — batas waktu maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.'
+      : 'Pantau perkembangan tugas akhir mahasiswa beserta batas waktu pengerjaannya — maksimal 90 hari sebelum proposal dan 180 hari dari proposal ke skripsi.',
   'ta-jadwal': role =>
     role === 'mahasiswa'
       ? 'Lihat jadwal ujian proposal, hasil, atau sidang tugas akhir Anda yang ditetapkan oleh Admin Prodi (khusus hari Jumat).'
@@ -947,6 +947,158 @@ export function ColumnSort({label, sortKey, sortBy, sortDir, onSort}) {
         </span>
       </span>
     </button>
+  );
+}
+
+export function ColumnSortMultiFilter({
+  label,
+  sortKey,
+  sortBy,
+  sortDir,
+  onSort,
+  selected = [],
+  onChange,
+  options = [],
+  allLabel = 'Semua',
+  menuTitle,
+}) {
+  const {open, mounted, pos, btnRef, menuRef, toggleOpen, closeMenu} = usePopoverMenu(() => {});
+  const isAsc = sortBy === sortKey && sortDir === 'asc';
+  const isDesc = sortBy === sortKey && sortDir === 'desc';
+  const selSet = new Set(selected);
+  const hasValue = selSet.size > 0;
+
+  const badge =
+    selSet.size === 1
+      ? selected[0]
+      : selSet.size === 2
+        ? selected.join(', ')
+        : selSet.size > 2
+          ? selSet.size + ' dipilih'
+          : '';
+
+  const toggleVal = val => {
+    const next = new Set(selSet);
+    if (next.has(val)) next.delete(val);
+    else next.add(val);
+    const ordered = options
+      .map(o => (Array.isArray(o) ? o[0] : o))
+      .filter(v => next.has(v));
+    onChange(ordered);
+  };
+
+  const menuStyle = {
+    left: pos.left + 'px',
+    maxHeight: pos.maxHeight + 'px',
+    transformOrigin: pos.originX + 'px ' + (pos.flipUp ? 'bottom' : 'top'),
+  };
+  if (pos.flipUp && pos.bottom != null) {
+    menuStyle.bottom = pos.bottom + 'px';
+  } else {
+    menuStyle.top = (pos.top ?? 0) + 'px';
+  }
+
+  const menu =
+    mounted && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={menuRef}
+            className={'t1-col-menu ' + (open ? 'is-open' : 'is-closing') + (pos.flipUp ? ' flip-up' : '')}
+            style={menuStyle}
+            role="dialog"
+            aria-label={'Urutkan dan filter ' + label}
+          >
+            <div className="t1-col-menu-head">{menuTitle || 'Urutkan & Filter ' + label}</div>
+            <div className="t1-multi-sort-row">
+              <button
+                type="button"
+                className={'t1-multi-sort-btn' + (isAsc ? ' active' : '')}
+                onClick={() => onSort(isAsc ? '' : sortKey, isAsc ? '' : 'asc')}
+              >
+                ↑ Ascending
+              </button>
+              <button
+                type="button"
+                className={'t1-multi-sort-btn' + (isDesc ? ' active' : '')}
+                onClick={() => onSort(isDesc ? '' : sortKey, isDesc ? '' : 'desc')}
+              >
+                ↓ Descending
+              </button>
+            </div>
+            <div className="t1-col-sep" />
+            <div className="t1-select-list">
+              <button
+                type="button"
+                role="option"
+                aria-selected={!hasValue}
+                className={'t1-col-opt' + (!hasValue ? ' active' : '')}
+                onClick={() => onChange([])}
+              >
+                <span>{allLabel}</span>
+                {!hasValue && <span className="t1-col-check" aria-hidden="true">✓</span>}
+              </button>
+              <div className="t1-col-sep" />
+              {options.map(opt => {
+                const val = Array.isArray(opt) ? opt[0] : opt;
+                const txt = Array.isArray(opt) ? opt[1] : opt;
+                const count = Array.isArray(opt) ? opt[2] : undefined;
+                const checked = selSet.has(val);
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    role="option"
+                    aria-selected={checked}
+                    className={'t1-col-opt' + (checked ? ' active' : '')}
+                    onClick={() => toggleVal(val)}
+                  >
+                    <span className="t1-multi-opt-label">
+                      <span className={'t1-multi-box' + (checked ? ' is-checked' : '')} aria-hidden="true">
+                        {checked ? '✓' : ''}
+                      </span>
+                      <span>{txt}</span>
+                    </span>
+                    {count !== undefined && <span className="t1-col-opt-cnt">{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="t1-multi-foot">
+              <button type="button" className="t1-multi-link" disabled={!hasValue} onClick={() => onChange([])}>
+                Reset pilihan
+              </button>
+              <button type="button" className="t1-multi-done" onClick={() => closeMenu(true)}>
+                Selesai
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <span className="t1-th-combo">
+      <ColumnSort label={label} sortKey={sortKey} sortBy={sortBy} sortDir={sortDir} onSort={onSort} />
+      <button
+        ref={btnRef}
+        type="button"
+        className={'t1-col-btn' + (hasValue ? ' active' : '') + (open ? ' open' : '')}
+        aria-label={'Filter ' + label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={hasValue ? label + ': ' + selected.join(', ') : 'Pilih ' + label + ' (bisa lebih dari satu)'}
+        onClick={() => toggleOpen(252)}
+      >
+        <svg className="t1-col-funnel" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+        </svg>
+        {hasValue && <span className="t1-col-val">{badge}</span>}
+        <svg className="t1-col-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      {menu}
+    </span>
   );
 }
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ColumnFilter,
   ColumnSort,
+  ColumnSortMultiFilter,
   Empty,
   KBK_LABEL,
   KbkBadge,
@@ -1446,6 +1447,7 @@ function readInitialMonQuery(d) {
     tahun_lulus: pick('tahun_lulus'),
     dosen: pick('dosen'),
     peran_dosen: pick('peran_dosen'),
+    pa: pick('pa'),
     p1: pick('p1'),
     p2: pick('p2'),
     penguji: pick('penguji'),
@@ -1529,6 +1531,16 @@ export function Monitoring({app, d, ui, role}) {
   const fileInputRef = React.useRef(null);
   const [delNim, setDelNim] = React.useState('');
   const [liveAngkatan, setLiveAngkatan] = React.useState(null);
+  const [rekapModal, setRekapModal] = React.useState(null);
+
+  React.useEffect(() => {
+    if (!rekapModal) return;
+    const onKey = e => {
+      if (e.key === 'Escape') setRekapModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rekapModal]);
 
   const querySig = JSON.stringify(d?.query || {});
   React.useEffect(() => {
@@ -1552,7 +1564,7 @@ export function Monitoring({app, d, ui, role}) {
   const syncUrl = nextF => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams();
-    ['q', 'kategori', 'tahap', 'angkatan', 'fokus', 'tahun_lulus', 'dosen', 'peran_dosen', 'p1', 'p2', 'penguji'].forEach(k => {
+    ['q', 'kategori', 'tahap', 'angkatan', 'fokus', 'tahun_lulus', 'dosen', 'peran_dosen', 'pa', 'p1', 'p2', 'penguji'].forEach(k => {
       if (nextF[k]) sp.set(k, nextF[k]);
     });
     const qs = sp.toString();
@@ -1596,7 +1608,7 @@ export function Monitoring({app, d, ui, role}) {
   };
 
   const reset = () => {
-    const clean = {q: '', kategori: '', tahap: '', angkatan: '', fokus: '', tahun_lulus: '', dosen: '', peran_dosen: '', p1: '', p2: '', penguji: ''};
+    const clean = {q: '', kategori: '', tahap: '', angkatan: '', fokus: '', tahun_lulus: '', dosen: '', peran_dosen: '', pa: '', p1: '', p2: '', penguji: ''};
     setF(clean);
     setSortBy('');
     setSortDir('');
@@ -2011,11 +2023,17 @@ export function Monitoring({app, d, ui, role}) {
           );
         };
 
+        const selectedAngkatan = String(f.angkatan || '')
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean);
+
         const filteredRows = tableBaseRows.filter(r => {
           if (f.fokus === 'aktif' && !['Belum Proposal', 'Proposal', 'Sidang Komisi', 'Skripsi'].includes(r.tahap)) return false;
           if (f.kategori && f.kategori !== 'Lulus' && r.kategori !== f.kategori) return false;
           if (f.tahap && f.tahap !== 'Wisuda' && r.tahap !== f.tahap) return false;
-          if (f.angkatan && r.angkatan !== f.angkatan) return false;
+          if (selectedAngkatan.length && !selectedAngkatan.includes(String(r.angkatan || '').trim())) return false;
+          if (f.pa && r.pa !== f.pa) return false;
           if (f.p1 && r.P1 !== f.p1) return false;
           if (f.p2 && r.P2 !== f.p2) return false;
           const uParts = splitPengujiList(r.penguji);
@@ -2032,7 +2050,18 @@ export function Monitoring({app, d, ui, role}) {
           }
           return matchesQuery(r);
         });
-        const hasScopeFilter = !!(f.kategori || f.tahap || f.angkatan || f.fokus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji);
+        const hasScopeFilter = !!(
+          f.kategori ||
+          f.tahap ||
+          f.angkatan ||
+          (f.fokus && f.fokus !== 'semua') ||
+          f.dosen ||
+          f.peran_dosen ||
+          f.pa ||
+          f.p1 ||
+          f.p2 ||
+          f.penguji
+        );
         const unscopedMatches =
           filteredRows.length === 0 && f.q.trim() && hasScopeFilter ? tableBaseRows.filter(matchesQuery).length : 0;
         const rows = sortMonitorRows(filteredRows, sortBy, sortDir);
@@ -2054,7 +2083,15 @@ export function Monitoring({app, d, ui, role}) {
         const tahunLulusList = Object.keys(lulusPerTahun).sort((a, b) => b.localeCompare(a));
         const pages = Math.max(1, Math.ceil(rows.length / PAGE));
         const p = Math.min(page, pages);
-        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.dosen || f.peran_dosen || f.p1 || f.p2 || f.penguji || sortBy);
+        const hasFilter = !!(f.q || f.kategori || f.tahap || f.angkatan || f.fokus || f.dosen || f.peran_dosen || f.pa || f.p1 || f.p2 || f.penguji || sortBy);
+        const paColOptions = unique(tableBaseRows, 'pa')
+          .filter(x => x && x !== '-' && x !== '—')
+          .sort((a, b) => a.localeCompare(b, 'id'))
+          .map(x => [x, x, tableBaseRows.filter(r => r.pa === x).length]);
+        const angkatanColOptions = unique(tableBaseRows, 'angkatan')
+          .filter(Boolean)
+          .sort((a, b) => Number(b) - Number(a))
+          .map(x => [String(x), 'Angkatan ' + x, tableBaseRows.filter(r => String(r.angkatan || '').trim() === String(x)).length]);
         const tahapColOptions = unique(tableBaseRows, 'tahap')
           .sort((a, b) => (TAHAP_ORDER[a] || 99) - (TAHAP_ORDER[b] || 99))
           .map(x => [x, x, tableBaseRows.filter(r => r.tahap === x).length]);
@@ -2077,12 +2114,12 @@ export function Monitoring({app, d, ui, role}) {
         const summaryRows = allSummary.filter(r => sumFilter === 'Semua' || r.Status === sumFilter);
 
         const activeCard =
-          f.fokus === 'aktif'
-            ? 'aktif'
-            : f.kategori === 'Melewati Batas'
-              ? 'lewat'
-              : !f.kategori && !f.tahap && !f.fokus
-                ? 'aktif'
+          f.fokus === 'semua'
+            ? 'total'
+            : f.fokus === 'aktif'
+              ? 'aktif'
+              : f.kategori === 'Melewati Batas'
+                ? 'lewat'
                 : '';
 
         if (!tableBaseRows.length) {
@@ -2136,48 +2173,62 @@ export function Monitoring({app, d, ui, role}) {
                 type="button"
                 className={'t1-stat-trigger' + (activeCard === 'total' ? ' is-active-card' : '')}
                 aria-label="Tampilkan seluruh mahasiswa monitoring TA"
-                onClick={() => applyCardFilter({fokus: '', kategori: '', tahap: '', tahun_lulus: ''})}
+                onClick={() =>
+                  applyCardFilter({
+                    fokus: activeCard === 'total' ? '' : 'semua',
+                    kategori: '',
+                    tahap: '',
+                    tahun_lulus: '',
+                  })
+                }
               >
                 <ui.Stat
                   name={role === 'dosen' ? 'Mahasiswa terkait' : 'Total mahasiswa'}
                   v={num(st.total)}
                   icon="users"
                   color="blue"
-                  sub="Seluruh data dipantau"
                 />
               </button>
               <button
                 type="button"
                 className={'t1-stat-trigger' + (activeCard === 'aktif' ? ' is-active-card' : '')}
                 aria-label="Tampilkan mahasiswa sedang mengerjakan TA"
-                onClick={() => applyCardFilter({fokus: 'aktif', kategori: '', tahap: '', tahun_lulus: ''})}
+                onClick={() =>
+                  applyCardFilter({
+                    fokus: activeCard === 'aktif' ? '' : 'aktif',
+                    kategori: '',
+                    tahap: '',
+                    tahun_lulus: '',
+                  })
+                }
               >
                 <ui.Stat
                   name="Sedang mengerjakan TA"
                   v={num(st.aktif)}
                   icon="book"
                   color="gold"
-                  sub="Belum proposal, proposal, atau skripsi"
+                  sub="Mahasiswa aktif menyusun TA"
                 />
               </button>
               <button
                 type="button"
                 className={'t1-stat-trigger' + (activeCard === 'lewat' ? ' is-active-card' : '')}
                 aria-label="Tampilkan mahasiswa melewati batas ujian"
-                onClick={() => applyCardFilter({fokus: '', kategori: 'Melewati Batas', tahap: '', tahun_lulus: ''})}
+                onClick={() =>
+                  applyCardFilter({
+                    fokus: '',
+                    kategori: activeCard === 'lewat' ? '' : 'Melewati Batas',
+                    tahap: '',
+                    tahun_lulus: '',
+                  })
+                }
               >
                 <ui.Stat
                   name="Melewati batas ujian"
                   v={num(st.periksa)}
                   icon="alert"
                   color="red"
-                  sub={
-                    'Belum Proposal >' +
-                    (data.batas['Belum Proposal'] || 90) +
-                    ' hr · Proposal–Skripsi >' +
-                    (data.batas.Proposal || 180) +
-                    ' hr'
-                  }
+                  sub="Lewat batas waktu pengerjaan"
                 />
               </button>
               <div className="t1-stat-trigger" aria-label={'Ringkasan mahasiswa lulus tahun ' + currentYear}>
@@ -2186,7 +2237,6 @@ export function Monitoring({app, d, ui, role}) {
                   v={num(lulusTahunIni)}
                   icon="cap"
                   color="green"
-                  sub={'Total semua tahun: ' + num(st.lulus) + ' mahasiswa (tidak ditampilkan di tabel)'}
                 />
               </div>
             </div>
@@ -2626,6 +2676,36 @@ export function Monitoring({app, d, ui, role}) {
                     <span aria-hidden="true">×</span>
                   </button>
                 )}
+                {selectedAngkatan.length > 0 && (
+                  <button
+                    type="button"
+                    className="t1-focus-chip"
+                    onClick={() => set('angkatan', '')}
+                    title="Hapus filter angkatan"
+                  >
+                    <span>Angkatan {selectedAngkatan.join(', ')}</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
+                {f.dosen && (
+                  <button
+                    type="button"
+                    className="t1-focus-chip"
+                    onClick={() => applyCardFilter({dosen: '', peran_dosen: ''})}
+                    title="Hapus filter dosen"
+                  >
+                    <span>
+                      {(f.peran_dosen === 'pembimbing'
+                        ? 'Pembimbing'
+                        : f.peran_dosen === 'penguji'
+                          ? 'Penguji'
+                          : 'Dosen') +
+                        ': ' +
+                        f.dosen}
+                    </span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                )}
                 {f.tahun_lulus && (
                   <button
                     type="button"
@@ -2667,6 +2747,7 @@ export function Monitoring({app, d, ui, role}) {
                         tahun_lulus: '',
                         dosen: '',
                         peran_dosen: '',
+                        pa: '',
                         p1: '',
                         p2: '',
                         penguji: '',
@@ -2691,9 +2772,32 @@ export function Monitoring({app, d, ui, role}) {
                       <ColumnSort label="NIM" sortKey="nim" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
                       'No. HP',
                       ...(role === 'admin'
-                        ? [<ColumnSort label="PA" sortKey="pa" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />]
+                        ? [
+                            <ColumnFilter
+                              label="PA"
+                              value={f.pa}
+                              onChange={v => set('pa', v)}
+                              options={paColOptions}
+                              allLabel="Semua Dosen PA"
+                              menuTitle="Filter Dosen PA"
+                              searchable
+                              wide
+                              searchPlaceholder="Cari nama Dosen PA…"
+                            />,
+                          ]
                         : ['Peran']),
-                      <ColumnSort label="Angkatan" sortKey="angkatan" sortBy={sortBy} sortDir={sortDir} onSort={onSort} />,
+                      <ColumnSortMultiFilter
+                        label="Angkatan"
+                        sortKey="angkatan"
+                        sortBy={sortBy}
+                        sortDir={sortDir}
+                        onSort={onSort}
+                        selected={selectedAngkatan}
+                        onChange={vals => set('angkatan', vals.join(','))}
+                        options={angkatanColOptions}
+                        allLabel="Semua angkatan"
+                        menuTitle="Urutkan & Filter Angkatan"
+                      />,
                       <ColumnFilter
                         label="Tahap"
                         value={f.tahap}
@@ -2923,8 +3027,8 @@ export function Monitoring({app, d, ui, role}) {
 
             {role === 'admin' && allSummary.length > 0 && (
               <ui.Card
-                title={<><ui.Icon name="chart" /> Rekap per Dosen · Semua Pembimbing Terukur</>}
-                sub="Memisahkan Homebase TI dan Nonbase berdasarkan mahasiswa bimbingan aktif yang memiliki tanggal ujian."
+                title={<><ui.Icon name="chart" /> Rekap Pembimbing per Dosen</>}
+                sub="Rekap mahasiswa bimbingan aktif (Pembimbing 1 & 2), tidak termasuk Penguji. Klik nama dosen untuk melihat daftarnya di tabel atas."
                 action={
                   <div className="t1-mini-tabs" role="tablist" aria-label="Filter status homebase dosen">
                     {['Semua', 'Homebase TI', 'Nonbase'].map(stName => (
@@ -2944,9 +3048,8 @@ export function Monitoring({app, d, ui, role}) {
               >
                 <ui.Table
                   head={[
-                    'Dosen',
+                    'Dosen Pembimbing',
                     'Status',
-                    'Terukur',
                     'Melewati Batas (90/180 hr)',
                     'Terlama (hr)',
                   ]}
@@ -2954,18 +3057,117 @@ export function Monitoring({app, d, ui, role}) {
                     const lewatTotal = Number(s.melewati_batas || 0);
                     const onlyOrange = lewatTotal > 0 && Number(s.melewati_batas_red || 0) === 0 && Number(s.melewati_batas_orange || 0) > 0;
                     return [
-                      <b>{s.Dosen}</b>,
+                      <button
+                        type="button"
+                        className="t1-rekap-dosen-btn"
+                        title={'Filter tabel Monitoring TA ke mahasiswa bimbingan (P1 & P2) ' + s.Dosen}
+                        onClick={() =>
+                          applyCardFilter({
+                            q: '',
+                            fokus: '',
+                            kategori: '',
+                            tahap: '',
+                            angkatan: '',
+                            pa: '',
+                            p1: '',
+                            p2: '',
+                            penguji: '',
+                            dosen: s.Dosen,
+                            peran_dosen: 'pembimbing',
+                          })
+                        }
+                      >
+                        {s.Dosen}
+                      </button>,
                       s.Status,
-                      s.terukur,
-                      <b className={onlyOrange ? 't1-orange-text' : lewatTotal > 0 ? 'red-text' : ''}>
-                        {s.melewati_batas}
-                      </b>,
-                      num(s.terlama),
+                      lewatTotal > 0 ? (
+                        <button
+                          type="button"
+                          className={'t1-rekap-over-btn' + (onlyOrange ? ' is-orange' : ' is-danger')}
+                          title={'Klik untuk melihat ' + lewatTotal + ' mahasiswa melewati batas bimbingan ' + s.Dosen}
+                          aria-label={'Lihat ' + lewatTotal + ' mahasiswa melewati batas bimbingan ' + s.Dosen}
+                          onClick={() => setRekapModal(s)}
+                        >
+                          <span>{s.melewati_batas}</span>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="9 18 15 12 9 6" />
+                          </svg>
+                        </button>
+                      ) : (
+                        <span className="muted">0</span>
+                      ),
+                      s.terlama !== '' && s.terlama != null ? num(s.terlama) : <span className="muted">—</span>,
                     ];
                   })}
                 />
               </ui.Card>
             )}
+
+            {rekapModal &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  className="t1-modal-bg t1-bimb-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={'Mahasiswa melewati batas bimbingan ' + rekapModal.Dosen}
+                  onClick={e => {
+                    if (e.target === e.currentTarget) setRekapModal(null);
+                  }}
+                >
+                  <div className="t1-modal t1-rekap-modal">
+                    <div className="t1-modal-head">
+                      <div>
+                        <h3>{rekapModal.Dosen}</h3>
+                        <p className="t1-prop-sub">
+                          {num((rekapModal.melewati_batas_students || []).length)} mahasiswa melewati batas
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="t1-modal-close"
+                        onClick={() => setRekapModal(null)}
+                        aria-label="Tutup daftar mahasiswa melewati batas"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className="t1-rekap-list-wrap">
+                      {(rekapModal.melewati_batas_students || []).length ? (
+                        <ul className="t1-rekap-list">
+                          {(rekapModal.melewati_batas_students || []).map((m, idx) => {
+                            const isOrange = m.lewat_batas_tone === 'warning' || m.tahap === 'Belum Proposal';
+                            return (
+                              <li
+                                key={(m.nim || m.nama) + idx}
+                                className="t1-rekap-row"
+                                style={{animationDelay: Math.min(idx, 10) * 35 + 'ms'}}
+                              >
+                                <div className="t1-rekap-main">
+                                  {m.nim ? (
+                                    <a className="t1-rekap-name" href={'/detail/' + encodeURIComponent(m.nim)}>
+                                      {m.nama}
+                                    </a>
+                                  ) : (
+                                    <span className="t1-rekap-name">{m.nama}</span>
+                                  )}
+                                  {m.nim && <span className="t1-rekap-nim">{m.nim}</span>}
+                                </div>
+                                <div className={'t1-rekap-days' + (isOrange ? ' is-orange' : ' is-danger')}>
+                                  {num(m.hari_n)} hari
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <div className="t1-bimb-empty">Tidak ada mahasiswa yang melewati batas.</div>
+                      )}
+                    </div>
+                  </div>
+                </div>,
+                document.body
+              )}
           </>
         );
       }}

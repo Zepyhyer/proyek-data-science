@@ -196,17 +196,25 @@ export function Brand() {
   );
 }
 
-export function Banner({ title, sub = 'Monitoring akademik dan pendampingan mahasiswa.', role = 'PORTAL AKADEMIK', hero = false }) {
+export function Banner({
+  title,
+  sub = 'Monitoring akademik dan pendampingan mahasiswa.',
+  role = 'PORTAL AKADEMIK',
+  hero = false,
+  heroImg = '/static/campus-uho.webp',
+  heroAlt = 'Gedung Soleh Solahuddin UHO',
+  heroCls = '',
+}) {
   return (
-    <section className={'banner v7-banner ' + (hero ? 'v7-hero' : 'v7-subhero')}>
+    <section className={'banner v7-banner ' + (hero ? 'v7-hero' : 'v7-subhero') + (heroCls ? ' ' + heroCls : '')}>
       <div className="v7-banner-copy">
-        <span className="eyebrow">{role}</span>
+        {role && <span className="eyebrow">{role}</span>}
         <h1>{title}</h1>
         <p>{sub}</p>
       </div>
       {hero && (
         <>
-          <img className="v7-campus" src="/static/campus-uho.webp" alt="Gedung Soleh Solahuddin UHO" />
+          <img className="v7-campus" src={heroImg} alt={heroAlt} />
           <svg className="v7-hero-wave" viewBox="0 0 1000 45" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 39Q125 1 268 22T530 24T820 30L1000 45H0Z" fill="#ffc936" />
             <path d="M0 45Q140 11 295 28T600 23T1000 35V45Z" fill="#65baff" fillOpacity=".85" />

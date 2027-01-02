@@ -78,6 +78,7 @@ def check_kemiripan(payload: SimilarityRequest, req: Request):
         judul=payload.judul.strip(),
         abstrak=(payload.abstrak or "").strip(),
         top_k=payload.top_k,
+        peminatan=(payload.peminatan or "AUTO").strip().upper(),
     )
     # Without CSRF this endpoint remains a read-only calculation (legacy API).
     if secrets.compare_digest(req.headers.get("x-csrf-token", ""), csrf(req)):
@@ -107,9 +108,10 @@ def get_peluang():
 def get_dosen(
     search: str = Query(""),
     filter_mode: str = Query("all", description="all|internal|penguji|eksternal|no_pub|no_nip"),
+    sort_by: str = Query("menguji", description="menguji|publikasi|sinta_3yr"),
 ):
     repo, _ = _get_services()
-    return repo.get_lecturers(search=search, filter_mode=filter_mode)
+    return repo.get_lecturers(search=search, filter_mode=filter_mode, sort_by=sort_by)
 
 
 @router.get("/dosen/{identifier}", dependencies=[Depends(staff)])
@@ -128,8 +130,9 @@ def explore_data(
     kk: str = Query("ALL"),
     tahun: str = Query("ALL"),
     angkatan: str = Query("ALL"),
+    sort_by: str = Query("default", description="default|tahun_ujian_desc|tahun_ujian_asc|roadmap_asc|roadmap_desc|angkatan_desc|angkatan_asc"),
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=5, le=100),
 ):
     repo, _ = _get_services()
-    return repo.explore(dataset=dataset, q=q, kk=kk, tahun=tahun, angkatan=angkatan, page=page, page_size=page_size)
+    return repo.explore(dataset=dataset, q=q, kk=kk, tahun=tahun, angkatan=angkatan, sort_by=sort_by, page=page, page_size=page_size)

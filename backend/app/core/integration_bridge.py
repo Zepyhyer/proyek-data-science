@@ -10,7 +10,7 @@ from backend.app.modules.bimbingan.pa_recommend import optimasi_pa_payload
 from backend.app.modules.edom.router import edom_payload
 from backend.app.modules.minat_prestasi.router import build_topic3_admin_extra
 from backend.app.modules.minat_prestasi.sync import minat_bimbingan_payload, seed_topic3_sources
-from backend.app.modules.minat_prestasi.ui_context import build_topic3_student_context
+from backend.app.modules.minat_prestasi.ui_context import build_topic3_beasiswa_student, build_topic3_student_context
 from backend.app.modules.tugas_akhir.service import ensure_pengajuan_table
 from backend.app.shared.alerts import init_portal
 
@@ -52,7 +52,7 @@ def init_integration() -> None:
 
 
 def payload(c, u, p, q) -> dict:
-    if p in ("minat-bakat", "minat-simulasi", "prestasi-detail"):
+    if p in ("minat-bakat", "minat-simulasi", "prestasi-detail", "beasiswa"):
         try:
             pg = max(1, int(q.get("p", q.get("page", 1))))
         except ValueError:
@@ -60,6 +60,8 @@ def payload(c, u, p, q) -> dict:
         return build_topic3_admin_extra(c, p, q, pg, math)
     if p in ("minat-saya", "prestasi-saya"):
         return {"topic3": build_topic3_student_context(c, u["ref"])}
+    if p == "beasiswa-saya":
+        return {"topic3_beasiswa": build_topic3_beasiswa_student(c, u["ref"])}
     if p == "minat-bimbingan":
         return minat_bimbingan_payload(c, u)
     if p == "optimasi-pa":

@@ -65,9 +65,15 @@ export function OnboardingView({ app, d, standalone = false }) {
   }));
   const [ipkManual, setIpkManual] = React.useState(Boolean(init.ipk_sem4 || init.ipk_terakhir_tersedia));
   const [localErr, setLocalErr] = React.useState('');
+  const footerErrRef = React.useRef(null);
 
   const avgInfo = React.useMemo(() => computeAvgIps(form.semesters, reqSems), [form.semesters, reqSems]);
   const allCuti = reqSems > 0 && form.semesters.slice(0, reqSems).every(s => s.status === 'cuti');
+
+  const fail = msg => {
+    setLocalErr(msg);
+    setTimeout(() => footerErrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
+  };
 
   const setVal = (k, v) => {
     setForm(prev => ({ ...prev, [k]: v }));
@@ -83,9 +89,15 @@ export function OnboardingView({ app, d, standalone = false }) {
       });
       const calc = computeAvgIps(nextSems, reqSems);
       const next = { ...prev, semesters: nextSems };
-      if (!ipkManual && calc.avg) {
-        if (needSem4) next.ipk_sem4 = calc.avg;
-        else next.ipk_terakhir_tersedia = calc.avg;
+      if (calc.avg) {
+        const curIpk = parseFloat(String(needSem4 ? prev.ipk_sem4 : prev.ipk_terakhir_tersedia).replace(',', '.'));
+        const outOfRange =
+          !Number.isFinite(curIpk) ||
+          (calc.min != null && calc.max != null && (curIpk < calc.min - 0.05 || curIpk > calc.max + 0.05));
+        if (!ipkManual || outOfRange) {
+          if (needSem4) next.ipk_sem4 = calc.avg;
+          else next.ipk_terakhir_tersedia = calc.avg;
+        }
       }
       return next;
     });
@@ -106,39 +118,39 @@ export function OnboardingView({ app, d, standalone = false }) {
   const handleSubmit = e => {
     e.preventDefault();
     setLocalErr('');
-    if (!form.jenis_kelamin) return setLocalErr('Pilih jenis kelamin terlebih dahulu.');
-    if (!form.agama) return setLocalErr('Pilih agama terlebih dahulu.');
-    if (form.asal_daerah.trim().length < 2) return setLocalErr('Asal daerah wajib diisi.');
-    if (!form.jalur_masuk) return setLocalErr('Pilih jalur masuk terlebih dahulu.');
-    if (!form.golongan_ukt) return setLocalErr('Pilih golongan UKT terlebih dahulu.');
-    if (!/^[0-9+\-\s()]{8,25}$/.test(form.no_hp.trim())) return setLocalErr('Masukkan No. HP / WhatsApp yang valid (8–25 angka).');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return setLocalErr('Masukkan alamat email aktif yang valid.');
+    if (!form.jenis_kelamin) return fail('Pilih jenis kelamin terlebih dahulu.');
+    if (!form.agama) return fail('Pilih agama terlebih dahulu.');
+    if (form.asal_daerah.trim().length < 2) return fail('Asal daerah wajib diisi.');
+    if (!form.jalur_masuk) return fail('Pilih jalur masuk terlebih dahulu.');
+    if (!form.golongan_ukt) return fail('Pilih golongan UKT terlebih dahulu.');
+    if (!/^[0-9+\-\s()]{8,25}$/.test(form.no_hp.trim())) return fail('Masukkan No. HP / WhatsApp yang valid (8–25 angka).');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return fail('Masukkan alamat email aktif yang valid.');
     if (reqSems > 0) {
       for (let i = 0; i < reqSems; i++) {
         const s = form.semesters[i];
         if (s.status === 'aktif') {
           const n = parseFloat(String(s.ips || '').replace(',', '.'));
           if (!Number.isFinite(n) || n < 0 || n > 4) {
-            return setLocalErr(`IPS Semester ${i + 1} wajib diisi dengan angka 0,00 – 4,00.`);
+            return fail(`IPS Semester ${i + 1} wajib diisi dengan angka 0,00 – 4,00.`);
           }
         }
       }
       if (needSem4 && !allCuti) {
         const ipk4 = parseFloat(String(form.ipk_sem4 || avgInfo.avg || '').replace(',', '.'));
         if (!Number.isFinite(ipk4) || ipk4 < 0 || ipk4 > 4) {
-          return setLocalErr('IPK Semester 4 wajib diisi dengan angka 0,00 – 4,00.');
+          return fail('IPK Semester 4 wajib diisi dengan angka 0,00 – 4,00.');
         }
-        if (avgInfo.min != null && avgInfo.max != null && (ipk4 < avgInfo.min - 0.01 || ipk4 > avgInfo.max + 0.01)) {
-          return setLocalErr(`IPK Semester 4 (${ipk4.toFixed(2)}) harus berada di antara IPS semester aktif (${avgInfo.min.toFixed(2)} – ${avgInfo.max.toFixed(2)}).`);
+        if (avgInfo.min != null && avgInfo.max != null && (ipk4 < avgInfo.min - 0.05 || ipk4 > avgInfo.max + 0.05)) {
+          return fail(`IPK Semester 4 (${ipk4.toFixed(2)}) harus berada di antara IPS semester aktif (${avgInfo.min.toFixed(2)} – ${avgInfo.max.toFixed(2)}).`);
         }
-        const sks = Number(form.sks_kumulatif_sem4);
-        if (form.sks_kumulatif_sem4 === '' || !Number.isInteger(sks) || sks < 0 || sks > 91) {
-          return setLocalErr('SKS kumulatif semester 4 wajib diisi (bilangan bulat 0 – 91).');
+        const sks = Number(String(form.sks_kumulatif_sem4).replace(',', '.'));
+        if (String(form.sks_kumulatif_sem4).trim() === '' || !Number.isInteger(sks) || sks < 0 || sks > 96) {
+          return fail('SKS kumulatif semester 4 wajib diisi (bilangan bulat 0 – 96).');
         }
       }
     }
     if (form.keyword_minat.trim().length < 3) {
-      return setLocalErr('Tuliskan atau pilih minimal satu minat / bakat Anda.');
+      return fail('Tuliskan atau pilih minimal satu minat / bakat Anda.');
     }
 
     const fd = new FormData();
@@ -160,8 +172,14 @@ export function OnboardingView({ app, d, standalone = false }) {
     }
     fd.append('ipk_sem4', needSem4 && !allCuti ? String(form.ipk_sem4 || avgInfo.avg || '').replace(',', '.') : '');
     fd.append('ipk_terakhir_tersedia', !needSem4 && reqSems > 0 ? String(form.ipk_terakhir_tersedia || avgInfo.avg || '').replace(',', '.') : '');
-    fd.append('sks_kumulatif_sem4', needSem4 ? (allCuti ? '0' : String(form.sks_kumulatif_sem4)) : '');
-    fd.append('jml_mk_mengulang', reqSems > 0 ? (allCuti ? '0' : String(form.jml_mk_mengulang || '0')) : '0');
+    fd.append(
+      'sks_kumulatif_sem4',
+      needSem4 ? (allCuti ? '0' : String(Math.round(Number(String(form.sks_kumulatif_sem4).replace(',', '.'))))) : ''
+    );
+    fd.append(
+      'jml_mk_mengulang',
+      reqSems > 0 ? (allCuti ? '0' : String(Math.round(Number(String(form.jml_mk_mengulang || '0').replace(',', '.')) || 0))) : '0'
+    );
     fd.append('keyword_minat', form.keyword_minat.trim());
     fd.append('minat_sma', form.minat_sma.trim());
     fd.append('pengalaman_kuliah', form.pengalaman_kuliah.trim());
@@ -429,14 +447,14 @@ export function OnboardingView({ app, d, standalone = false }) {
                       <input
                         type="number"
                         min="0"
-                        max="91"
+                        max="96"
                         disabled={allCuti}
                         value={allCuti ? '0' : form.sks_kumulatif_sem4}
                         onChange={e => setVal('sks_kumulatif_sem4', e.target.value)}
                         placeholder="Contoh: 84"
                         required={!allCuti}
                       />
-                      <small className="muted">Total SKS lulus hingga akhir semester 4 (0 – 91 SKS).</small>
+                      <small className="muted">Total SKS lulus hingga akhir semester 4 (0 – 96 SKS).</small>
                     </label>
                     <label className="v8-onb-field">
                       <span>Jumlah Mata Kuliah Mengulang</span>
@@ -567,6 +585,11 @@ export function OnboardingView({ app, d, standalone = false }) {
           </div>
         </Card>
 
+        {errMsg && (
+          <div ref={footerErrRef} className="error" role="alert">
+            {errMsg}
+          </div>
+        )}
         <div className="v8-onb-footer">
           <small className="muted">
             Seluruh data yang Anda simpan otomatis menyelaraskan Profil Akademik, Prediksi Kelulusan, dan Pemetaan Minat &amp; Bakat.

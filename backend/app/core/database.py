@@ -358,15 +358,44 @@ def ensure_onboarding_table(c):
 
 def student_onboarding_status(c, nim):
     ensure_onboarding_table(c)
-    row = c.execute(
-        "SELECT required, completed, completed_at FROM student_onboarding WHERE upper(nim)=upper(?)",
-        (str(nim or '').strip(),),
-    ).fetchone()
-    if not row:
+    nim_clean = str(nim or '').strip()
+    rows = c.execute(
+        "SELECT nim, required, completed, completed_at FROM student_onboarding WHERE upper(nim)=upper(?)",
+        (nim_clean,),
+    ).fetchall()
+    if not rows:
         return {"required": False, "completed": True, "needs_onboarding": False, "completed_at": None}
-    req = bool(row["required"])
-    done = bool(row["completed"])
-    return {"required": req, "completed": done, "needs_onboarding": bool(req and not done), "completed_at": row["completed_at"]}
+    req = any(bool(r["required"]) for r in rows)
+    done_row = next((r for r in rows if bool(r["completed"])), None)
+    if done_row:
+        return {"required": req, "completed": True, "needs_onboarding": False, "completed_at": done_row["completed_at"]}
+    # Self-heal jika biodata + profil kontak atau log onboarding sebenarnya sudah pernah tersimpan.
+    has_audit = c.execute(
+        "SELECT created FROM audit_log WHERE upper(target)=upper(?) AND action='Lengkapi data diri mahasiswa' ORDER BY created DESC LIMIT 1",
+        (nim_clean,),
+    ).fetchone()
+    prof = c.execute(
+        "SELECT phone, email FROM profiles WHERE upper(nim)=upper(?)",
+        (nim_clean,),
+    ).fetchone()
+    stu = c.execute("SELECT data FROM students WHERE upper(nim)=upper(?)", (nim_clean,)).fetchone()
+    stu_data = json.loads(stu["data"]) if stu and stu["data"] else {}
+    has_full_biodata = bool(
+        prof
+        and str(prof["phone"] or "").strip()
+        and str(prof["email"] or "").strip()
+        and str(stu_data.get("agama") or "").strip()
+        and str(stu_data.get("asal_daerah") or "").strip()
+        and str(stu_data.get("jalur_masuk") or "").strip()
+    )
+    if has_audit or has_full_biodata:
+        ts_done = (has_audit["created"] if has_audit else None) or stamp()
+        c.execute(
+            "UPDATE student_onboarding SET completed=1, completed_at=COALESCE(completed_at,?), updated_at=? WHERE upper(nim)=upper(?)",
+            (ts_done, stamp(), nim_clean),
+        )
+        return {"required": req, "completed": True, "needs_onboarding": False, "completed_at": ts_done}
+    return {"required": req, "completed": False, "needs_onboarding": bool(req), "completed_at": None}
 
 
 def sync_ukt_20261_accounts(c):

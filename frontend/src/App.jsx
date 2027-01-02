@@ -151,7 +151,7 @@ class PageErrorBoundary extends React.Component {
 
 function Pages({ app, d }) {
   const ui = { Card, Stat, Table, Icon, Banner, Info, Select, Form, Paging, Brand, fmt, url };
-  if (d.page === 'lengkapi-data') return <OnboardingView app={app} d={d} />;
+  if (d.page === 'lengkapi-data') return <OnboardingView key={d.onboarding?.nim || d.u?.ref || 'onb'} app={app} d={d} />;
   if (d.page === 'maba-form') return <React.Suspense fallback={<Loading />}><MabaFormPage app={app} d={d} ui={ui} /></React.Suspense>;
   if (TOPIC1_PAGES.includes(d.page)) return <React.Suspense fallback={<Loading />}><Topic1Pages app={app} d={d} ui={ui} /></React.Suspense>;
   if (TOPIC4_PAGES.includes(d.page)) return <React.Suspense fallback={<Loading />}><Topic4Pages d={d} app={app} /></React.Suspense>;
@@ -172,10 +172,10 @@ function Pages({ app, d }) {
       </>
     );
   }
-  if (['minat-bakat', 'minat-simulasi', 'prestasi-detail', 'minat-saya', 'prestasi-saya'].includes(d.page)) {
+  if (['minat-bakat', 'minat-simulasi', 'prestasi-detail', 'minat-saya', 'prestasi-saya', 'beasiswa', 'beasiswa-saya'].includes(d.page)) {
     return (
       <>
-        <Banner title={d.title} sub="Pemetaan minat, bakat, dan prestasi mahasiswa" role="MINAT & PRESTASI" />
+        <Banner title={d.title} sub="Pemetaan minat, bakat, prestasi, dan beasiswa mahasiswa" role="MINAT & PRESTASI" />
         <React.Suspense fallback={<Loading />}><Topic3Pages app={app} d={d} ui={ui} /></React.Suspense>
       </>
     );
@@ -726,7 +726,7 @@ class App extends React.Component {
     if (d.page === 'lengkapi-data' && d.onboarding_required) {
       return (
         <>
-          <OnboardingView app={this} d={d} standalone />
+          <OnboardingView key={d.onboarding?.nim || d.u?.ref || 'onb'} app={this} d={d} standalone />
           {modalEl}
           {toastEl}
           {busy && (

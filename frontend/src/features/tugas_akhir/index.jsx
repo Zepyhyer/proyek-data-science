@@ -87,7 +87,15 @@ export function Topic1Pages({app, d, ui}) {
     ) : null;
   return (
     <>
-      <ui.Banner title={d.title} sub={sub} role={EYEBROW[rawRole] || 'TUGAS AKHIR'} hero={p === 'ta-beranda'} />
+      <ui.Banner
+        title={d.title}
+        sub={sub}
+        role={p === 'ta-monitoring' ? '' : EYEBROW[rawRole] || 'TUGAS AKHIR'}
+        hero={p === 'ta-beranda' || p === 'ta-monitoring'}
+        heroImg={p === 'ta-monitoring' ? '/static/fakultas-teknik-uho.webp' : undefined}
+        heroAlt={p === 'ta-monitoring' ? 'Gedung Fakultas Teknik UHO' : undefined}
+        heroCls={p === 'ta-monitoring' ? 'v7-hero-ft' : ''}
+      />
       {body}
       <SuccessPopupHost />
     </>

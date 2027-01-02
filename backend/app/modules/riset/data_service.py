@@ -324,6 +324,7 @@ class DataRepository:
                 y_lulus = extract_year(r.get(thn_lulus_c)) if thn_lulus_c else None
                 y_skrip = extract_year(tgl_skrip)
                 y_uji = extract_year(tgl_uji)
+                y_prop = extract_year(tgl_prop)
 
                 sumber_thn = "Belum tercatat"
                 tahun_final = None
@@ -333,6 +334,8 @@ class DataRepository:
                     tahun_final, sumber_thn = y_uji, "Tahun Ujian"
                 elif y_skrip:
                     tahun_final, sumber_thn = y_skrip, "Tahun Skripsi"
+                elif y_prop:
+                    tahun_final, sumber_thn = y_prop, "Tahun Proposal"
 
                 pems = []
                 for c in pem_cols:
@@ -383,6 +386,7 @@ class DataRepository:
                     "tahun_ujian": y_uji,
                     "sumber_tahun": sumber_thn,
                     "cluster_id": cluster_id,
+                    "kode_topik": None,
                     "nama_topik": _clean_str(ml_info.get("nama_topik") or ml_info.get("topik")),
                     "kode_kk": None,
                     "x2d": x2d,
@@ -464,13 +468,13 @@ class DataRepository:
     def get_roadmap_alignment(self) -> Dict[str, Any]:
         return compute_roadmap_alignment(self)
 
-    def get_lecturers(self, search: str = "", filter_mode: str = "all") -> Dict[str, Any]:
-        return query_lecturers(self, search=search, filter_mode=filter_mode)
+    def get_lecturers(self, search: str = "", filter_mode: str = "all", sort_by: str = "menguji") -> Dict[str, Any]:
+        return query_lecturers(self, search=search, filter_mode=filter_mode, sort_by=sort_by)
 
     def get_lecturer_detail(self, nama_key_or_nip: str) -> Optional[Dict[str, Any]]:
         return query_lecturer_detail(self, nama_key_or_nip=nama_key_or_nip)
 
-    def explore(self, dataset: str = "ta", q: str = "", kk: str = "ALL", tahun: str = "ALL", angkatan: str = "ALL", page: int = 1, page_size: int = 25) -> Dict[str, Any]:
+    def explore(self, dataset: str = "ta", q: str = "", kk: str = "ALL", tahun: str = "ALL", angkatan: str = "ALL", sort_by: str = "default", page: int = 1, page_size: int = 25) -> Dict[str, Any]:
         return explore_datasets(
             self,
             dataset=dataset,
@@ -478,6 +482,7 @@ class DataRepository:
             kk=kk,
             tahun=tahun,
             angkatan=angkatan,
+            sort_by=sort_by,
             page=page,
             page_size=page_size,
         )

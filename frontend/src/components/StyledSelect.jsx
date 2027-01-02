@@ -81,7 +81,7 @@ export function usePopoverMenu(onSelect) {
     onSelect(v);
   };
 
-  return { open, mounted, pos, btnRef, menuRef, toggleOpen, pick };
+  return { open, mounted, pos, btnRef, menuRef, toggleOpen, closeMenu, pick };
 }
 
 export function StyledSelect({

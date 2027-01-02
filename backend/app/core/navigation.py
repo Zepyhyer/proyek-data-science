@@ -21,6 +21,7 @@ STAFF_NAV = (
         ("minat-simulasi", "Uji Pemetaan Minat", "book"),
         ("optimasi-pa", "Rekomendasi PA", "users"),
         ("prestasi-detail", "Verifikasi Berkas Prestasi", "check"),
+        ("beasiswa", "Pendataan Beasiswa", "cap"),
     ]
     + T4_NAV
     + [
@@ -45,6 +46,7 @@ INTEGRATED_NAV = {
         T1_NAV[3],
         ("minat-saya", "Minat & Bakat Saya", "target"),
         ("prestasi-saya", "Laporan Bukti Prestasi", "cap"),
+        ("beasiswa-saya", "Beasiswa Saya", "file"),
     ]
     + T4_NAV[:3]
     + [("edom-isi", "Isi Kuesioner EDOM", "file")],
